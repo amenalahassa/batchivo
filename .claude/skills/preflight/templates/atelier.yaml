@@ -1,0 +1,32 @@
+# Profil d'atelier Préflight. Copié dans preflight/atelier.yaml par /preflight init.
+# Valeurs inconnues : "[À PRÉCISER]".
+printers:
+  - id: principale
+    model: "[À PRÉCISER]"            # ex. Bambu Lab A1, P1S, X1C, H2D ; Prusa MK4S, Core One
+    family: "[À PRÉCISER]"           # sert aux règles propres à une machine (ex. MK4S, Core One)
+    bed_mm: [null, null, null]       # X, Y, Z
+    enclosure: false
+    nozzles_mm: [0.4]
+    ams: false
+    slicer:
+      name: "Bambu Studio"
+      version: "[À PRÉCISER]"
+      executable: "[À PRÉCISER]"     # chemin complet de bambu-studio(.exe)
+      profiles_dir: "[À PRÉCISER]"   # JSON machine/process/filament exportés
+filaments_in_stock:                  # matières réellement disponibles
+  - {material: PLA, brand: "[À PRÉCISER]", colors: []}
+country: "[À PRÉCISER]"              # code ISO, ex. FR
+eu: true
+seller_status: "[À PRÉCISER]"        # particulier | micro-entreprise | société
+sales_channels: []                   # etsy | makerworld | shop | none
+cad:
+  software: "[À PRÉCISER]"           # ex. Onshape, FreeCAD, build123d, Fusion
+  license: "[À PRÉCISER]"            # ex. fusion-personal, fusion-commercial, onshape-free, open-source
+safety_policy:
+  provenance: policy                 # politique prudente de l'atelier, NON sourcée : à ajuster
+  factor_by_duration:
+    short: 2.0
+    shock: 3.0
+    cyclic: 4.0
+    permanent: 4.0
+calibrations: []                     # écrit par /preflight learn ; voir calibration.yaml en mode local

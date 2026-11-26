@@ -1,0 +1,249 @@
+# Règles DfAM, ajustement, résistance et environnement de Préflight.
+# Une règle sans source n'entre pas dans la base. Ordre de priorité d'une valeur :
+# mesure de l'atelier > règle de la base > défaut prudent.
+# Les sources viennent du rapport « Problèmes conception impression 3D » (novembre 2026).
+version: 1
+rules:
+  # --- Ajustements -------------------------------------------------------------------------
+  - id: fit.measure-first
+    tags: [fit]
+    statement: "Un jeu ne se fixe pas sur une cote estimée (photo) : mesurer la pièce voisine au pied à coulisse."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://cil.csit.carleton.ca/b/wp-content/uploads/2024/06/Understanding_the_Challenges_of_OpenSCAD_Users_for_3D_Printing.pdf", says: "la mesure des objets existants est une source majeure d'itérations"}
+  - id: fit.slide.clearance
+    tags: [fit]
+    applies_to: {fit: slide}
+    value: {per_side_mm: [0.15, 0.30], default: 0.20}
+    statement: "Ajustement glissant : environ 0,2 mm par côté (0,4 mm au diamètre)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://blog.snapmaker.com/blog/3d-printing-tolerances/", says: "point de départ autour de 0,2 mm"}
+      - {url: "https://www.sovol3d.com/blogs/news/fdm-3d-printing-tolerances-clearances-how-to-design-parts-that-fit", says: "0,2 mm par côté pour un glissant"}
+    contradictions: "Pas de jeu universel : la valeur dépend de l'imprimante, du filament et de l'orientation."
+    fix: "Imprimer la grille de jeux (/preflight test calibration) et laisser learn fixer la valeur."
+  - id: fit.press.clearance
+    tags: [fit]
+    applies_to: {fit: press}
+    value: {per_side_mm: [0.0, 0.15], default: 0.10}
+    statement: "Ajustement serré : 0 à 0,15 mm par côté ; les fab-labs divergent d'un facteur quatre."
+    confidence: low
+    verified: 2026-11
+    sources:
+      - {url: "https://www.sovol3d.com/blogs/news/fdm-3d-printing-tolerances-clearances-how-to-design-parts-that-fit", says: "0 à 0,15 mm ; un serrage de 0,1 mm en ASA finit bien plus serré (retrait)"}
+      - {url: "https://wiki.cci.arts.ac.uk/books/digital-fabrication-lab/page/design-the-clearance-and-tolerance", says: "valeurs d'ajustement serré très variables"}
+    contradictions: "Écart d'un facteur quatre entre sources ; l'ASA se resserre par retrait."
+    fix: "Calibration obligatoire avant un ajustement serré vendu."
+  - id: fit.pip.clearance
+    tags: [fit]
+    applies_to: {fit: print-in-place}
+    value: {per_side_mm: [0.25, 0.50], default: 0.30}
+    statement: "Print-in-place : au moins 0,25 à 0,3 mm."
+    confidence: low
+    verified: 2026-11
+    sources:
+      - {url: "https://all3dp.com/2/3d-printing-tolerances-test-fdm/", says: "au moins 0,25–0,3 mm"}
+      - {url: "https://www.snapmaker.com/blog/3d-printing-tolerances", says: "0,3 à 0,5 mm"}
+    contradictions: "Des testeurs Bambu trouvent que le print-in-place tolère des jeux plus faibles ; l'université de Floride affirme le contraire."
+    fix: "Grille de jeux en print-in-place."
+  - id: fit.snap.strain
+    tags: [fit, snap]
+    applies_to: {fit: snap}
+    statement: "Clip : ne déformer qu'une fraction de l'allongement à la rupture (10 à 15 % selon une source), et diviser cette marge par deux si le bras flexible est construit selon Z."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://hackaday.com/2022/11/11/oh-snap-3d-printing-snapping-parts-without-breakage", says: "10 à 15 % de l'allongement à la rupture"}
+      - {url: "https://www.core77.com/posts/65318/how-to-design-snap-fit-components", says: "diviser par deux si le bras est selon Z"}
+    contradictions: "Fictiv donne des valeurs différentes."
+  - id: fit.snap.pla
+    tags: [fit, snap, material]
+    applies_to: {fit: snap, material: PLA}
+    statement: "Le PLA est jugé trop fragile pour des clips sollicités de façon répétée."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://hackaday.com/2022/11/11/oh-snap-3d-printing-snapping-parts-without-breakage", says: "PLA fragile pour les clips"}
+  - id: fit.slicer-compensation
+    tags: [fit]
+    statement: "Les slicers corrigent un décalage constant (compensation XY, pied d'éléphant), pas une erreur proportionnelle au diamètre ; aucun format ne transporte l'intention d'ajustement."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.orcaslicer.com/wiki/print_settings/quality/quality_settings_precision.html", says: "compensation XY des trous, pied d'éléphant"}
+      - {url: "https://forum.bambulab.com/t/it-s-the-invisible-errors-that-matter-most-that-critical-0-1mm/159977", says: "erreur proportionnelle non corrigée"}
+
+  # --- DfAM ----------------------------------------------------------------------------------
+  - id: dfam.overhang.default
+    tags: [dfam, overhang]
+    value: {max_deg_from_vertical: 45}
+    statement: "Porte-à-faux jusqu'à 45° sans support (règle générale, prudente sur machine récente)."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/", says: "45°"}
+  - id: dfam.overhang.prusa-nextruder
+    tags: [dfam, overhang]
+    applies_to: {printer_family: [MK4S, "Core One"], nozzle_mm: 0.4}
+    value: {max_deg_from_vertical: 75}
+    statement: "Jusqu'à 75° de porte-à-faux annoncés sur MK4S et Core One (buse 0,4) ; moins de 45° avec une buse 0,25."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135", says: "75° sur MK4S/Core One, < 45° en 0,25"}
+  - id: dfam.bridge.max
+    tags: [dfam]
+    value: {max_mm: 5}
+    statement: "Les ponts au-delà de 5 mm s'affaissent."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/", says: "ponts > 5 mm"}
+  - id: dfam.wall.extrusion-multiple
+    tags: [dfam, wall]
+    value: {line_width_factor: 1.125}
+    statement: "Paroi en multiples de la largeur d'extrusion (0,45 / 0,9 / 1,35 / 1,8 mm pour une buse 0,4) ; une paroi entre une et deux lignes pose problème."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135", says: "0,45 / 0,9 / 1,35 / 1,8 mm pour une buse 0,4"}
+  - id: dfam.hole.horizontal-teardrop
+    tags: [dfam, hole]
+    value: {teardrop_angle_deg: [100, 120]}
+    statement: "Trou horizontal : forme en goutte de 100 à 120°."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://all3dp.com/2/3d-printing-holes-screw-guide/", says: "goutte"}
+      - {url: "https://hydraraptor.blogspot.com/2020/07/horiholes_36.html", says: "trous horizontaux"}
+  - id: dfam.hole.vertical-undersize
+    tags: [dfam, hole]
+    statement: "Les trous verticaux sortent sous-dimensionnés, d'autant plus qu'ils sont petits."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/", says: "trous verticaux sous-dimensionnés"}
+  - id: dfam.chamfer.bed
+    tags: [dfam]
+    statement: "Chanfrein sur les arêtes au contact du plateau contre le pied d'éléphant."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/", says: "chanfrein au plateau"}
+  - id: dfam.flat.warping
+    tags: [dfam, warping]
+    statement: "Les grandes surfaces planes gauchissent."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://facfox.com/docs/?p=100911", says: "grandes surfaces planes"}
+  - id: dfam.split.joints
+    tags: [dfam, split]
+    statement: "Séparer les pièces volumineuses pour bien orienter chaque morceau, avec pions d'alignement ; pour une pièce fonctionnelle, le joint porte une charge."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135", says: "séparer, pions d'alignement, joints visibles"}
+  - id: dfam.supports.design-out
+    tags: [dfam, supports]
+    statement: "Les fermes d'impression recommandent de supprimer les supports dès la conception (ailettes, inserts, ponts) plutôt que de compter sur le slicer."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://makiuto.github.io/p/stop-using-slicer-supports-design-for-3d-printing.html", says: "résumé Slant 3D"}
+
+  # --- Résistance ----------------------------------------------------------------------------
+  - id: str.anisotropy.hook
+    tags: [strength, orientation]
+    statement: "En flexion (crochet), une impression verticale ne tient que 55 % (PLA), 46 % (PETG) ou 29 % (ASA) de la charge à plat. Les fiches en traction rassurent à tort."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament", says: "test crochet"}
+  - id: str.fea.isotropic
+    tags: [strength, simulation]
+    statement: "Une FEA isotrope sur solide plein surestime la pièce imprimée ; utiliser la valeur Z la plus faible, un coefficient de sécurité élevé et un essai destructif."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.padtinc.com/2016/01/06/constitutive-modeling-of-3d-printed-fdm-parts-part-2-approaches/", says: "valeur Z la plus faible"}
+  - id: str.creep.datasheets
+    tags: [strength, creep]
+    applies_to: {duration: permanent}
+    statement: "Le fluage, central pour une charge permanente, est presque absent des fiches techniques ; il ne se voit pas lors d'un essai court."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.degruyterbrill.com/document/doi/10.1515/eng-2024-0084/html", says: "fluage absent des fiches"}
+  - id: str.fatigue.pla
+    tags: [strength, fatigue]
+    applies_to: {duration: cyclic}
+    value: {endurance_fraction_of_uts: 0.10, cycles: 2000000}
+    statement: "Courbe prudente du PLA FDM : limite d'endurance à 10 % de la résistance à la rupture à 2×10⁶ cycles ; les éprouvettes debout font nettement moins bien."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://shura.shu.ac.uk/36837/8/Susmel-AHomogenisedMaterial%28AM%29.pdf", says: "10 % à 2×10⁶ cycles"}
+      - {url: "https://eprints.whiterose.ac.uk/133457/1/1-s2.0-S2452321618300076-main.pdf", says: "éprouvettes debout plus faibles"}
+  - id: hw.insert.vs-screw
+    tags: [hardware]
+    statement: "Arrachement M3 voisin d'environ 120 kg pour vis directe, insert thermique ou Helicoil ; un insert bon marché peut faire moins bien qu'une vis directe. L'insert sert au couple et aux démontages répétés."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.embeddedcomputing.com/guest-blogs/3d-printed-fasteners-part-1-inserts", says: "~120 kg en M3"}
+      - {url: "https://hackaday.com/2019/12/12/are-you-getting-your-moneys-worth-from-threaded-inserts/", says: "inserts bon marché"}
+  - id: hw.insert.hole
+    tags: [hardware]
+    statement: "Insert thermique : trou droit sans chanfrein selon CNC Kitchen."
+    confidence: low
+    verified: 2026-11
+    sources:
+      - {url: "https://www.cnckitchen.com/blog/tipps-amp-tricks-fr-gewindeeinstze-im-3d-druck-3awey", says: "trou droit sans chanfrein"}
+      - {url: "https://marketplace.autodesk.com/apps/8b49930f-dd18-40f5-99d7-ef149fe67b1b", says: "ThreadMeister ajoute un chanfrein de 0,5 mm"}
+    contradictions: "ThreadMeister reprend les diamètres de CNC Kitchen mais ajoute un chanfrein de 0,5 mm."
+
+  # --- Environnement -------------------------------------------------------------------------
+  - id: env.car.dashboard
+    tags: [environment]
+    value: {max_temp_c: [69, 80]}
+    statement: "Un tableau de bord au soleil atteint 69 à 80 °C (source vendeur)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://qidi3d.com/blogs/print-lab/best-filament-car-interiors-abs-asa", says: "69–80 °C"}
+  - id: env.temp.material-limit
+    tags: [environment, material]
+    statement: "Éliminer un matériau dont la température de ramollissement sous charge est inférieure ou égale à la température max d'usage ; sans charge, dont la température de rupture sous charge l'est."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament", says: "températures sous charge"}
+  - id: env.outdoor.petg
+    tags: [environment, uv]
+    applies_to: {material: PETG}
+    statement: "Le PETG se dégrade après environ un an en extérieur."
+    confidence: low
+    verified: 2026-11
+    sources:
+      - {url: "https://forum.prusa3d.com/forum/english-forum-general-discussion-announcements-and-releases/my-petg-prints-deteriorate-in-outdoors-environments", says: "un an"}
+  - id: env.humidity.nylon
+    tags: [environment, material]
+    applies_to: {material: PA6-CF}
+    statement: "Le nylon chargé carbone perd environ 22 à 24 % une fois conditionné : dimensionner sur la valeur conditionnée."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://polymaker.com/wp-content/uploads/lana-downloads/PolyMide_PA6_CF_TDS_V5.4.pdf", says: "−22 à −24 %"}
+
+  # --- Maillage ------------------------------------------------------------------------------
+  - id: mesh.units
+    tags: [mesh]
+    statement: "Le STL ne porte aucune unité (risque de pouces) ; le 3MF les définit. Bambu Studio maille le STEP en basse qualité par défaut tant que le dialogue d'import n'est pas activé."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://www.sovol3d.com/blogs/news/stl-vs-3mf-vs-step-which-3d-file-format-should-you-use-for-fdm-printing", says: "unités"}
+      - {url: "https://forum.bambulab.com/t/poor-step-conversion-in-bambu-studio/59632", says: "STEP en basse qualité"}

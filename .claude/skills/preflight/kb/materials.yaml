@@ -1,0 +1,74 @@
+# Fiches matériaux Préflight.
+# Règle : une valeur sans source n'entre pas ici (null = inconnu → [À PRÉCISER]).
+# Températures « sous charge » : test de CNC Kitchen (crochet chargé chauffé), pas la HDT ISO.
+# hook_vertical_ratio : charge de rupture d'un crochet imprimé debout / à plat (flexion, test CNC Kitchen).
+version: 1
+verified: 2026-11
+materials:
+  PLA:
+    softening_under_load_c: 60
+    failure_under_load_c: 65
+    hook_vertical_ratio: 0.55
+    tensile_xy_mpa: null
+    tensile_z_mpa: null
+    notes:
+      - "Flue en flexion sous charge permanente ; jugé trop fragile pour des clips sollicités de façon répétée."
+      - "PLA noir complètement affaissé sur un rebord de fenêtre au soleil."
+      - "Recuit : ~7 % de rigidité en plus mesurés, au prix d'un gauchissement et d'une perte d'ajustement."
+    sources:
+      - {url: "https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament", says: "ramollit à 60 °C, cède vers 65 °C sous charge ; vertical 40 kg contre 73 kg à plat"}
+      - {url: "https://forum.prusa3d.com/forum/english-forum-general-discussion-announcements-and-releases/my-print-melted-on-my-window-sill", says: "PLA noir affaissé au soleil"}
+      - {url: "https://cnckitchen.com/blog/better-performing-3d-prints-with-annealing-but-part-1-pla?format=amp", says: "recuit : environ 7 % de rigidité en plus"}
+  PETG:
+    softening_under_load_c: 80
+    failure_under_load_c: 85
+    hook_vertical_ratio: 0.46
+    tensile_xy_mpa: 50.8
+    tensile_z_mpa: 42.8
+    tensile_source_brand: "Polymaker PolyLite PETG"
+    notes:
+      - "Ramollit en voiture l'été."
+      - "Se dégrade après environ un an en extérieur."
+    sources:
+      - {url: "https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament", says: "80/85 °C sous charge ; vertical 46 % de la charge à plat"}
+      - {url: "https://polymaker.com/wp-content/uploads/lana-downloads/PolyLite_PETG_TDS_EN_V5.4.pdf", says: "traction 42,8 MPa en Z, 50,8 MPa en XY"}
+      - {url: "https://forum.prusa3d.com/forum/english-forum-general-discussion-announcements-and-releases/my-petg-prints-deteriorate-in-outdoors-environments", says: "dégradation en extérieur après environ un an"}
+  ASA:
+    softening_under_load_c: 110
+    failure_under_load_c: 120
+    hook_vertical_ratio: 0.29
+    tensile_xy_mpa: null
+    tensile_z_mpa: null
+    notes:
+      - "Pire adhésion entre couches des trois sans enceinte ; une enceinte à ~30 °C l'améliore d'environ 20 %."
+    sources:
+      - {url: "https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament", says: "110/120 °C sous charge ; vertical 29 % de la charge à plat ; enceinte ~ +20 %"}
+  PA6-CF:
+    softening_under_load_c: null
+    failure_under_load_c: null
+    hook_vertical_ratio: null
+    tensile_xy_mpa: null
+    tensile_z_mpa: null
+    conditioned_loss_pct: [22, 24]
+    notes:
+      - "Perd environ 22 à 24 % de module et de résistance une fois conditionné à l'humidité ambiante : dimensionner sur la valeur conditionnée, pas « à sec »."
+    sources:
+      - {url: "https://polymaker.com/wp-content/uploads/lana-downloads/PolyMide_PA6_CF_TDS_V5.4.pdf", says: "valeurs sèches contre conditionnées"}
+  ABS:
+    softening_under_load_c: null
+    failure_under_load_c: null
+    hook_vertical_ratio: null
+    tensile_xy_mpa: null
+    tensile_z_mpa: null
+    notes:
+      - "Aucune valeur sourcée dans la base : fournir la fiche technique du fabricant."
+    sources: []
+  TPU:
+    softening_under_load_c: null
+    failure_under_load_c: null
+    hook_vertical_ratio: null
+    tensile_xy_mpa: null
+    tensile_z_mpa: null
+    notes:
+      - "Aucune valeur sourcée dans la base : fournir la fiche technique du fabricant."
+    sources: []

@@ -1,0 +1,79 @@
+# Réglementation, plateformes et licences. Information, pas avis juridique.
+# Chaque entrée porte sa date de vérification ; au-delà de 12 mois, la revérifier.
+# kind : stop (arrêt net), obligation, warning.
+version: 1
+regulations:
+  - id: reg.food.claim
+    kind: stop
+    when: {food_contact_claimed: true}
+    statement: "Une allégation « contact alimentaire » est quasiment indéfendable en FDM : un filament conforme ne rend pas l'objet conforme, et les lignes de couche retiennent les bactéries même après lave-vaisselle."
+    alternative: "Retirer l'allégation alimentaire, ou acheter un produit certifié."
+    verified: 2026-11
+    sources:
+      - {url: "https://wiki.polymaker.com/polymaker-products/more-about-our-products/safety-in-3d-printing/food-safety", says: "objet non conforme malgré un filament conforme"}
+  - id: reg.policy.personal-safety
+    kind: stop
+    provenance: policy
+    when: {safety_critical: true}
+    statement: "Politique de l'atelier : pas de pièce imprimée dont la rupture met une personne en danger (EPI, équipement d'escalade ou de levage, protection de la tête)."
+    alternative: "Acheter un équipement certifié."
+    verified: 2026-11
+    sources: []
+  - id: reg.eu.toys
+    kind: obligation
+    when: {children: true, selling: true, eu: true}
+    statement: "Tout jouet vendu dans l'UE exige un marquage CE et une évaluation selon EN 71, sans exemption pour les petits fabricants. Le règlement 2025/2509 (passeport numérique) s'appliquera pleinement en 2030."
+    verified: 2026-11
+    sources:
+      - {url: "https://www.conformance.co.uk/handmade-or-homemade-toys", says: "CE + EN 71 sans exemption"}
+      - {url: "https://single-market-economy.ec.europa.eu/news/stronger-toy-safety-rules-enter-force-2025-12-23_en", says: "règlement 2025/2509"}
+  - id: reg.eu.gpsr
+    kind: obligation
+    when: {selling: true, eu: true}
+    statement: "GPSR (règlement 2023/988) depuis le 13 décembre 2024 : opérateur économique ou fabricant identifié, personne responsable établie dans l'UE, informations de sécurité. Une boutique qui vend sous son nom est « fabricant » même si l'impression est sous-traitée."
+    verified: 2026-11
+    sources:
+      - {url: "https://help.etsy.com/hc/en-in/articles/28211364687383-What-is-the-General-Product-Safety-Regulation-GPSR", says: "champs GPSR d'Etsy"}
+      - {url: "https://www.ebay.com.au/sellercentre/news-offers/gpsr", says: "personne responsable dans l'UE"}
+      - {url: "https://euverify.com/resource/gpsr-compliance-for-etsy-listings/", says: "statut de fabricant"}
+  - id: reg.eu.pld-2024-2853
+    kind: obligation
+    when: {selling: true, eu: true}
+    statement: "Directive 2024/2853 sur la responsabilité du fait des produits : s'applique aux produits mis sur le marché à partir du 9 décembre 2026, couvre explicitement les fichiers de fabrication numériques, sans seuil de taille."
+    verified: 2026-11
+    sources:
+      - {url: "https://cms.law/en/int/publication/the-new-eu-product-liability-directive-eu-2024-2853", says: "fichiers numériques couverts"}
+      - {url: "https://www.sidley.com/en/insights/newsupdates/2026/10/revised-eu-product-liability-directive", says: "9 décembre 2026"}
+  - id: reg.etsy.original-design
+    kind: obligation
+    when: {channel: etsy}
+    statement: "Depuis juin 2025, Etsy exige que les articles soient produits à partir d'une conception originale du vendeur ; une licence commerciale sur le modèle d'un tiers ne suffit plus sur Etsy."
+    verified: 2026-11
+    sources:
+      - {url: "https://www.tomshardware.com/3d-printing/etsy-cracks-down-on-3d-printed-products-new-rules-exclude-many-3d-printed-items-from-listings", says: "Creativity Standards de juin 2025"}
+      - {url: "https://makers101.com/commercial-license-to-sell-3d-prints/", says: "licence commerciale insuffisante sur Etsy"}
+  - id: reg.cad.fusion-personal
+    kind: warning
+    severity: échec
+    when: {cad_license: fusion-personal, selling: true}
+    statement: "Fusion « usage personnel » : 10 documents éditables, pas de simulation ni de conception générative, et pas d'usage commercial."
+    verified: 2026-11
+    sources:
+      - {url: "https://www.autodesk.com/products/fusion-360/blog/the-10-document-limit-for-personal-use-explained-in-7-steps/", says: "limites de la licence personnelle"}
+  - id: reg.license.cc-nc
+    kind: warning
+    severity: échec
+    when: {third_party_license: cc-by-nc, selling: true}
+    statement: "Un modèle CC BY-NC ne se vend jamais."
+    verified: 2026-11
+    sources:
+      - {url: "https://stlrepo.com/guides/3d-model-licensing", says: "CC BY-NC"}
+  - id: reg.license.paid-model
+    kind: warning
+    severity: attention
+    when: {third_party_model: true, selling: true}
+    statement: "Un modèle payant n'inclut pas automatiquement de droits commerciaux ; la licence commerciale MakerWorld est un abonnement fixé par chaque créateur, réservé à ses propres modèles."
+    verified: 2026-11
+    sources:
+      - {url: "https://stlrepo.com/guides/3d-model-licensing", says: "droits commerciaux non inclus"}
+      - {url: "https://blog.bambulab.com/empowering-our-creators-with-new-commercial-license-membership", says: "licence MakerWorld"}
