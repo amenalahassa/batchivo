@@ -34,7 +34,6 @@ from app.services.genai import catalog, credentials
 from app.services.genai.capabilities import (
     NOT_REAL_ITEM,
     AssetRef,
-    Capability,
     output_count,
     parse_capability,
     validate_inputs,
@@ -387,8 +386,10 @@ class GenAIService:
         raw_refs = (request.inputs or {}).get("input_assets") or []
         config = catalog.resolve(capability, self.tenant.settings, has_references=bool(raw_refs))
         inputs = validate_inputs(capability, request.inputs, config.max_count)
-        if capability is Capability.CONCEPT_IMAGE and len(inputs.input_assets) > config.max_inputs:
-            raise InputInvalid(f"input_assets: at most {config.max_inputs} reference images")
+        # The resolved model's own limit: a model taking one image must not
+        # silently drop the others.
+        if inputs.input_assets and len(inputs.input_assets) > config.max_inputs:
+            raise InputInvalid(f"input_assets: at most {config.max_inputs} input images")
         await self.check_target(request.target_type, request.target_id)
         seed = inputs.seed if inputs.seed is not None else secrets.randbelow(2**31)
         count = output_count(inputs)

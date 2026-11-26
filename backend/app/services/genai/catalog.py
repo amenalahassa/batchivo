@@ -168,21 +168,24 @@ DEFAULTS: dict[Capability, CapabilityConfig] = {
         capability=Capability.IMAGE_TO_3D,
         label="Image to 3D",
         provider="replicate",
-        model_ref="firtoz/trellis",
-        model_version="e8f6c45206993f297372f5436b90350817bd9b4a0d52d2a76df50c1c8afa2b3c",
+        # TRELLIS.2 (4B). Read on 2026-11-26: one input image, A100 80GB at
+        # $0.0014/s, typically 126 s (~$0.18); a cold start adds 4-8 min.
+        model_ref="fishwowater/trellis2",
+        model_version="52e1ad6852599ea10ce8e257635a3c11485cba51c181ea5173e34d9b2955b226",
         output_kind="mesh",
-        price=Price("per_second", Decimal("0.0014"), typical_seconds=30),
+        price=Price("per_second", Decimal("0.0014"), typical_seconds=126),
         time_limit_s=1800,
-        max_inputs=4,
-        input_mapping={"images": "images", "seed": "seed"},
-        list_fields=("images",),
+        max_inputs=1,
+        input_mapping={"images": "image", "seed": "seed"},
         default_params={
             "generate_model": True,
+            # The preview video costs GPU time and is never stored.
+            "generate_video": False,
             "randomize_seed": False,
+            # Smallest texture and mesh the model allows: the GLB is a draft
+            # or a reference volume, not a finished asset.
             "texture_size": 1024,
-            "mesh_simplify": 0.95,
-            "generate_color": False,
-            "generate_normal": False,
+            "decimation_target": 100000,
         },
         output_key="model_file",
     ),
@@ -193,16 +196,18 @@ CONCEPT_WITH_REFERENCES = CapabilityConfig(
     capability=Capability.CONCEPT_IMAGE,
     label="Concept image",
     provider="replicate",
-    model_ref="google/nano-banana",
+    # Nano Banana Pro. Read on 2026-11-26: up to 14 input images, $0.15 per image
+    # at 1K or 2K ($0.30 at 4K); we keep 4 references and ask for 2K.
+    model_ref="google/nano-banana-pro",
     model_version=OFFICIAL,
     output_kind="image",
-    price=Price("per_output", Decimal("0.039"), assumed=True),
+    price=Price("per_output", Decimal("0.15")),
     time_limit_s=600,
     max_count=1,
     max_inputs=4,
     input_mapping={"prompt": "prompt", "images": "image_input"},
     list_fields=("image_input",),
-    default_params={"output_format": "png"},
+    default_params={"output_format": "png", "resolution": "2K"},
 )
 
 

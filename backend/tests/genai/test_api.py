@@ -865,7 +865,7 @@ async def test_capabilities_report_input_rules(client):
     assert by_name["upscale"]["inputs"]["factor"]["values"] == [2, 4]
     assert by_name["lifestyle_scene"]["inputs"]["scene"]["required"] is True
     assert by_name["image_to_3d"]["inputs"]["input_assets"] == {
-        "required": True, "min": 1, "max": 4,
+        "required": True, "min": 1, "max": 1,
     }  # fmt: skip
     for capability in by_name.values():
         assert capability["inputs"], capability["capability"]
@@ -885,9 +885,29 @@ async def test_concept_accepts_the_offered_references(client, connected_tenant, 
     }
     response = await client.post(f"{GENAI}/jobs", json=four)
     assert response.status_code == 201, response.text
-    assert response.json()["model_ref"] == "google/nano-banana"
+    assert response.json()["model_ref"] == "google/nano-banana-pro"
     five = {"capability": "concept_image", "inputs": {"prompt": "a hook", "input_assets": uploads}}
     assert (await client.post(f"{GENAI}/jobs", json=five)).status_code == 422
+
+
+async def test_image_to_3d_refuses_more_images_than_its_model_takes(
+    client, connected_tenant, dispatched
+):
+    """TRELLIS.2 takes one image: a second one is refused, not silently dropped."""
+    uploads = []
+    for color in ("red", "green"):
+        response = await client.post(
+            f"{GENAI}/uploads", files={"file": ("r.png", png_bytes(color=color), "image/png")}
+        )
+        uploads.append({"type": "asset", "id": response.json()["id"]})
+    two = {"capability": "image_to_3d", "inputs": {"input_assets": uploads}}
+    response = await client.post(f"{GENAI}/jobs", json=two)
+    assert response.status_code == 422
+    assert "at most 1 input images" in response.text
+    one = {"capability": "image_to_3d", "inputs": {"input_assets": uploads[:1]}}
+    response = await client.post(f"{GENAI}/jobs", json=one)
+    assert response.status_code == 201, response.text
+    assert response.json()["model_ref"] == "fishwowater/trellis2"
 
 
 def _image(fmt: str) -> bytes:

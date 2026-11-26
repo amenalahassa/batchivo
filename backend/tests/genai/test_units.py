@@ -143,7 +143,7 @@ def test_concept_with_references_uses_reference_model():
     plain = catalog.resolve(Capability.CONCEPT_IMAGE)
     refs = catalog.resolve(Capability.CONCEPT_IMAGE, has_references=True)
     assert plain.model_ref == "black-forest-labs/flux-schnell"
-    assert refs.model_ref == "google/nano-banana"
+    assert refs.model_ref == "google/nano-banana-pro"
     assert refs.max_inputs >= 1
 
 
@@ -190,7 +190,7 @@ def test_concept_override_applies_without_references_only():
     refs = catalog.resolve(Capability.CONCEPT_IMAGE, settings, has_references=True)
     assert refs == catalog.CONCEPT_WITH_REFERENCES
     assert refs.overridden is False
-    assert refs.model_ref == "google/nano-banana"
+    assert refs.model_ref == "google/nano-banana-pro"
     assert refs.price.source == "catalog"
 
 
@@ -200,7 +200,7 @@ def test_concept_offers_reference_images():
     assert config.max_inputs == 0
     assert catalog.selectable_inputs(config) == catalog.CONCEPT_WITH_REFERENCES.max_inputs == 4
     assert catalog.input_rules(config)["input_assets"]["max"] == 4
-    assert catalog.selectable_inputs(catalog.resolve(Capability.IMAGE_TO_3D)) == 4
+    assert catalog.selectable_inputs(catalog.resolve(Capability.IMAGE_TO_3D)) == 1
     assert catalog.selectable_inputs(catalog.resolve(Capability.UPSCALE)) == 1
 
 
@@ -226,7 +226,7 @@ def test_input_rules_follow_validation():
     }
     assert rules[Capability.LIFESTYLE_SCENE]["scene"]["max_length"] == 2000
     assert rules[Capability.LIFESTYLE_SCENE]["count"]["max"] == 1  # model returns one image
-    assert rules[Capability.IMAGE_TO_3D]["input_assets"] == {"required": True, "min": 1, "max": 4}
+    assert rules[Capability.IMAGE_TO_3D]["input_assets"] == {"required": True, "min": 1, "max": 1}
     for capability in (
         Capability.IMAGE_EDIT,
         Capability.PRODUCT_PHOTO_ENHANCE,
@@ -258,6 +258,31 @@ def test_build_provider_input_concept_style():
         config, SimpleNamespace(prompt="a clip", style="studio", count=2), [], 1
     )
     assert "a clip. Style: studio" in payload.values()
+
+
+def test_build_provider_input_trellis2_takes_one_image_and_no_video():
+    config = catalog.resolve(Capability.IMAGE_TO_3D)
+    payload = catalog.build_provider_input(
+        config, SimpleNamespace(), ["https://x/front.png", "https://x/side.png"], 7
+    )
+    assert payload["image"] == "https://x/front.png"
+    assert "images" not in payload
+    assert payload["generate_model"] is True and payload["generate_video"] is False
+    assert (payload["texture_size"], payload["decimation_target"]) == (1024, 100000)
+    assert config.version_spec.startswith("fishwowater/trellis2:")
+
+
+def test_build_provider_input_nano_banana_pro_sends_every_reference():
+    config = catalog.resolve(Capability.CONCEPT_IMAGE, has_references=True)
+    payload = catalog.build_provider_input(
+        config,
+        SimpleNamespace(prompt="a hook", style=None, count=1),
+        ["https://x/sketch.png", "https://x/spool.png"],
+        7,
+    )
+    assert payload["image_input"] == ["https://x/sketch.png", "https://x/spool.png"]
+    assert (payload["resolution"], payload["output_format"]) == ("2K", "png")
+    assert config.version_spec == "google/nano-banana-pro"
 
 
 def test_extract_output_urls_shapes():
