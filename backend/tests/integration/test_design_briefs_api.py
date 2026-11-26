@@ -54,7 +54,7 @@ class TestStartAndRead:
         assert brief["idea_id"] == idea["id"] and brief["model_id"] is None
         assert brief["idea_title"] == "Porte-sac"
         assert [s["step"] for s in brief["steps"]][:3] == ["intent", "adopt", "clarify"]
-        assert len(brief["steps"]) == 14
+        assert len(brief["steps"]) == 16
         assert {s["status"] for s in brief["steps"]} == {"not_started"}
         assert brief["revision_counts"] == {"intent": 0, "risk": 0, "plan": 0}
 
@@ -189,6 +189,24 @@ class TestUpdate:
         assert same.json()["created_revisions"] == []
         assert await _revisions(db_session, brief["id"], "plan") == 1
         assert await _revisions(db_session, brief["id"], "intent") == 1
+
+    async def test_sketch_and_concept_steps_sit_between_plan_and_design(self, client: AsyncClient):
+        _, brief = await _idea_brief(client)
+        order = [s["step"] for s in brief["steps"]]
+        plan = order.index("plan")
+        assert order[plan : plan + 4] == ["plan", "sketch", "concept", "design"]
+
+        response = await client.patch(
+            f"{BRIEFS}/{brief['id']}",
+            json={"steps": {"sketch": "done", "concept": "skipped"}},
+        )
+        assert response.status_code == 200, response.text
+        steps = {s["step"]: s["status"] for s in response.json()["steps"]}
+        assert (steps["sketch"], steps["concept"], steps["design"]) == (
+            "done",
+            "skipped",
+            "not_started",
+        )
 
     async def test_revisions_newest_first_and_filtered(self, client: AsyncClient):
         _, brief = await _idea_brief(client)

@@ -24,6 +24,8 @@ export const STEP_TEXT: Record<StepName, string> = {
   clarify: 'Clarify',
   risk: 'Risk',
   plan: 'Plan',
+  sketch: 'Sketch',
+  concept: 'Concept',
   design: 'Design',
   check: 'Check',
   slice: 'Slice',

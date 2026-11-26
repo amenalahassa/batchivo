@@ -18,6 +18,17 @@
 				"AZURE_OPENAI_API_KEY": "YOUR_AZURE_KEY_HERE",
 				"OLLAMA_API_KEY": "YOUR_OLLAMA_API_KEY_HERE"
 			}
+		},
+		"build123d-mcp": {
+			"type": "stdio",
+			"command": "uv",
+			"args": [
+				"tool",
+				"run",
+				"--python",
+				"3.12",
+				"build123d-mcp==0.3.91"
+			]
 		}
 	}
 }

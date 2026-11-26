@@ -197,3 +197,11 @@ celerybeat-schedule*
 
 # Preflight skill: local workshop data not stored in Batchivo
 /preflight/
+
+# build123d exports from the preflight skill (scripts stay tracked)
+/modeling/design/**/*.svg
+/modeling/design/**/*.dxf
+/modeling/design/**/*.png
+/modeling/design/**/*.step
+/modeling/design/**/*.stl
+/modeling/design/**/*.3mf

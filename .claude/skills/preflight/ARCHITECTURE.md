@@ -43,7 +43,11 @@ flowchart LR
   intent[/pf.intent/] --> clarify[/pf.clarify/] --> risk[/pf.risk/]
   adopt[/pf.adopt/] --> clarify
   risk -- STOP ou autre procédé --> fin((abandon))
-  risk --> plan[/pf.plan/] --> cao[[/pf.design build123d<br/>ou Onshape, FreeCAD, Adam, Zoo]]
+  risk --> plan[/pf.plan/] --> sketch[/pf.sketch<br/>croquis 2D coté/]
+  sketch -- corrections --> sketch
+  sketch -- validé --> concept[/pf.concept<br/>aperçu produit stylé, Replicate/]
+  sketch -- validé --> cao[[/pf.design build123d<br/>ou Onshape, FreeCAD, Adam, Zoo]]
+  concept --> cao
   cao --> check[/pf.check/] -- échec --> cao
   check --> slice[/pf.slice<br/>Bambu Studio CLI/] --> print[/pf.print<br/>confirmation humaine/]
   print --> learn[/pf.learn/] -- recalibre --> plan

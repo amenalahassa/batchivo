@@ -10,7 +10,7 @@ describe('StepStrip', () => {
   it('lists every step with its status', () => {
     const steps = aBrief().steps.map((s) => (s.step === 'risk' ? { ...s, status: 'done' as const } : s))
     render(<StepStrip steps={steps} canWrite={false} onChange={vi.fn()} />)
-    expect(screen.getAllByRole('listitem')).toHaveLength(14)
+    expect(screen.getAllByRole('listitem')).toHaveLength(16)
     const risk = screen.getByText('Risk').closest('li') as HTMLElement
     expect(risk).toHaveTextContent('Done')
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()

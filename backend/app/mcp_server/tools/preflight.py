@@ -19,6 +19,8 @@ Step = Literal[
     "clarify",
     "risk",
     "plan",
+    "sketch",
+    "concept",
     "design",
     "check",
     "slice",

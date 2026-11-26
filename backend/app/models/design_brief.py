@@ -41,6 +41,8 @@ PREFLIGHT_STEPS = (
     "clarify",
     "risk",
     "plan",
+    "sketch",
+    "concept",
     "design",
     "check",
     "slice",

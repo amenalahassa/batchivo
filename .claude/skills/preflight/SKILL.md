@@ -1,6 +1,6 @@
 ---
 name: preflight
-description: "Préflight : anticiper les problèmes de conception d'une pièce fonctionnelle imprimée en 3D (FDM) avant de l'imprimer, en partant de son usage réel. Commandes : init, intent, adopt, clarify, risk, plan, design, check, slice, print, test, learn, render, ship, quick, status. Utilise ce skill quand l'utilisateur lance /preflight, veut vérifier ou concevoir une pièce imprimée qui doit tenir une charge, s'emboîter, résister à la chaleur ou être vendue (Etsy, GPSR), part d'une photo, d'une idée ou d'un modèle existant (STL, STEP, 3MF, MakerWorld, Onshape, FreeCAD), ou demande le bon matériau, l'orientation, les jeux, le découpage ou les réglages Bambu d'une pièce."
+description: "Préflight : anticiper les problèmes de conception d'une pièce fonctionnelle imprimée en 3D (FDM) avant de l'imprimer, en partant de son usage réel. Commandes : init, intent, adopt, clarify, risk, plan, sketch, concept, design, check, slice, print, test, learn, render, ship, quick, status. Utilise ce skill quand l'utilisateur lance /preflight, veut vérifier ou concevoir une pièce imprimée qui doit tenir une charge, s'emboîter, résister à la chaleur ou être vendue (Etsy, GPSR), part d'une photo, d'une idée ou d'un modèle existant (STL, STEP, 3MF, MakerWorld, Onshape, FreeCAD), ou demande le bon matériau, l'orientation, les jeux, le découpage ou les réglages Bambu d'une pièce."
 argument-hint: "<commande> [arguments]  — ex. /preflight intent porte-sac 5 kg pour appuie-tête de voiture"
 user-invocable: true
 ---
@@ -30,7 +30,9 @@ Le premier mot est la commande. Le reste est l'argument de la commande. Sans com
 | `clarify` | [commands/clarify.md](commands/clarify.md) | Au plus 5 questions, classées par impact sur le risque |
 | `risk` | [commands/risk.md](commands/risk.md) | Tri : arrêt net, matériaux éliminés, obligations de vente |
 | `plan` | [commands/plan.md](commands/plan.md) | Matériau, orientation selon la charge, jeux, parois, marge calculée, éprouvettes |
-| `design` | [commands/design.md](commands/design.md) | Script build123d conforme au plan (facultatif) |
+| `sketch` | [commands/sketch.md](commands/sketch.md) | Croquis 2D coté depuis `params.yaml`, **validé par l'utilisateur** avant toute 3D |
+| `concept` | [commands/concept.md](commands/concept.md) | Aperçu produit stylé pour le marché à partir du croquis (facultatif, payant) |
+| `design` | [commands/design.md](commands/design.md) | Script build123d conforme au plan et au croquis validé (facultatif) |
 | `check` | [commands/check.md](commands/check.md) | Contrôles déterministes de la géométrie contre le plan et la machine |
 | `slice` | [commands/slice.md](commands/slice.md) | Tranchage Bambu Studio en ligne de commande, orientation imposée, variantes |
 | `print` | [commands/print.md](commands/print.md) | Envoi à l'imprimante, **uniquement après confirmation explicite** |
@@ -88,6 +90,8 @@ Outils MCP `batchivo` à utiliser (préfixe `mcp__batchivo__`) :
 | Pièce existante (`adopt`) | `list_models` / `get_model` / `list_model_files` / `list_file_versions`, puis `start_design_brief(model_id=…)` |
 | Dossier de conception (intent, risk, plan, params, étapes) | `get_design_brief`, `update_design_brief` (champs `intent_yaml`, `risk_md`, `triage`, `plan_md`, `params_yaml`, `steps`), `list_design_brief_revisions` |
 | Idée → modèle | `convert_idea` |
+| Croquis 2D (`sketch`) | `upload_idea_image` + `add_idea_entry` pour rattacher le PNG validé |
+| Images IA (`concept`, `intent`, `render`) | `list_generation_capabilities`, `estimate_generation`, `upload_generation_input`, `start_generation`, `get_generation_job`, `get_generation_output`, `adopt_generation_output` (scope `genai` ; coût annoncé et accord avant chaque lancement) |
 | Alertes de `check` | `add_typed_note` (source `preflight`, `rule_id`, gravité), `list_typed_notes`, `dismiss_note` (justification obligatoire) |
 | Jeux (`plan`, `learn`) | `lookup_calibration`, `list_calibrations`, `record_calibration` (avec `provenance`) |
 | Essais (`test`, `learn`) | `record_test_result`, `update_test_result`, `upload_test_result_photo`, `list_test_results` |
@@ -101,6 +105,8 @@ Limites connues du serveur MCP :
 - **Profil d'atelier hors machines** (pays, canaux de vente, licence CAO, `safety_policy`) : rien
   ne le stocke dans Batchivo ; écris seulement ces champs dans `preflight/atelier.yaml` (dossier
   ignoré par git). Imprimantes, buses, AMS et bobines restent lus dans Batchivo, jamais recopiés.
+- La génération d'images exige une clé Replicate dans Batchivo (Réglages) ; sans elle,
+  `start_generation` est refusé : dis-le et propose de passer directement à `design`.
 - `print` exige le scope `print`, absent du jeton par défaut : sans lui, prépare le tranchage et
   laisse l'utilisateur lancer l'impression depuis l'application.
 - Si un outil répond `Batchivo could not be reached`, le backend local n'est pas démarré

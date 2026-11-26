@@ -6,6 +6,10 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
 ## Prérequis
 
 - `plan.md` et `params.yaml` existent.
+- Le croquis 2D est **validé** (`sketch` à `done`) ; sinon lance `sketch` d'abord. Le modèle 3D
+  reprend les vues et cotes du croquis ; un écart entre les deux est une erreur, pas un choix.
+- Si une image `concept` a été retenue, son style (ligne « style produit » de `plan.md`) guide les
+  congés, chanfreins et finitions, jamais les cotes.
 - build123d-mcp disponible, ou build123d installé en local. Sinon, propose l'installation
   (voir `ARCHITECTURE.md`) ou s'arrêter là.
 - Le skill `cad` (earthtojake/text-to-cad) est utile s'il est installé : suis sa méthode

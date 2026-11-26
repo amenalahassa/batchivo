@@ -39,4 +39,5 @@ demande d'abord une mesure (règle `fit.measure-first`).
 ## Sortie
 
 Résumé des décisions, marge calculée et ses hypothèses, éprouvettes à imprimer, prochaine commande
-(`design` ou conception par l'utilisateur, puis `check`).
+(`sketch` : croquis 2D à valider, puis `concept` facultatif, puis `design` ou conception par
+l'utilisateur, puis `check`).
