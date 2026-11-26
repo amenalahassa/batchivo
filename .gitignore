@@ -194,3 +194,6 @@ issues.jsonl
 
 # Celery beat schedule state (dev.ps1 -Services beat)
 celerybeat-schedule*
+
+# Preflight skill: local workshop data not stored in Batchivo
+/preflight/

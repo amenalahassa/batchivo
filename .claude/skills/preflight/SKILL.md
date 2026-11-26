@@ -79,6 +79,34 @@ matériaux, réglementation), `templates/` et `scripts/pf.py`.
   source `preflight`, `rule_id`, gravité) ; chaque nouvelle géométrie devient une **version** ;
 - calibrations et résultats d'essai sont enregistrés dans Batchivo.
 
+Outils MCP `batchivo` à utiliser (préfixe `mcp__batchivo__`) :
+
+| Besoin | Outils |
+|---|---|
+| Atelier (`init`, `risk`) | `list_printers`, `get_printer`, `get_ams_slots`, `list_spools`, `export_atelier_calibrations` |
+| Nouvelle pièce sans modèle (`intent`, `quick`) | `create_idea` (+ `upload_idea_image`, `add_idea_entry`), puis `start_design_brief(idea_id=…)` |
+| Pièce existante (`adopt`) | `list_models` / `get_model` / `list_model_files` / `list_file_versions`, puis `start_design_brief(model_id=…)` |
+| Dossier de conception (intent, risk, plan, params, étapes) | `get_design_brief`, `update_design_brief` (champs `intent_yaml`, `risk_md`, `triage`, `plan_md`, `params_yaml`, `steps`), `list_design_brief_revisions` |
+| Idée → modèle | `convert_idea` |
+| Alertes de `check` | `add_typed_note` (source `preflight`, `rule_id`, gravité), `list_typed_notes`, `dismiss_note` (justification obligatoire) |
+| Jeux (`plan`, `learn`) | `lookup_calibration`, `list_calibrations`, `record_calibration` (avec `provenance`) |
+| Essais (`test`, `learn`) | `record_test_result`, `update_test_result`, `upload_test_result_photo`, `list_test_results` |
+| Impressions (`learn`, `status`) | `list_print_jobs`, `get_print_job`, `list_print_sends` |
+
+Limites connues du serveur MCP :
+- **Pas de création de modèle ni d'envoi de fichier/version** : pour `adopt` sans modèle existant,
+  pars d'une idée puis `convert_idea` ; pour `design`, écris le STEP dans
+  `preflight/work/<slug>/` et demande à l'utilisateur de l'ajouter comme version du modèle dans
+  l'application web (Batchivo local : http://localhost:5173).
+- **Profil d'atelier hors machines** (pays, canaux de vente, licence CAO, `safety_policy`) : rien
+  ne le stocke dans Batchivo ; écris seulement ces champs dans `preflight/atelier.yaml` (dossier
+  ignoré par git). Imprimantes, buses, AMS et bobines restent lus dans Batchivo, jamais recopiés.
+- `print` exige le scope `print`, absent du jeton par défaut : sans lui, prépare le tranchage et
+  laisse l'utilisateur lancer l'impression depuis l'application.
+- Si un outil répond `Batchivo could not be reached`, le backend local n'est pas démarré
+  (`cd backend && poetry run uvicorn app.main:app --reload --port 8001`) : dis-le et arrête-toi,
+  ne bascule pas en mode local en silence.
+
 **Mode local** — sinon, tout vit dans le dossier courant :
 
 ```
