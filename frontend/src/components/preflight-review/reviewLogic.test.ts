@@ -1,0 +1,107 @@
+/**
+ * @vitest-environment node
+ *
+ * Pure helpers of the Preflight review screens (spec 012).
+ */
+import { describe, expect, it } from 'vitest'
+
+import {
+  answeredFindings,
+  findPlate,
+  itemTouchesPart,
+  itemTouchesPlate,
+  itemsOfKind,
+  layerOnPlate,
+  objectsOnPlate,
+  partKeysOf,
+  placeLabelFor,
+  plateKeysOf,
+  pointAnchors,
+  unionBounds,
+  worstSeverityOnPart,
+} from './reviewLogic'
+import { aReview, anAnchor, anEvent, anItem } from './reviewTestData'
+import { eventHeadline, formatDuration, formatGrams, itemLabel, warningText } from './reviewText'
+
+describe('reviewLogic', () => {
+  const review = aReview()
+  const [finding, suggestion] = review.items
+
+  it('sorts items of one kind by order then number', () => {
+    const items = [anItem({ id: 'b', number: 2, sort_order: 1 }), anItem({ id: 'a', number: 1, sort_order: 1 }), suggestion]
+    expect(itemsOfKind(items, 'finding').map((i) => i.id)).toEqual(['a', 'b'])
+  })
+
+  it('tells which parts and plates an item sits on', () => {
+    expect(itemTouchesPart(finding, 'unit_00')).toBe(true)
+    expect(itemTouchesPart(finding, 'joint_pair')).toBe(false)
+    expect(itemTouchesPlate(finding, '2_cadre_sans#1')).toBe(true)
+    expect(partKeysOf(finding)).toEqual(['unit_00'])
+    expect(plateKeysOf(finding)).toEqual(['2_cadre_sans#1'])
+    expect(partKeysOf(null)).toEqual([])
+  })
+
+  it('colours a part by its worst open severity, ignoring decided items', () => {
+    const items = [
+      anItem({ id: 'x', severity: 'low' }),
+      anItem({ id: 'y', severity: 'blocking', status: 'accepted' }),
+      anItem({ id: 'z', severity: 'medium' }),
+    ]
+    expect(worstSeverityOnPart(items, 'unit_00')).toBe('medium')
+    expect(worstSeverityOnPart(items, 'joint_pair')).toBeNull()
+  })
+
+  it('pins only point anchors on the shown parts', () => {
+    const pinned = anItem({ anchors: [anAnchor({ position: [1, 2, 3] }), anAnchor({ id: 'b' })] })
+    expect(pointAnchors([pinned], new Set(['unit_00']))).toHaveLength(1)
+    expect(pointAnchors([pinned], new Set(['joint_pair']))).toHaveLength(0)
+  })
+
+  it('finds plates, objects and layers', () => {
+    expect(findPlate(review, '2_cadre_sans#1')?.plate.plate_index).toBe(1)
+    expect(findPlate(review, 'nope')).toBeNull()
+    expect(findPlate(review, null)).toBeNull()
+    expect([...objectsOnPlate(finding, '2_cadre_sans#1')]).toEqual(['plateau'])
+    const layered = anItem({ anchors: [anAnchor({ part_key: null, plate_key: 'p#1', layer: 56 })] })
+    expect(layerOnPlate(layered, 'p#1')).toBe(56)
+    expect(layerOnPlate(layered, 'p#2')).toBeNull()
+  })
+
+  it('unions bounding boxes', () => {
+    expect(unionBounds([])).toBeNull()
+    expect(
+      unionBounds([
+        { min: [0, 0, 0], max: [1, 1, 1] },
+        { min: [-1, 2, 0], max: [0, 3, 5] },
+      ])
+    ).toEqual({ min: [-1, 0, 0], max: [1, 3, 5] })
+  })
+
+  it('names the findings a suggestion answers', () => {
+    expect(answeredFindings(review.items, suggestion).map((i) => i.number)).toEqual([3])
+  })
+
+  it('labels a place by part, or by plate with object and layer', () => {
+    const label = placeLabelFor(review)
+    expect(label(anAnchor())).toBe('Cadre')
+    expect(label(anAnchor({ part_key: 'ghost' }))).toBe('ghost')
+    expect(label(anAnchor({ part_key: null, plate_key: '2_cadre_sans#1', object_name: 'plateau', layer: 4 }))).toBe(
+      '2 · Cadre — sans supports, plaque 1 (plateau, couche 4)'
+    )
+  })
+})
+
+describe('reviewText', () => {
+  it('formats labels, durations, weights and history', () => {
+    expect(itemLabel('suggestion', 7)).toBe('S7')
+    expect(formatDuration(11580)).toBe('3 h 13 min')
+    expect(formatDuration(600)).toBe('10 min')
+    expect(formatDuration(null)).toBe('—')
+    expect(formatGrams(97.4)).toBe('97,4 g')
+    expect(formatGrams(undefined)).toBe('—')
+    expect(eventHeadline(anEvent({ kind: 'decision', status_to: 'rejected' }))).toBe('Konrad a rejeté')
+    expect(eventHeadline(anEvent({ author: null }))).toBe('Quelqu’un')
+    expect(warningText('not_support_traditional_timelapse')).toMatch(/Timelapse/)
+    expect(warningText('other')).toBe('other')
+  })
+})

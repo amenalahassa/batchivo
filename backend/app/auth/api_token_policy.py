@@ -37,6 +37,7 @@ _GENAI = "app.api.v1.genai"
 _BRIEFS = "app.api.v1.design_briefs"
 _CALIBRATIONS = "app.api.v1.calibrations"
 _TESTS = "app.api.v1.print_test_results"
+_REVIEWS = "app.api.v1.preflight_reviews"
 
 TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     # Ideas (007)
@@ -118,6 +119,21 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     ("PATCH", f"{_TESTS}.update_test_result"): "write",
     ("POST", f"{_TESTS}.upload_test_result_photo"): "write",
     ("GET", f"{_TESTS}.get_test_result_photo"): "read",
+    # Preflight visual reviews (012). Deciding on an item (accept/reject/reopen) and
+    # deleting a review stay JWT-only: the operator decides, the agent reads it back.
+    ("POST", f"{_REVIEWS}.create_review"): "write",
+    ("GET", f"{_REVIEWS}.list_reviews"): "read",
+    ("GET", f"{_REVIEWS}.get_review"): "read",
+    ("PATCH", f"{_REVIEWS}.update_review"): "write",
+    ("POST", f"{_REVIEWS}.add_parts"): "write",
+    ("PUT", f"{_REVIEWS}.upload_part_file"): "write",
+    ("GET", f"{_REVIEWS}.get_part_file"): "read",
+    ("POST", f"{_REVIEWS}.upload_slice_file"): "write",
+    ("GET", f"{_REVIEWS}.get_slice_file"): "read",
+    ("GET", f"{_REVIEWS}.get_plate_image"): "read",
+    ("POST", f"{_REVIEWS}.add_items"): "write",
+    ("POST", f"{_REVIEWS}.reply_to_item"): "write",
+    ("GET", f"{_REVIEWS}.list_review_events"): "read",
 }
 
 

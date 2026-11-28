@@ -34,6 +34,11 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'doc',
+      id: 'preflight-review',
+      label: 'Preflight Reviews',
+    },
+    {
+      type: 'doc',
       id: 'mcp',
       label: 'MCP Server for AI Agents',
     },

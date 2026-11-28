@@ -115,8 +115,9 @@ class BatchivoClient:
         file_field: str,
         file_path: str,
         data: Optional[dict[str, Any]] = None,
+        method: str = "POST",
     ) -> Any:
-        """POST multipart with a local file read from `file_path`."""
+        """POST (or PUT) multipart with a local file read from `file_path`."""
         local = Path(file_path).expanduser()
         if not local.is_file():
             raise FileNotFoundError(f"No file at {file_path}")
@@ -124,7 +125,7 @@ class BatchivoClient:
         form = {k: str(v) for k, v in (data or {}).items() if v is not None}
         with local.open("rb") as handle:
             files = {file_field: (local.name, handle.read(), mime)}
-        return self._json(await self._send("POST", path, data=form, files=files))
+        return self._json(await self._send(method, path, data=form, files=files))
 
     async def post_form(self, path: str, data: dict[str, Any]) -> Any:
         """POST form fields without a file (URL-encoded; FastAPI `Form` reads both encodings)."""

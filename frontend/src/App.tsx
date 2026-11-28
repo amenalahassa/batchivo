@@ -39,6 +39,7 @@ import { SalesChannels } from '@/pages/SalesChannels'
 import { Scenarios } from '@/pages/Scenarios'
 import { Ideas } from '@/pages/Ideas'
 import { IdeaDetailPage } from '@/pages/IdeaDetailPage'
+import { PreflightReviewDetailPage, PreflightReviewsPage } from '@/pages/PreflightReviews'
 import { QueueProfitability } from '@/pages/QueueProfitability'
 import { SalesChannelDetailPage } from '@/pages/SalesChannelDetailPage'
 import { SalesChannelCreatePage } from '@/pages/SalesChannelCreatePage'
@@ -484,6 +485,27 @@ const ideaDetailRoute = new Route({
   ),
 })
 
+// Preflight visual reviews (spec 012): the list, then one review.
+const preflightReviewsRoute = new Route({
+  getParentRoute: () => rootRoute,
+  path: '/preflight-reviews',
+  component: () => (
+    <ProtectedRoute>
+      <PreflightReviewsPage />
+    </ProtectedRoute>
+  ),
+})
+
+const preflightReviewDetailRoute = new Route({
+  getParentRoute: () => rootRoute,
+  path: '/preflight-reviews/$reviewId',
+  component: () => (
+    <ProtectedRoute>
+      <PreflightReviewDetailPage />
+    </ProtectedRoute>
+  ),
+})
+
 // The queue by profit per machine-hour (T234, FR-043).
 const queueProfitabilityRoute = new Route({
   getParentRoute: () => rootRoute,
@@ -788,6 +810,8 @@ const routeTree = rootRoute.addChildren([
   scenariosRoute,            // Catalogue-wide price-shock scenarios
   ideasRoute,                // Product ideas board and list (static first)
   ideaDetailRoute,           // One idea (dynamic last)
+  preflightReviewsRoute,     // Preflight reviews list (static first)
+  preflightReviewDetailRoute, // One review (dynamic last)
   queueProfitabilityRoute,   // The queue by profit per machine-hour
   categoriesRoute,           // Categories list
   designersRoute,            // Designers list

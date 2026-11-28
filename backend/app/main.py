@@ -268,6 +268,7 @@ from app.api.v1 import (
 )
 from app.api.v1 import genai, genai_e2e, genai_platform, genai_settings  # spec 008
 from app.api.v1 import calibrations, design_briefs, print_test_results  # spec 009
+from app.api.v1 import preflight_reviews  # spec 012
 
 app.include_router(auth.router, prefix=f"{settings.api_v1_prefix}/auth", tags=["auth"])
 app.include_router(
@@ -443,6 +444,10 @@ app.include_router(design_briefs.router, prefix=settings.api_v1_prefix, tags=["d
 app.include_router(calibrations.router, prefix=settings.api_v1_prefix, tags=["calibrations"])
 app.include_router(
     print_test_results.router, prefix=settings.api_v1_prefix, tags=["print-test-results"]
+)
+# Preflight visual reviews (spec 012): full paths in the router (/preflight-reviews).
+app.include_router(
+    preflight_reviews.router, prefix=settings.api_v1_prefix, tags=["preflight-reviews"]
 )
 # Personal API tokens for scripts and AI agents (spec 010)
 app.include_router(

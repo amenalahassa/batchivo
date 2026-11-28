@@ -1,0 +1,727 @@
+"""Preflight reviews: publish, read, reply, decide (spec 012).
+
+Rules:
+- Every row belongs to the shop; an idea, model, part, plate or item of another
+  shop answers 404, like one that does not exist.
+- Parts and sliced files are named by a key unique in the review; a plate's key
+  is ``<sliced file key>#<N>``. Anchors name keys, and an anchor on an object
+  must name an object the plate lists.
+- A reply or a decision is an immutable event. A decision also sets the item's
+  current status, who set it and when, in the same transaction; the history is
+  the list of decision events, never rewritten.
+- Files go through ``ImageStorage`` under the ``preflight_reviews`` owner type and
+  are served to signed-in users of the shop only.
+"""
+
+import logging
+import uuid
+from collections import defaultdict
+from datetime import datetime, timezone
+from typing import Iterable, Optional
+
+from fastapi import UploadFile
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.models.idea import Idea
+from app.models.model import Model
+from app.models.preflight_review import (
+    PreflightReview,
+    PreflightReviewAnchor,
+    PreflightReviewEvent,
+    PreflightReviewItem,
+    PreflightReviewPart,
+    PreflightReviewPlate,
+    PreflightReviewSliceFile,
+)
+from app.models.tenant import Tenant
+from app.models.user import User
+from app.schemas.model_file_version import PersonRef
+from app.schemas.preflight_review import (
+    AnchorResponse,
+    EventResponse,
+    FeedbackEvent,
+    ItemIn,
+    ItemResponse,
+    PartIn,
+    PartResponse,
+    PlateResponse,
+    ReviewCreate,
+    ReviewDetail,
+    ReviewSummary,
+    ReviewUpdate,
+    SliceFileResponse,
+    StatusCounts,
+)
+from app.services.image_storage import ImageStorage, ImageStorageError, get_image_storage
+from app.services.preflight_review_slices import SlicedFileError, read_sliced_file
+
+logger = logging.getLogger(__name__)
+
+OWNER_TYPE = "preflight_reviews"
+STL_MAX_BYTES = 100 * 1024 * 1024
+SLICE_MAX_BYTES = 100 * 1024 * 1024
+
+
+class ReviewError(Exception):
+    """A request the service refuses; ``status_code`` is the HTTP status to answer."""
+
+    def __init__(self, message: str, status_code: int = 422):
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+def looks_like_stl(content: bytes) -> bool:
+    """A binary STL (80-byte header, count, 50 bytes per triangle) or an ASCII one."""
+    if len(content) >= 84:
+        count = int.from_bytes(content[80:84], "little")
+        if count > 0 and len(content) == 84 + 50 * count:
+            return True
+    head = content[:512].lstrip().lower()
+    return head.startswith(b"solid") and b"facet" in content[:4096].lower()
+
+
+async def _read_upload(upload: UploadFile, limit: int) -> bytes:
+    content = await upload.read(limit + 1)
+    if len(content) > limit:
+        raise ReviewError(f"File too large: the limit is {limit // (1024 * 1024)} MB", 413)
+    if not content:
+        raise ReviewError("The file is empty")
+    return content
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class PreflightReviewService:
+    """A tenant's Preflight reviews."""
+
+    def __init__(
+        self,
+        db: AsyncSession,
+        tenant: Tenant,
+        user: Optional[User] = None,
+        storage: Optional[ImageStorage] = None,
+        source: str = "app",
+    ):
+        self.db = db
+        self.tenant = tenant
+        self.user = user
+        self.storage = storage or get_image_storage()
+        self.source = source
+
+    # ------------------------------------------------------------- loading
+
+    async def _owned(self, model, row_id: Optional[uuid.UUID], label: str) -> None:
+        if row_id is None:
+            return
+        found = await self.db.scalar(
+            select(model.id).where(model.id == row_id, model.tenant_id == self.tenant.id)
+        )
+        if found is None:
+            raise ReviewError(f"{label} not found", 404)
+
+    async def get(self, review_id: uuid.UUID) -> PreflightReview:
+        review = await self.db.scalar(
+            select(PreflightReview)
+            .where(PreflightReview.id == review_id, PreflightReview.tenant_id == self.tenant.id)
+            .options(
+                selectinload(PreflightReview.parts),
+                selectinload(PreflightReview.slice_files).selectinload(
+                    PreflightReviewSliceFile.plates
+                ),
+                selectinload(PreflightReview.items).selectinload(PreflightReviewItem.anchors),
+                selectinload(PreflightReview.items).selectinload(PreflightReviewItem.events),
+            )
+            .execution_options(populate_existing=True)
+        )
+        if review is None:
+            raise ReviewError("Review not found", 404)
+        return review
+
+    def _part(self, review: PreflightReview, key: str) -> PreflightReviewPart:
+        for part in review.parts:
+            if part.key == key:
+                return part
+        raise ReviewError(f"Part '{key}' not found in this review", 404)
+
+    def _slice_file(self, review: PreflightReview, key: str) -> PreflightReviewSliceFile:
+        for sliced in review.slice_files:
+            if sliced.key == key:
+                return sliced
+        raise ReviewError(f"Sliced file '{key}' not found in this review", 404)
+
+    def _item(self, review: PreflightReview, item_id: uuid.UUID) -> PreflightReviewItem:
+        for item in review.items:
+            if item.id == item_id:
+                return item
+        raise ReviewError("Item not found in this review", 404)
+
+    # --------------------------------------------------------------- review
+
+    async def create(self, data: ReviewCreate) -> PreflightReview:
+        await self._owned(Idea, data.idea_id, "Idea")
+        await self._owned(Model, data.model_id, "Model")
+        review = PreflightReview(
+            tenant_id=self.tenant.id,
+            idea_id=data.idea_id,
+            model_id=data.model_id,
+            title=data.title.strip(),
+            source_label=data.source_label,
+            summary=data.summary,
+            report_md=data.report_md,
+            created_by_user_id=self.user.id if self.user else None,
+        )
+        self.db.add(review)
+        await self.db.flush()
+        if data.parts:
+            self._check_new_keys([], [p.key for p in data.parts], "part")
+            for part in data.parts:
+                self.db.add(self._new_part(review, part))
+            await self.db.flush()
+        logger.info(f"Created Preflight review {review.id} for tenant {self.tenant.id}")
+        return review
+
+    async def update(self, review: PreflightReview, data: ReviewUpdate) -> None:
+        changes = data.model_dump(exclude_unset=True)
+        if "title" in changes and changes["title"] is None:
+            raise ReviewError("A review needs a title")
+        await self._owned(Idea, changes.get("idea_id"), "Idea")
+        await self._owned(Model, changes.get("model_id"), "Model")
+        for name, value in changes.items():
+            setattr(review, name, value.strip() if name == "title" else value)
+        await self.db.flush()
+
+    async def delete(self, review: PreflightReview) -> None:
+        urls = [p.file_url for p in review.parts if p.file_url]
+        urls += [s.file_url for s in review.slice_files]
+        urls += [p.image_url for s in review.slice_files for p in s.plates if p.image_url]
+        # The database cascades to every child row (anchors reference parts and
+        # plates, which the ORM does not know about), so delete with one statement.
+        await self.db.execute(
+            sa_delete(PreflightReview).where(
+                PreflightReview.id == review.id, PreflightReview.tenant_id == self.tenant.id
+            )
+        )
+        self.db.expunge(review)
+        for url in urls:
+            await self.storage.delete_image(url)
+
+    async def list_reviews(
+        self,
+        idea_id: Optional[uuid.UUID] = None,
+        model_id: Optional[uuid.UUID] = None,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> tuple[list[PreflightReview], int]:
+        query = select(PreflightReview).where(PreflightReview.tenant_id == self.tenant.id)
+        if idea_id is not None:
+            query = query.where(PreflightReview.idea_id == idea_id)
+        if model_id is not None:
+            query = query.where(PreflightReview.model_id == model_id)
+        total = await self.db.scalar(select(func.count()).select_from(query.subquery())) or 0
+        rows = (
+            await self.db.scalars(
+                query.order_by(PreflightReview.created_at.desc()).offset(skip).limit(limit)
+            )
+        ).all()
+        return list(rows), int(total)
+
+    # ---------------------------------------------------------------- parts
+
+    def _new_part(self, review: PreflightReview, part: PartIn) -> PreflightReviewPart:
+        return PreflightReviewPart(
+            tenant_id=self.tenant.id,
+            review_id=review.id,
+            key=part.key,
+            label=part.label.strip(),
+            kind=part.kind,
+            placement=part.placement,
+            members=list(part.members),
+            figures=dict(part.figures),
+            sort_order=part.sort_order,
+        )
+
+    @staticmethod
+    def _check_new_keys(existing: Iterable[str], new: list[str], label: str) -> None:
+        taken = set(existing)
+        for key in new:
+            if key in taken:
+                raise ReviewError(f"A {label} with key '{key}' already exists in this review", 409)
+            taken.add(key)
+
+    async def add_parts(self, review: PreflightReview, parts: list[PartIn]) -> list:
+        self._check_new_keys([p.key for p in review.parts], [p.key for p in parts], "part")
+        rows = [self._new_part(review, part) for part in parts]
+        self.db.add_all(rows)
+        await self.db.flush()
+        return rows
+
+    async def save_part_file(self, review: PreflightReview, key: str, upload: UploadFile) -> None:
+        part = self._part(review, key)
+        name = (upload.filename or "").lower()
+        if not name.endswith(".stl"):
+            raise ReviewError("A part's mesh must be an .stl file")
+        content = await _read_upload(upload, STL_MAX_BYTES)
+        if not looks_like_stl(content):
+            raise ReviewError("This file is not a valid STL mesh")
+        stored = await self._store(content, ".stl", "model/stl")
+        previous = part.file_url
+        part.file_url = stored["file_url"]
+        part.file_size = stored["file_size"]
+        part.original_filename = (upload.filename or "")[:255] or None
+        await self.db.flush()
+        if previous:
+            await self.storage.delete_image(previous)
+
+    async def open_part_file(self, review: PreflightReview, key: str) -> tuple[bytes, str]:
+        part = self._part(review, key)
+        if not part.file_url:
+            raise ReviewError(f"Part '{key}' has no mesh yet", 404)
+        return await self._open(part.file_url), part.original_filename or f"{part.key}.stl"
+
+    async def _store(self, content: bytes, extension: str, content_type: str) -> dict:
+        try:
+            return await self.storage.save_file(
+                content,
+                owner_type=OWNER_TYPE,
+                owner_id=str(self.tenant.id),
+                extension=extension,
+                content_type=content_type,
+            )
+        except ImageStorageError as exc:
+            raise ReviewError(str(exc)) from exc
+
+    async def _open(self, url: str) -> bytes:
+        try:
+            return await self.storage.get_file(url)
+        except ImageStorageError as exc:
+            raise ReviewError("The stored file could not be read", 404) from exc
+
+    # ---------------------------------------------------------- sliced files
+
+    async def add_slice_file(
+        self,
+        review: PreflightReview,
+        key: str,
+        label: str,
+        variant: Optional[str],
+        upload: UploadFile,
+        sort_order: int = 0,
+    ) -> PreflightReviewSliceFile:
+        self._check_new_keys([s.key for s in review.slice_files], [key], "sliced file")
+        if not (upload.filename or "").lower().endswith(".3mf"):
+            raise ReviewError("A sliced file must be a Bambu Studio .gcode.3mf")
+        content = await _read_upload(upload, SLICE_MAX_BYTES)
+        try:
+            reading = read_sliced_file(content)
+        except SlicedFileError as exc:
+            raise ReviewError(str(exc)) from exc
+        stored = await self._store(
+            content, ".3mf", "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
+        )
+        sliced = PreflightReviewSliceFile(
+            tenant_id=self.tenant.id,
+            review_id=review.id,
+            key=key,
+            label=label.strip(),
+            variant=variant,
+            slicer=reading.slicer,
+            sort_order=sort_order,
+            file_url=stored["file_url"],
+            file_size=stored["file_size"],
+            original_filename=(upload.filename or "")[:255] or None,
+        )
+        self.db.add(sliced)
+        await self.db.flush()
+        for plate in reading.plates:
+            image_url = None
+            if plate.image_png:
+                try:
+                    saved = await self.storage.save_image(
+                        plate.image_png,
+                        "image/png",
+                        str(self.tenant.id),
+                        owner_type=OWNER_TYPE,
+                        display_size=None,
+                    )
+                    image_url = saved["image_url"]
+                    # The plate image is small: its thumbnail is not used.
+                    await self.storage.delete_image(saved["thumbnail_url"])
+                except ImageStorageError as exc:
+                    logger.warning(f"Plate image of {key}#{plate.index} not stored: {exc}")
+            self.db.add(
+                PreflightReviewPlate(
+                    tenant_id=self.tenant.id,
+                    review_id=review.id,
+                    slice_file_id=sliced.id,
+                    plate_index=plate.index,
+                    key=f"{key}#{plate.index}",
+                    print_time_s=plate.print_time_s,
+                    weight_g=plate.weight_g,
+                    support_used=plate.support_used,
+                    layer_count=plate.layer_count,
+                    max_z_mm=plate.max_z_mm,
+                    warnings=plate.warnings,
+                    objects=plate.objects,
+                    image_url=image_url,
+                )
+            )
+        await self.db.flush()
+        return sliced
+
+    async def open_slice_file(self, review: PreflightReview, key: str) -> tuple[bytes, str]:
+        sliced = self._slice_file(review, key)
+        return await self._open(sliced.file_url), sliced.original_filename or f"{key}.gcode.3mf"
+
+    async def open_plate_image(self, review: PreflightReview, plate_id: uuid.UUID) -> bytes:
+        for sliced in review.slice_files:
+            for plate in sliced.plates:
+                if plate.id == plate_id:
+                    if not plate.image_url:
+                        raise ReviewError("This plate has no image", 404)
+                    return await self._open(plate.image_url)
+        raise ReviewError("Plate not found in this review", 404)
+
+    # ---------------------------------------------------------------- items
+
+    async def add_items(self, review: PreflightReview, items: list[ItemIn]) -> list:
+        parts = {p.key: p for p in review.parts}
+        plates = {p.key: p for s in review.slice_files for p in s.plates}
+        numbers = {(i.kind, i.number) for i in review.items}
+        findings = {i.number for i in review.items if i.kind == "finding"}
+        findings |= {i.number for i in items if i.kind == "finding"}
+        for item in items:
+            if (item.kind, item.number) in numbers:
+                raise ReviewError(
+                    f"{item.kind} n° {item.number} already exists in this review", 409
+                )
+            numbers.add((item.kind, item.number))
+            missing = [n for n in item.answers if n not in findings]
+            if missing:
+                raise ReviewError(
+                    f"suggestion n° {item.number} answers finding(s) {missing}, "
+                    "which this review does not have"
+                )
+            for anchor in item.anchors:
+                if anchor.part_key and anchor.part_key not in parts:
+                    raise ReviewError(
+                        f"{item.kind} n° {item.number}: part '{anchor.part_key}' is not in this review"
+                    )
+                if anchor.plate_key:
+                    plate = plates.get(anchor.plate_key)
+                    if plate is None:
+                        raise ReviewError(
+                            f"{item.kind} n° {item.number}: plate '{anchor.plate_key}' "
+                            "is not in this review"
+                        )
+                    names = {o.get("name") for o in plate.objects}
+                    if anchor.object_name and anchor.object_name not in names:
+                        raise ReviewError(
+                            f"{item.kind} n° {item.number}: plate '{anchor.plate_key}' has no "
+                            f"object '{anchor.object_name}'"
+                        )
+                    if anchor.layer and plate.layer_count and anchor.layer > plate.layer_count:
+                        raise ReviewError(
+                            f"{item.kind} n° {item.number}: plate '{anchor.plate_key}' has "
+                            f"{plate.layer_count} layers, not {anchor.layer}"
+                        )
+        rows = []
+        for item in items:
+            row = PreflightReviewItem(
+                tenant_id=self.tenant.id,
+                review_id=review.id,
+                kind=item.kind,
+                number=item.number,
+                title=item.title.strip(),
+                body=item.body,
+                severity=item.severity,
+                rule_ids=list(item.rule_ids),
+                measured_value=item.measured_value,
+                answers=list(item.answers),
+                status="open",
+                sort_order=item.sort_order if item.sort_order is not None else item.number,
+            )
+            self.db.add(row)
+            await self.db.flush()
+            for anchor in item.anchors:
+                self.db.add(
+                    PreflightReviewAnchor(
+                        tenant_id=self.tenant.id,
+                        review_id=review.id,
+                        item_id=row.id,
+                        part_id=parts[anchor.part_key].id if anchor.part_key else None,
+                        plate_id=plates[anchor.plate_key].id if anchor.plate_key else None,
+                        position=anchor.position,
+                        normal=anchor.normal,
+                        object_name=anchor.object_name,
+                        layer=anchor.layer,
+                        label=anchor.label,
+                    )
+                )
+            rows.append(row)
+        await self.db.flush()
+        return rows
+
+    def _event(self, item: PreflightReviewItem, **values) -> PreflightReviewEvent:
+        event = PreflightReviewEvent(
+            tenant_id=self.tenant.id,
+            review_id=item.review_id,
+            item_id=item.id,
+            author_user_id=self.user.id if self.user else None,
+            source=self.source,
+            created_at=_now(),
+            **values,
+        )
+        self.db.add(event)
+        return event
+
+    async def reply(
+        self, review: PreflightReview, item_id: uuid.UUID, body: str
+    ) -> PreflightReviewEvent:
+        item = self._item(review, item_id)
+        event = self._event(item, kind="comment", body=body)
+        await self.db.flush()
+        return event
+
+    async def decide(
+        self, review: PreflightReview, item_id: uuid.UUID, status: str, reason: Optional[str]
+    ) -> PreflightReviewItem:
+        item = self._item(review, item_id)
+        if item.status == status:
+            raise ReviewError(f"This item is already {status}")
+        reason = reason.strip() if reason and reason.strip() else None
+        self._event(item, kind="decision", body=reason, status_from=item.status, status_to=status)
+        item.status = status
+        item.status_at = _now()
+        item.status_by_user_id = self.user.id if self.user else None
+        await self.db.flush()
+        return item
+
+    async def feedback(
+        self, review: PreflightReview, since: Optional[datetime]
+    ) -> list[FeedbackEvent]:
+        query = select(PreflightReviewEvent).where(
+            PreflightReviewEvent.tenant_id == self.tenant.id,
+            PreflightReviewEvent.review_id == review.id,
+        )
+        if since is not None:
+            if since.tzinfo is None:
+                since = since.replace(tzinfo=timezone.utc)
+            query = query.where(PreflightReviewEvent.created_at > since)
+        events = (
+            await self.db.scalars(
+                query.order_by(PreflightReviewEvent.created_at, PreflightReviewEvent.id)
+            )
+        ).all()
+        items = {i.id: i for i in review.items}
+        people = await self._people(e.author_user_id for e in events)
+        return [
+            FeedbackEvent(
+                **self._event_response(e, people).model_dump(),
+                item_kind=items[e.item_id].kind,
+                item_number=items[e.item_id].number,
+                item_title=items[e.item_id].title,
+                item_status=items[e.item_id].status,
+            )
+            for e in events
+            if e.item_id in items
+        ]
+
+    # ------------------------------------------------------------ responses
+
+    async def _people(self, ids: Iterable[Optional[uuid.UUID]]) -> dict[uuid.UUID, PersonRef]:
+        wanted = {i for i in ids if i}
+        if not wanted:
+            return {}
+        users = (await self.db.scalars(select(User).where(User.id.in_(wanted)))).all()
+        return {u.id: PersonRef(id=u.id, name=u.full_name or u.email) for u in users}
+
+    @staticmethod
+    def _event_response(event: PreflightReviewEvent, people: dict) -> EventResponse:
+        return EventResponse(
+            id=event.id,
+            item_id=event.item_id,
+            kind=event.kind,
+            body=event.body,
+            status_from=event.status_from,
+            status_to=event.status_to,
+            author=people.get(event.author_user_id),
+            source=event.source,
+            created_at=event.created_at,
+        )
+
+    @staticmethod
+    def part_response(part: PreflightReviewPart) -> PartResponse:
+        return PartResponse(
+            id=part.id,
+            key=part.key,
+            label=part.label,
+            kind=part.kind,
+            placement=part.placement,
+            members=list(part.members or []),
+            figures=dict(part.figures or {}),
+            sort_order=part.sort_order,
+            has_file=bool(part.file_url),
+            original_filename=part.original_filename,
+            file_size=part.file_size,
+        )
+
+    @staticmethod
+    def slice_file_response(sliced: PreflightReviewSliceFile) -> SliceFileResponse:
+        return SliceFileResponse(
+            id=sliced.id,
+            key=sliced.key,
+            label=sliced.label,
+            variant=sliced.variant,
+            slicer=sliced.slicer,
+            sort_order=sliced.sort_order,
+            original_filename=sliced.original_filename,
+            file_size=sliced.file_size,
+            plates=[
+                PlateResponse(
+                    id=p.id,
+                    key=p.key,
+                    plate_index=p.plate_index,
+                    print_time_s=p.print_time_s,
+                    weight_g=p.weight_g,
+                    support_used=p.support_used,
+                    layer_count=p.layer_count,
+                    max_z_mm=p.max_z_mm,
+                    warnings=list(p.warnings or []),
+                    objects=list(p.objects or []),
+                    has_image=bool(p.image_url),
+                )
+                for p in sorted(sliced.plates, key=lambda p: p.plate_index)
+            ],
+        )
+
+    def _item_response(
+        self, item: PreflightReviewItem, review: PreflightReview, people: dict
+    ) -> ItemResponse:
+        part_keys = {p.id: p.key for p in review.parts}
+        plate_keys = {p.id: p.key for s in review.slice_files for p in s.plates}
+        return ItemResponse(
+            id=item.id,
+            kind=item.kind,
+            number=item.number,
+            title=item.title,
+            body=item.body,
+            severity=item.severity,
+            rule_ids=list(item.rule_ids or []),
+            measured_value=item.measured_value,
+            answers=list(item.answers or []),
+            status=item.status,
+            status_at=item.status_at,
+            status_by=people.get(item.status_by_user_id),
+            sort_order=item.sort_order,
+            anchors=[
+                AnchorResponse(
+                    id=a.id,
+                    part_key=part_keys.get(a.part_id) if a.part_id else None,
+                    plate_key=plate_keys.get(a.plate_id) if a.plate_id else None,
+                    position=a.position,
+                    normal=a.normal,
+                    object_name=a.object_name,
+                    layer=a.layer,
+                    label=a.label,
+                )
+                for a in item.anchors
+            ],
+            events=[
+                self._event_response(e, people)
+                for e in sorted(item.events, key=lambda e: (e.created_at, str(e.id)))
+            ],
+        )
+
+    async def item_response(self, review: PreflightReview, item_id: uuid.UUID) -> ItemResponse:
+        review = await self.get(review.id)
+        item = self._item(review, item_id)
+        people = await self._people(
+            [item.status_by_user_id, *(e.author_user_id for e in item.events)]
+        )
+        return self._item_response(item, review, people)
+
+    async def event_response(self, event: PreflightReviewEvent) -> EventResponse:
+        return self._event_response(event, await self._people([event.author_user_id]))
+
+    async def _counts(self, review_ids: list[uuid.UUID]) -> dict:
+        counts: dict = defaultdict(lambda: defaultdict(StatusCounts))
+        if not review_ids:
+            return counts
+        rows = await self.db.execute(
+            select(
+                PreflightReviewItem.review_id,
+                PreflightReviewItem.kind,
+                PreflightReviewItem.status,
+                func.count(),
+            )
+            .where(
+                PreflightReviewItem.tenant_id == self.tenant.id,
+                PreflightReviewItem.review_id.in_(review_ids),
+            )
+            .group_by(
+                PreflightReviewItem.review_id, PreflightReviewItem.kind, PreflightReviewItem.status
+            )
+        )
+        for review_id, kind, status, n in rows:
+            for bucket in (counts[review_id][kind], counts[review_id]["all"]):
+                setattr(bucket, status, getattr(bucket, status) + n)
+        return counts
+
+    async def summaries(self, reviews: list[PreflightReview]) -> list[ReviewSummary]:
+        counts = await self._counts([r.id for r in reviews])
+        people = await self._people(r.created_by_user_id for r in reviews)
+        return [self._summary(r, counts, people) for r in reviews]
+
+    @staticmethod
+    def _summary(review: PreflightReview, counts: dict, people: dict) -> ReviewSummary:
+        return ReviewSummary(
+            id=review.id,
+            title=review.title,
+            idea_id=review.idea_id,
+            model_id=review.model_id,
+            source_label=review.source_label,
+            summary=review.summary,
+            created_by=people.get(review.created_by_user_id),
+            created_at=review.created_at,
+            updated_at=review.updated_at,
+            counts=counts[review.id]["all"] if review.id in counts else StatusCounts(),
+        )
+
+    async def detail(self, review_id: uuid.UUID) -> ReviewDetail:
+        review = await self.get(review_id)
+        counts = await self._counts([review.id])
+        people = await self._people(
+            [
+                review.created_by_user_id,
+                *(i.status_by_user_id for i in review.items),
+                *(e.author_user_id for i in review.items for e in i.events),
+            ]
+        )
+        summary = self._summary(review, counts, people)
+        by_kind = counts.get(review.id, {})
+        return ReviewDetail(
+            **summary.model_dump(),
+            report_md=review.report_md,
+            counts_by_kind={
+                kind: by_kind.get(kind, StatusCounts())
+                for kind in ("finding", "suggestion", "question")
+            },
+            parts=[
+                self.part_response(p)
+                for p in sorted(review.parts, key=lambda p: (p.sort_order, p.key))
+            ],
+            slice_files=[
+                self.slice_file_response(s)
+                for s in sorted(review.slice_files, key=lambda s: (s.sort_order, s.key))
+            ],
+            items=[
+                self._item_response(i, review, people)
+                for i in sorted(review.items, key=lambda i: (i.kind, i.sort_order, i.number))
+            ],
+        )

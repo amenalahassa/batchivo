@@ -34,6 +34,9 @@ const genai = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/api/genai', () => ({ genaiApi: genai }))
 
+const reviews = vi.hoisted(() => ({ list: vi.fn() }))
+vi.mock('@/lib/api/preflightReviews', () => ({ preflightReviewsApi: reviews }))
+
 beforeEach(() => {
   roles.canWrite = true
   genaiRoles.value = { canGenerate: true, canManageSettings: false }
@@ -75,5 +78,32 @@ describe('Idea detail page, generative AI', () => {
       target_id: 'idea-1',
       limit: 50,
     })
+  })
+})
+
+describe('Idea detail page, preflight reviews (spec 012)', () => {
+  it('lists the reviews of the idea in their tab', async () => {
+    reviews.list.mockReset().mockResolvedValue({
+      items: [
+        {
+          id: 'r1',
+          title: 'Porte-sac v3',
+          idea_id: 'idea-1',
+          model_id: null,
+          source_label: null,
+          summary: null,
+          created_by: null,
+          created_at: '2026-11-27T10:00:00Z',
+          updated_at: '2026-11-27T10:00:00Z',
+          counts: { open: 2, accepted: 1, rejected: 0 },
+        },
+      ],
+      total: 1,
+    })
+    render(<IdeaDetail ideaId="idea-1" />)
+    await screen.findByRole('heading', { name: 'Sun visor clip' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Revues preflight' }))
+    expect(await screen.findByText('Porte-sac v3')).toBeInTheDocument()
+    expect(reviews.list).toHaveBeenCalledWith({ idea_id: 'idea-1', model_id: undefined })
   })
 })

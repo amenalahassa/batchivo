@@ -1,0 +1,896 @@
+{
+ "title": "Porte-sac d'escalade v3 — vérification preflight",
+ "idea_id": "83969e9e-70b5-4e3c-8d78-da8340ef90b3",
+ "source_label": "Fusion · Climbing Bag Holder_v3 (version 19) · Bambu Studio 02.08.02.61, A1 0,4, PLA Basic",
+ "summary": "46 solides, hors-tout 150 × 260 × 130,1 mm, 13 unités d'impression. Tranchage : ≈ 7 h 37 et 273,7 g de PLA sans supports (hors essai). 1 constat bloquant, 3 hauts.",
+ "report_path": "check/check.md",
+ "parts": [
+  {
+   "key": "unit_00",
+   "label": "Étage du bas : 4 bras, 2 longerons, 6 axes, 6 bagues, plateau du sac, support bas",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "axe",
+    "axe",
+    "axe",
+    "axe",
+    "axe",
+    "axe",
+    "bague",
+    "bague",
+    "bague",
+    "bague",
+    "bague",
+    "bague",
+    "bras",
+    "bras",
+    "bras",
+    "bras",
+    "longeron",
+    "longeron",
+    "plateau-sac",
+    "support"
+   ],
+   "figures": {
+    "volume_cm3": 75.2,
+    "size_mm": [
+     150.0,
+     140.0,
+     18.6
+    ]
+   },
+   "sort_order": 0,
+   "file_path": "slice/units/unit_00.stl"
+  },
+  {
+   "key": "unit_01",
+   "label": "2 os + porte-support",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "os",
+    "os",
+    "porte-support"
+   ],
+   "figures": {
+    "volume_cm3": 35.2,
+    "size_mm": [
+     150.0,
+     15.0,
+     100.0
+    ]
+   },
+   "sort_order": 1,
+   "file_path": "slice/units/unit_01.stl"
+  },
+  {
+   "key": "unit_02",
+   "label": "Bras du haut avec axe et bague (avant gauche)",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "axe",
+    "bague",
+    "bras"
+   ],
+   "figures": {
+    "volume_cm3": 5.98,
+    "size_mm": [
+     69.7,
+     40.2,
+     15.0
+    ]
+   },
+   "sort_order": 2,
+   "file_path": "slice/units/unit_02.stl"
+  },
+  {
+   "key": "unit_03",
+   "label": "Bras du haut avec axe et bague (arrière gauche)",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "axe",
+    "bague",
+    "bras"
+   ],
+   "figures": {
+    "volume_cm3": 5.98,
+    "size_mm": [
+     69.7,
+     40.2,
+     15.0
+    ]
+   },
+   "sort_order": 3,
+   "file_path": "slice/units/unit_03.stl"
+  },
+  {
+   "key": "unit_04",
+   "label": "Bras du haut avec axe et bague (avant droit)",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "axe",
+    "bague",
+    "bras"
+   ],
+   "figures": {
+    "volume_cm3": 5.98,
+    "size_mm": [
+     69.7,
+     40.2,
+     15.0
+    ]
+   },
+   "sort_order": 4,
+   "file_path": "slice/units/unit_04.stl"
+  },
+  {
+   "key": "unit_05",
+   "label": "Bras du haut avec axe et bague (arrière droit)",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "axe",
+    "bague",
+    "bras"
+   ],
+   "figures": {
+    "volume_cm3": 5.98,
+    "size_mm": [
+     69.7,
+     40.2,
+     15.0
+    ]
+   },
+   "sort_order": 5,
+   "file_path": "slice/units/unit_05.stl"
+  },
+  {
+   "key": "unit_06",
+   "label": "Longeron du haut avec 2 axes",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "axe",
+    "axe",
+    "longeron"
+   ],
+   "figures": {
+    "volume_cm3": 17.33,
+    "size_mm": [
+     150.0,
+     15.0,
+     15.0
+    ]
+   },
+   "sort_order": 6,
+   "file_path": "slice/units/unit_06.stl"
+  },
+  {
+   "key": "unit_07",
+   "label": "Longeron du haut avec 2 bagues",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "bague",
+    "bague",
+    "longeron"
+   ],
+   "figures": {
+    "volume_cm3": 15.34,
+    "size_mm": [
+     150.0,
+     15.0,
+     15.0
+    ]
+   },
+   "sort_order": 7,
+   "file_path": "slice/units/unit_07.stl"
+  },
+  {
+   "key": "unit_08",
+   "label": "Support du haut",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "support"
+   ],
+   "figures": {
+    "volume_cm3": 4.15,
+    "size_mm": [
+     120.0,
+     8.0,
+     15.0
+    ]
+   },
+   "sort_order": 8,
+   "file_path": "slice/units/unit_08.stl"
+  },
+  {
+   "key": "unit_09",
+   "label": "Os (droit)",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "os"
+   ],
+   "figures": {
+    "volume_cm3": 9.42,
+    "size_mm": [
+     10.9,
+     10.9,
+     100.0
+    ]
+   },
+   "sort_order": 9,
+   "file_path": "slice/units/unit_09.stl"
+  },
+  {
+   "key": "unit_10",
+   "label": "Os (gauche)",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "os"
+   ],
+   "figures": {
+    "volume_cm3": 9.42,
+    "size_mm": [
+     10.9,
+     10.9,
+     100.0
+    ]
+   },
+   "sort_order": 10,
+   "file_path": "slice/units/unit_10.stl"
+  },
+  {
+   "key": "unit_11",
+   "label": "Module téléphone",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "module-tel"
+   ],
+   "figures": {
+    "volume_cm3": 41.46,
+    "size_mm": [
+     117.0,
+     29.0,
+     78.5
+    ]
+   },
+   "sort_order": 11,
+   "file_path": "slice/units/unit_11.stl"
+  },
+  {
+   "key": "unit_12",
+   "label": "Module gourde",
+   "kind": "unit",
+   "placement": "assembly",
+   "members": [
+    "module-gourde"
+   ],
+   "figures": {
+    "volume_cm3": 125.61,
+    "size_mm": [
+     117.0,
+     88.0,
+     78.5
+    ]
+   },
+   "sort_order": 12,
+   "file_path": "slice/units/unit_12.stl"
+  },
+  {
+   "key": "joint_pair",
+   "label": "Articulation axe + bague (pièce d'essai, imprimée en place)",
+   "kind": "part",
+   "placement": "standalone",
+   "members": [
+    "axe",
+    "bague"
+   ],
+   "figures": {
+    "size_mm": [
+     15.0,
+     15.0,
+     15.0
+    ],
+    "jeu_mm": 0.3
+   },
+   "sort_order": 20,
+   "file_path": "slice/units/joint_pair.stl"
+  }
+ ],
+ "slice_files": [
+  {
+   "key": "0_essai_sans_supports",
+   "label": "0 · Essai d'articulation — sans supports",
+   "variant": "sans_supports",
+   "sort_order": 0,
+   "file_path": "slice/0_essai_articulation_sans_supports_PLA.gcode.3mf"
+  },
+  {
+   "key": "0_essai_supports",
+   "label": "0 · Essai d'articulation — avec supports (arbre, auto)",
+   "variant": "supports",
+   "sort_order": 1,
+   "file_path": "slice/0_essai_articulation_supports_PLA.gcode.3mf"
+  },
+  {
+   "key": "1_articulations_sans_supports",
+   "label": "1 · Articulations — sans supports",
+   "variant": "sans_supports",
+   "sort_order": 2,
+   "file_path": "slice/1_articulations_sans_supports_PLA.gcode.3mf"
+  },
+  {
+   "key": "1_articulations_supports",
+   "label": "1 · Articulations — avec supports (arbre, auto)",
+   "variant": "supports",
+   "sort_order": 3,
+   "file_path": "slice/1_articulations_supports_PLA.gcode.3mf"
+  },
+  {
+   "key": "2_cadre_sans_supports",
+   "label": "2 · Cadre — sans supports",
+   "variant": "sans_supports",
+   "sort_order": 4,
+   "file_path": "slice/2_cadre_sans_supports_PLA.gcode.3mf"
+  },
+  {
+   "key": "2_cadre_supports",
+   "label": "2 · Cadre — avec supports (arbre, auto)",
+   "variant": "supports",
+   "sort_order": 5,
+   "file_path": "slice/2_cadre_supports_PLA.gcode.3mf"
+  },
+  {
+   "key": "3_modules_sans_supports",
+   "label": "3 · Modules — sans supports",
+   "variant": "sans_supports",
+   "sort_order": 6,
+   "file_path": "slice/3_modules_sans_supports_PLA.gcode.3mf"
+  },
+  {
+   "key": "3_modules_supports",
+   "label": "3 · Modules — avec supports (arbre, auto)",
+   "variant": "supports",
+   "sort_order": 7,
+   "file_path": "slice/3_modules_supports_PLA.gcode.3mf"
+  }
+ ],
+ "items": [
+  {
+   "kind": "finding",
+   "number": 1,
+   "severity": "blocking",
+   "title": "Axe et bague imprimés séparément : impossible à assembler",
+   "body": "Si l'axe et la bague sont imprimés séparément (comme dans l'export pièce par pièce), on ne peut pas les assembler : la tête Ø10,95 doit passer par la gorge Ø6,3.",
+   "rule_ids": [
+    "fit.snap.strain",
+    "fit.snap.pla"
+   ],
+   "measured_value": "déformation (10,95 − 6,3) / 6,3 = 74 % ; avec 10–15 % autorisés, il faudrait un allongement à la rupture ≥ 490 %",
+   "anchors": [
+    {
+     "part_key": "joint_pair",
+     "label": "articulation"
+    },
+    {
+     "part_key": "unit_02"
+    },
+    {
+     "plate_key": "1_articulations_sans_supports#1",
+     "object_name": "o_Axe_Top_Axe_Top.stl",
+     "label": "12 pièces séparées"
+    },
+    {
+     "plate_key": "1_articulations_sans_supports#1",
+     "object_name": "o_Axe_Bot_Axe_Bot.stl"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 2,
+   "severity": "high",
+   "title": "Bague : lèvre d'entrée de 0,1 mm, supprimée par le trancheur",
+   "body": "Lèvre d'entrée côté Ø14,81 sur Ø15 extérieur.",
+   "rule_ids": [
+    "dfam.wall.extrusion-multiple"
+   ],
+   "measured_value": "paroi (15 − 14,81) / 2 = 0,1 mm (min. 0,45 mm)",
+   "anchors": [
+    {
+     "part_key": "joint_pair",
+     "position": [
+      14.9,
+      7.5,
+      15.0
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ],
+     "label": "lèvre"
+    },
+    {
+     "plate_key": "0_essai_sans_supports#1"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 3,
+   "severity": "high",
+   "title": "Le plateau du sac interpénètre le longeron y = 120",
+   "body": "Il touche aussi à 0 mm les 4 bras du bas et les 2 pivots centraux. Collé ou imprimé avec, il bloque les ciseaux du bas ; posé, il frotte.",
+   "rule_ids": [],
+   "measured_value": "intersection 22,7 mm³",
+   "anchors": [
+    {
+     "part_key": "unit_00",
+     "position": [
+      67.5,
+      120.0,
+      14.0
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "label": "intersection"
+    },
+    {
+     "plate_key": "2_cadre_sans_supports#1",
+     "object_name": "o_Bag_support_Corps3.stl"
+    },
+    {
+     "plate_key": "2_cadre_supports#1",
+     "object_name": "o_Bag_support_Corps3.stl"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 4,
+   "severity": "high",
+   "title": "Col de l'axe Ø5,7 chargé à travers les couches",
+   "body": "Imprimé debout et chargé en flexion ou cisaillement à travers les couches. Charge réelle [À PRÉCISER].",
+   "rule_ids": [
+    "str.anisotropy.hook"
+   ],
+   "measured_value": "Ø5,7 (coupe à z = 11,2) ; debout = 55 % de la charge à plat (PLA)",
+   "anchors": [
+    {
+     "part_key": "joint_pair",
+     "position": [
+      7.5,
+      7.5,
+      11.2
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "label": "col z = 11,2"
+    },
+    {
+     "plate_key": "0_essai_sans_supports#1",
+     "layer": 56,
+     "label": "couche du col (z ≈ 11,2)"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 5,
+   "severity": "medium",
+   "title": "Côtes du col H4 = 1,5 et H5 = 1,125 mm entre deux multiples de ligne",
+   "body": "1,125 est entre 0,9 et 1,35 mm (2 et 3 lignes de 0,45).",
+   "rule_ids": [
+    "dfam.wall.extrusion-multiple"
+   ],
+   "measured_value": "H5 = 1,125 mm",
+   "anchors": [
+    {
+     "part_key": "joint_pair",
+     "position": [
+      7.5,
+      7.5,
+      9.5
+     ],
+     "label": "H4 / H5"
+    },
+    {
+     "plate_key": "0_essai_sans_supports#1"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 6,
+   "severity": "medium",
+   "title": "On saisit l'ensemble par un longeron de 7,5 mm",
+   "body": "Une poignée confortable fait 25–40 mm (Drury & Pizatella, 1983).",
+   "rule_ids": [],
+   "measured_value": "7,5 mm",
+   "anchors": [
+    {
+     "part_key": "unit_06",
+     "position": [
+      67.5,
+      69.6,
+      122.5
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "label": "prise"
+    },
+    {
+     "part_key": "unit_07"
+    },
+    {
+     "plate_key": "2_cadre_sans_supports#1",
+     "object_name": "o_Side_Connector_Corps1.stl"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 7,
+   "severity": "medium",
+   "title": "Os ronds Ø10,95 × 100 imprimés debout sur 0,94 cm²",
+   "body": "Bambu ajoute une bordure d'office (« Brim ») sur la plaque cadre. En usage, ils cassent en flexion entre deux couches.",
+   "rule_ids": [
+    "str.anisotropy.hook",
+    "dfam.flat.warping"
+   ],
+   "measured_value": "surface au plateau 0,94 cm²",
+   "anchors": [
+    {
+     "part_key": "unit_09",
+     "position": [
+      135.0,
+      120.0,
+      65.0
+     ],
+     "label": "os debout"
+    },
+    {
+     "part_key": "unit_10"
+    },
+    {
+     "part_key": "unit_01"
+    },
+    {
+     "plate_key": "2_cadre_sans_supports#1",
+     "object_name": "o_Bone_Corps1.stl",
+     "layer": 1,
+     "label": "bordure auto"
+    },
+    {
+     "plate_key": "2_cadre_supports#1",
+     "object_name": "o_Bone_Corps1.stl"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 8,
+   "severity": "medium",
+   "title": "Module gourde : porte-à-faux > 45°",
+   "body": "Sans supports le dessous s'affaisse ; avec supports, +81 min.",
+   "rule_ids": [
+    "dfam.overhang.default",
+    "dfam.supports.design-out"
+   ],
+   "measured_value": "22,4 cm² dans la meilleure des 6 poses",
+   "anchors": [
+    {
+     "part_key": "unit_12",
+     "position": [
+      67.5,
+      175.5,
+      0.5
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ],
+     "label": "dessous"
+    },
+    {
+     "plate_key": "3_modules_sans_supports#1",
+     "object_name": "o_Addons_Corps10.stl"
+    },
+    {
+     "plate_key": "3_modules_supports#1",
+     "object_name": "o_Addons_Corps10.stl",
+     "label": "+81 min de supports"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 9,
+   "severity": "medium",
+   "title": "Module téléphone : crochets de 2 et 2,4 mm chargés à travers les couches",
+   "body": "32,6 % de porte-à-faux posé à plat. Debout : 3,0 cm².",
+   "rule_ids": [
+    "str.anisotropy.hook"
+   ],
+   "measured_value": "crochets W3 = 2 mm, W4 = 2,4 mm",
+   "anchors": [
+    {
+     "part_key": "unit_11"
+    },
+    {
+     "plate_key": "3_modules_sans_supports#1",
+     "object_name": "o_Addons_Corps3.stl"
+    }
+   ]
+  },
+  {
+   "kind": "finding",
+   "number": 10,
+   "severity": "low",
+   "title": "Maillage du plateau du sac non étanche",
+   "body": "Le trancheur l'a accepté ; à réparer dans Fusion.",
+   "rule_ids": [],
+   "measured_value": "watertight: false",
+   "anchors": [
+    {
+     "part_key": "unit_00",
+     "position": [
+      67.5,
+      60.0,
+      18.5
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "label": "plateau"
+    },
+    {
+     "plate_key": "2_cadre_sans_supports#1",
+     "object_name": "o_Bag_support_Corps3.stl"
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 1,
+   "answers": [
+    1
+   ],
+   "title": "Combiner chaque bras ou longeron avec son axe et sa bague",
+   "body": "Dans Fusion, une pièce par corps imprimé. Imprimer chaque étage de ciseaux en place, ou prévoir un axe démontable (vis ou tige).",
+   "rule_ids": [
+    "hw.insert.vs-screw"
+   ],
+   "anchors": [
+    {
+     "part_key": "unit_02"
+    },
+    {
+     "part_key": "joint_pair"
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 2,
+   "answers": [],
+   "title": "Porter le jeu de 0,21 mm à 0,3 mm, puis le valider par une grille de jeux",
+   "body": "Imprimer une grille de jeux en place (0,15 / 0,3 / 0,4) avant de figer les valeurs.",
+   "rule_ids": [
+    "fit.pip.clearance",
+    "fit.measure-first"
+   ],
+   "anchors": [
+    {
+     "part_key": "unit_00",
+     "label": "articulation à 0,21 mm"
+    },
+    {
+     "plate_key": "0_essai_sans_supports#1"
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 3,
+   "answers": [
+    2
+   ],
+   "title": "Bague : garder au moins 0,9 mm de paroi (2 lignes)",
+   "body": "Réduire l'entrée au lieu de 0,1 mm.",
+   "rule_ids": [
+    "dfam.wall.extrusion-multiple"
+   ],
+   "anchors": [
+    {
+     "part_key": "joint_pair",
+     "position": [
+      14.9,
+      7.5,
+      15.0
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 4,
+   "answers": [
+    3
+   ],
+   "title": "Plateau du sac : supprimer l'interpénétration de 22,7 mm³",
+   "body": "Ne le fixer qu'à un seul élément, ou laisser 0,3 mm aux pivots.",
+   "rule_ids": [],
+   "anchors": [
+    {
+     "part_key": "unit_00",
+     "position": [
+      67.5,
+      120.0,
+      14.0
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 5,
+   "answers": [
+    4
+   ],
+   "title": "Col de l'axe : l'agrandir ou le remplacer par une tige métallique",
+   "body": "Diamètre à fixer par un essai de charge [À PRÉCISER].",
+   "rule_ids": [],
+   "anchors": [
+    {
+     "part_key": "joint_pair",
+     "position": [
+      7.5,
+      7.5,
+      11.2
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 6,
+   "answers": [
+    5
+   ],
+   "title": "Côtes H4 et H5 : les arrondir à 0,9 ou 1,35 mm",
+   "rule_ids": [
+    "dfam.wall.extrusion-multiple"
+   ],
+   "anchors": [
+    {
+     "part_key": "joint_pair"
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 7,
+   "answers": [
+    6
+   ],
+   "title": "Poignée : ajouter une prise de 25–40 mm au-dessus du centre",
+   "rule_ids": [],
+   "anchors": [
+    {
+     "part_key": "unit_06",
+     "position": [
+      67.5,
+      69.6,
+      122.5
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 8,
+   "answers": [
+    7
+   ],
+   "title": "Os : un méplat, imprimés couchés, base chanfreinée",
+   "rule_ids": [
+    "dfam.chamfer.bed"
+   ],
+   "anchors": [
+    {
+     "part_key": "unit_09"
+    },
+    {
+     "part_key": "unit_10"
+    },
+    {
+     "plate_key": "2_cadre_sans_supports#1",
+     "object_name": "o_Bone_Corps1.stl"
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 9,
+   "answers": [
+    8,
+    9
+   ],
+   "title": "Module gourde : pentes ≤ 45° ; crochets dans le sens des couches ou épaissis",
+   "body": "Remplacer les surplombs par des pentes ≤ 45°. Crochets : les imprimer de façon que la charge suive les couches, ou les épaissir.",
+   "rule_ids": [
+    "dfam.supports.design-out"
+   ],
+   "anchors": [
+    {
+     "part_key": "unit_12"
+    },
+    {
+     "part_key": "unit_11"
+    }
+   ]
+  },
+  {
+   "kind": "suggestion",
+   "number": 10,
+   "answers": [],
+   "title": "Matériau : PETG si le porteur vit en voiture (à acheter)",
+   "body": "PLA ramolli à 60 °C sous charge ; un tableau de bord au soleil atteint 69 à 80 °C.",
+   "rule_ids": [
+    "env.outdoor.petg",
+    "env.temp.material-limit",
+    "env.car.dashboard"
+   ],
+   "anchors": []
+  },
+  {
+   "kind": "question",
+   "number": 1,
+   "title": "Comment comptes-tu assembler axe et bague : en place, ou séparément puis emboîtés ?",
+   "anchors": [
+    {
+     "part_key": "joint_pair"
+    }
+   ]
+  },
+  {
+   "kind": "question",
+   "number": 2,
+   "title": "Charge réelle : poids du sac de magnésie, de la gourde pleine et du téléphone ?",
+   "anchors": []
+  },
+  {
+   "kind": "question",
+   "number": 3,
+   "title": "Licence Fusion (personnelle ou commerciale) si tu vends ?",
+   "body": "Pas d'usage commercial avec une licence personnelle.",
+   "rule_ids": [
+    "reg.cad.fusion-personal"
+   ],
+   "anchors": []
+  }
+ ]
+}

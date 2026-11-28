@@ -14,6 +14,7 @@ from app.mcp_server.tools import (
     ideas,
     models,
     preflight,
+    preflight_reviews,
     print_sends,
     printers,
     production,
@@ -30,4 +31,5 @@ GROUPS: list[ModuleType] = [
     print_sends,
     genai,
     preflight,
+    preflight_reviews,
 ]

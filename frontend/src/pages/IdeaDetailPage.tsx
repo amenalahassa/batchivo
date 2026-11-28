@@ -15,6 +15,7 @@ import { IdeaTimeline } from '@/components/ideas/IdeaTimeline'
 import { useIdeaRoles } from '@/components/ideas/useIdeaRoles'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { DesignBriefPanel } from '@/components/preflight/DesignBriefPanel'
+import { ReviewsList } from '@/components/preflight-review/ReviewsList'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIdea } from '@/hooks/useIdeas'
@@ -85,6 +86,7 @@ export function IdeaDetail({ ideaId }: { ideaId: string }) {
           <TabsTrigger value="gallery">Gallery</TabsTrigger>
           <TabsTrigger value="ai">AI</TabsTrigger>
           <TabsTrigger value="brief">Design brief</TabsTrigger>
+          <TabsTrigger value="reviews">Revues preflight</TabsTrigger>
         </TabsList>
         <TabsContent value="timeline" className="space-y-4">
           {canWrite && !idea.archived && (
@@ -108,6 +110,9 @@ export function IdeaDetail({ ideaId }: { ideaId: string }) {
         </TabsContent>
         <TabsContent value="brief">
           <DesignBriefPanel owner={{ ideaId: idea.id }} canWrite={canWrite} />
+        </TabsContent>
+        <TabsContent value="reviews">
+          <ReviewsList ideaId={idea.id} />
         </TabsContent>
       </Tabs>
     </div>

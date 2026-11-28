@@ -34,7 +34,10 @@ DISPLAY_SIZE = (800, 800)
 
 # Owners an image can be stored for. "products" also holds model thumbnails and
 # the shop logo, as it always has; their paths must not move (spec 007 FR-021).
-OWNER_TYPES = ("products", "ideas", "generations", "print_tests")
+OWNER_TYPES = ("products", "ideas", "generations", "print_tests", "preflight_reviews")
+
+# Non-image files (meshes, sliced projects: spec 012) stored next to an owner's images.
+MAX_BLOB_SIZE = 100 * 1024 * 1024  # 100MB
 
 
 class ImageStorageError(Exception):
@@ -323,6 +326,64 @@ class ImageStorage:
             }
         except ClientError as e:
             raise ImageStorageError(f"Failed to upload to S3: {e}")
+
+    async def save_file(
+        self,
+        file_content: bytes,
+        *,
+        owner_type: str,
+        owner_id: str,
+        extension: str,
+        content_type: str = "application/octet-stream",
+        max_size: int = MAX_BLOB_SIZE,
+    ) -> dict:
+        """
+        Save a file that is not an image (a mesh, a sliced project) under an owner.
+
+        The caller validates the content; this stores the bytes as given, under a
+        fresh name with ``extension`` (e.g. ``.stl``). Served only through the
+        owner's authenticated routes, never as a public URL.
+
+        Returns:
+            dict with ``file_url``, ``file_size`` and ``content_type``
+
+        Raises:
+            ImageStorageError: empty or oversized content, bad extension, failed write
+        """
+        owner_dir = _owner_dir(owner_type, owner_id)
+        if not extension.startswith(".") or "/" in extension or "\\" in extension:
+            raise ImageStorageError(f"Invalid file extension: {extension}")
+        if not file_content:
+            raise ImageStorageError("The file is empty")
+        if len(file_content) > max_size:
+            raise ImageStorageError(
+                f"File too large: {len(file_content)} bytes. Maximum: {max_size} bytes"
+            )
+        key = f"{owner_dir}/{uuid.uuid4()}{extension.lower()}"
+        if self.storage_type == "local":
+            path = self.base_path / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(file_content)
+        else:
+            try:
+                self._s3_client.upload_fileobj(
+                    BytesIO(file_content),
+                    self._bucket,
+                    key,
+                    ExtraArgs={"ContentType": content_type},
+                )
+            except ClientError as e:
+                raise ImageStorageError(f"Failed to upload to S3: {e}")
+        return {
+            "file_url": f"/uploads/{key}",
+            "file_size": len(file_content),
+            "content_type": content_type,
+        }
+
+    async def get_file(self, file_url: str) -> bytes:
+        """Bytes of a stored file (image or not)."""
+        content, _ = await self.get_image(file_url)
+        return content
 
     async def delete_image(self, image_url: str, thumbnail_url: Optional[str] = None) -> bool:
         """

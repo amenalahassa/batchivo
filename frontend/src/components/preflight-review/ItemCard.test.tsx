@@ -1,0 +1,84 @@
+/** One review item: details, thread, reply and decisions (spec 012, US1–US2). */
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+import { ItemCard, type ItemCardProps } from './ItemCard'
+import { anEvent, anItem } from './reviewTestData'
+
+function setup(over: Partial<ItemCardProps> = {}) {
+  const props: ItemCardProps = {
+    item: anItem(),
+    selected: true,
+    canWrite: true,
+    placeLabel: () => 'Cadre',
+    onSelect: vi.fn(),
+    onReply: vi.fn().mockResolvedValue({}),
+    onDecide: vi.fn().mockResolvedValue({}),
+    ...over,
+  }
+  render(<ItemCard {...props} />)
+  return props
+}
+
+describe('ItemCard', () => {
+  it('shows a collapsed item and selects it on click', async () => {
+    const props = setup({ selected: false })
+    expect(screen.getByRole('article', { name: 'Constat C3' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Ta réponse')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Plateau en porte-à-faux/ }))
+    expect(props.onSelect).toHaveBeenCalledWith(props.item)
+  })
+
+  it('shows rule, measured value, place and thread when selected', () => {
+    setup({
+      item: anItem({ events: [anEvent(), anEvent({ id: 'e2', source: 'agent', author: { id: 'a', name: 'Agent' } })] }),
+    })
+    expect(screen.getByText('cantilever.max_ratio')).toBeInTheDocument()
+    expect(screen.getByText('4,2 : 1')).toBeInTheDocument()
+    expect(screen.getAllByText('Je fixe le plateau.')).toHaveLength(2)
+    expect(screen.getByText('agent')).toBeInTheDocument()
+  })
+
+  it('sends a trimmed reply and clears the box', async () => {
+    const props = setup()
+    const box = screen.getByLabelText('Ta réponse')
+    expect(screen.getByRole('button', { name: 'Répondre' })).toBeDisabled()
+    await userEvent.type(box, '  Ok  ')
+    await userEvent.click(screen.getByRole('button', { name: 'Répondre' }))
+    expect(props.onReply).toHaveBeenCalledWith(props.item, 'Ok')
+    expect(box).toHaveValue('')
+  })
+
+  it('accepts, and rejects with a reason', async () => {
+    const props = setup()
+    await userEvent.click(screen.getByRole('button', { name: /Valider/ }))
+    expect(props.onDecide).toHaveBeenCalledWith(props.item, 'accepted')
+    await userEvent.click(screen.getByRole('button', { name: /Rejeter/ }))
+    await userEvent.type(screen.getByLabelText('Raison du rejet'), 'Déjà réparé')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmer le rejet' }))
+    expect(props.onDecide).toHaveBeenCalledWith(props.item, 'rejected', 'Déjà réparé')
+  })
+
+  it('reopens a decided item and shows who decided', async () => {
+    const props = setup({
+      item: anItem({ status: 'accepted', status_at: '2026-11-28T05:26:50Z', status_by: { id: 'u', name: 'Konrad' } }),
+    })
+    expect(screen.queryByRole('button', { name: /Valider/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/Validé par Konrad/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Rouvrir/ }))
+    expect(props.onDecide).toHaveBeenCalledWith(props.item, 'open')
+  })
+
+  it('shows an error when an action fails', async () => {
+    setup({ onDecide: vi.fn().mockRejectedValue(new Error('x')) })
+    await userEvent.click(screen.getByRole('button', { name: /Valider/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('L’action n’a pas abouti')
+  })
+
+  it('hides the actions from a viewer', () => {
+    setup({ canWrite: false })
+    expect(screen.queryByLabelText('Ta réponse')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Valider/ })).not.toBeInTheDocument()
+  })
+})

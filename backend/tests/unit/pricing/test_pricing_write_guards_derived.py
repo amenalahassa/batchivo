@@ -81,6 +81,9 @@ NOT_PRICING_MODULES: frozenset[str] = frozenset(
         "design_briefs",
         "calibrations",
         "print_test_results",
+        # Spec 012: Preflight visual reviews (meshes, sliced plates, findings and
+        # their threads); slicer time and grams are shown as read, never priced.
+        "preflight_reviews",
         "categories",
         "customer_account",
         "customer_auth",

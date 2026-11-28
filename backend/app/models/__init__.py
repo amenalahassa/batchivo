@@ -143,6 +143,17 @@ from app.models.design_brief import DesignBrief, DesignBriefRevision
 from app.models.print_test_result import PrintTestResult
 from app.models.calibration import Calibration
 
+# Preflight visual reviews (spec 012)
+from app.models.preflight_review import (
+    PreflightReview,
+    PreflightReviewAnchor,
+    PreflightReviewEvent,
+    PreflightReviewItem,
+    PreflightReviewPart,
+    PreflightReviewPlate,
+    PreflightReviewSliceFile,
+)
+
 # Platform admin
 from app.models.platform_admin import PlatformAdminAuditLog, PlatformSetting
 
@@ -170,6 +181,14 @@ __all__ = [
     "DesignBriefRevision",
     "Calibration",
     "PrintTestResult",
+    # Preflight visual reviews
+    "PreflightReview",
+    "PreflightReviewPart",
+    "PreflightReviewSliceFile",
+    "PreflightReviewPlate",
+    "PreflightReviewItem",
+    "PreflightReviewAnchor",
+    "PreflightReviewEvent",
     # Printers
     "Printer",
     "PrinterConnection",
