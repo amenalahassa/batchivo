@@ -104,6 +104,8 @@ résultat sert à **cibler** les éprouvettes de `test`, pas à les remplacer.
    - `load_factor` vient de la politique de sécurité de l'atelier (`safety_policy`).
    - Lire `margin` : en dessous de 1, échec.
 8. **Rapport** : `sim/sim.md`.
+   - Chaque pièce, corps ou liaison cité porte son code de `codes.yaml` (`kb/nomenclature.md`),
+     par exemple « col de PSV3-P01.12 ». Un pivot se nomme par les deux corps qu'il relie.
    - Un tableau par scénario, puis les marges FEA, la liste de ce qui tombe ou se bloque, et les
      corrections proposées.
    - Puis les **éprouvettes que la simulation désigne** : la liaison la plus chargée, avec la
