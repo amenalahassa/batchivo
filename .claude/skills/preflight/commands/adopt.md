@@ -30,12 +30,30 @@ servir que de point de départ d'une conception originale : dis-le clairement.
 Dimensions hors-tout, volume, épaisseurs minimales, trous (diamètre, axe), porte-à-faux, corps
 séparés, surfaces planes au plateau. Note les mesures dans `work/<slug>/check/adopt-measures.json`.
 
-## 4. Déduire l'intention
+## 4. Comprendre le modèle avec l'utilisateur
 
-Propose des **hypothèses** à partir de la géométrie, au statut `déduit` :
-« crochet en porte-à-faux, section 6 × 8 mm à l'encastrement, probablement porteur ; logement
-de 70 mm de large, probablement pour un téléphone ». Pose-les à l'utilisateur sous forme de liste à
-confirmer ou corriger, puis remplis `intent.yaml` comme dans `intent.md` (§ 3).
+Avant toute analyse, interroge l'utilisateur. Ne passe pas à la suite sur tes seules déductions.
+
+1. **Parties, rôles, liaisons.** Déduis-les d'abord du fichier : corps, composants, axes
+   coaxiaux, jeux, contacts. Présente-les en **hypothèses** au statut `déduit`, par exemple :
+   « crochet en porte-à-faux, section 6 × 8 mm à l'encastrement, probablement porteur ; logement
+   de 70 mm de large, probablement pour un téléphone ; bras A et B reliés par un pivot imprimé en
+   place ».
+   L'utilisateur confirme ou corrige chaque partie : ce qu'elle est, à quoi elle sert, à quoi elle
+   est liée et comment (pivot, glissière, clip, collée, vissée, d'un seul tenant).
+2. **Historique d'impression.** Le modèle a-t-il déjà été imprimé ?
+   - **Oui** : quels défauts ont été observés ? Où (pièce, zone) ? Dans quelles conditions
+     (matériau, réglages, usage) ? Demande des photos si possible. Chaque défaut devient un
+     constat `observed`.
+   - **Non** : quelle amélioration l'utilisateur cherche-t-il à apporter, et pourquoi (usage
+     visé, problème du modèle d'origine, vente) ?
+3. **Vocabulaire et nommage.** Demande si l'on garde les noms du fichier (composants, corps) et
+   le vocabulaire de l'utilisateur, ou si l'on renomme selon `kb/nomenclature.md`. Les noms
+   gardés sont figés (`name_locked: true`) à l'étape 5.
+
+Pose ces questions en un seul message, groupées, avec tes déductions déjà remplies : l'utilisateur
+valide ou corrige. Puis remplis `intent.yaml` comme dans `intent.md` (§ 3), avec les réponses
+comme source.
 
 ## 5. Nommer et coder
 
@@ -59,4 +77,5 @@ source. Mode local : copie la source dans `work/<slug>/source/`.
 
 ## Sortie
 
-Mesures clés, hypothèses à confirmer, statut de licence, prochaine commande (`clarify`).
+Mesures clés, parties et liaisons validées, défauts observés ou amélioration visée, choix de
+nommage, statut de licence, prochaine commande (`clarify`).

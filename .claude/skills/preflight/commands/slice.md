@@ -11,6 +11,28 @@ l'interface de Bambu Studio.
 - Profils machine / process / filament exportés en JSON (la CLI applique mal certains presets
   externes : passer par des JSON exportés depuis Bambu Studio).
 
+## Valider le découpage avec l'utilisateur (avant de trancher)
+
+Demande comment procéder, avec ta proposition déjà faite : l'utilisateur valide ou corrige. Ne
+tranche rien avant son accord.
+
+1. **Pièces imprimées.** Qu'est-ce qui forme en réalité **une seule pièce**, et non plusieurs
+   petites parties ? Exemples :
+   - un assemblage imprimé en place (axe et bague avec jeu) ;
+   - des corps qui se touchent dans la CAO et doivent sortir d'un seul tenant ;
+   - à l'inverse, des parties à imprimer séparément puis assembler.
+   Propose le regroupement déduit des contacts et des jeux (`print_units` de `codes.yaml`), avec
+   les codes `<MOD>-Pnn`.
+2. **Ce qui va de pair.** Pièces à imprimer ensemble (paire gauche/droite, même matériau ou
+   couleur, assemblage à tester ensemble) ; nombre d'exemplaires.
+3. **Plateaux.** Quelles pièces sur quel plateau ? Propose une répartition selon la taille du
+   plateau, le matériau et la couleur (AMS), l'orientation de chaque pièce, le risque (une pièce
+   d'essai seule d'abord) et la durée.
+4. **Orientation et supports** de chaque pièce, avec la règle qui les justifie (orientation du
+   plan, `str.anisotropy.hook`, `dfam.overhang.*`).
+
+Note le découpage validé dans `slice/slice.md` (pièces, plateaux, orientations), puis tranche.
+
 ## Étapes
 
 1. **Orientation imposée par le plan.** N'utilise pas `--orient` (l'auto-orientation n'optimise

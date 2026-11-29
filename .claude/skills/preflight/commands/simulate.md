@@ -31,6 +31,33 @@ résultat sert à **cibler** les éprouvettes de `test`, pas à les remplacer.
 - Outils, installés à la volée par `uv` : `mujoco`, `coacd`, `gmsh`, `scikit-fem`, `trimesh`,
   `build123d`, `imageio[ffmpeg]` (vidéos). Pas de GPU. CalculiX est inutile : le calcul linéaire se fait avec scikit-fem.
 
+## Valider le plan de simulation avec l'utilisateur (avant tout calcul)
+
+Demande d'abord ce qu'il faut simuler, puis fais valider ce que tu comptes faire. Ne lance rien
+avant son accord.
+
+1. **Ce qu'il faut simuler.** Quels gestes et cas d'usage (plier, porter, balancer, lâcher,
+   charger…) ? Quelles charges ? Quelles pièces inquiètent l'utilisateur ? Tu peux **suggérer**
+   des scénarios tirés de `intent.yaml`, des constats de `check` et des liaisons du modèle. Pour
+   chacun, donne la raison.
+2. **Le plan proposé**, en une liste courte :
+   - scénarios, avec la charge et le mouvement de chacun ;
+   - variantes (telle quelle, corrigée) ;
+   - pièces passées en FEA ;
+   - valeurs supposées à confirmer (masses, amplitudes, hauteur de chute), marquées
+     `[À PRÉCISER]`.
+3. **Les limites**, dites franchement quand elles touchent les scénarios retenus :
+   - corps rigides : pas de flexion dans MuJoCo, la FEA est linéaire et isotrope (l'impression
+     est anisotrope, `str.fea.isotropic`) ;
+   - enveloppes convexes approximatives (contacts gonflés) ;
+   - pas de fluage ni de fatigue ;
+   - les contacts cadre-cadre ne sont vus que par le balayage Fusion ;
+   - les chocs dépendent du pas de temps.
+   Le résultat cible les éprouvettes de `test`, il ne les remplace pas.
+
+L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans `sim.yaml`
+(`scenarios`) et en tête de `sim.md`.
+
 ## Étapes
 
 1. **Configuration** : copier `<skill>/templates/sim.yaml` dans `work/<slug>/sim/sim.yaml`.
