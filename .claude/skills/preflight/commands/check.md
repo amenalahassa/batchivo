@@ -10,7 +10,29 @@ STEP de préférence (contrôles complets) ; 3MF ou STL sinon (contrôles rédui
 ## Contrôles
 
 Mesure avec build123d-mcp (STEP) ou trimesh/manifold3d (maillage), puis compare à `params.yaml`
-et aux règles :
+et aux règles. Pour un assemblage STEP de plusieurs pièces, `scripts/check_parts.py` fait le
+gros des mesures en une passe et écrit `check/check.json` :
+- orientation de chaque pièce (face posée qui minimise la surface à supporter, ou `--orient`) ;
+- porte-à-faux, ponts, épaisseur des parois, trous, chanfrein au plateau ;
+- interférences et jeux entre pièces ; les paires articulées se déclarent avec `--moving` ;
+- répartition des pièces par plateau.
+
+```
+uv run --python 3.12 --with "build123d>=0.13,<0.14" --with pyyaml --with numpy --with trimesh \
+  --with rtree --with scipy --with networkx python <skill>/scripts/check_parts.py \
+  --step <slug>.step --codes codes.yaml --out work/<slug>/check [--moving PE-P01,PE-P03 ...]
+```
+
+Avant, mets `codes.yaml` à jour **avec les étiquettes** :
+`codes.py inventory <step> --labels <labels.json>`, puis `codes.py assign --previous codes.yaml`.
+Sans `--labels`, plus aucune pièce ne se reconnaît. `assign` refuse alors d'écrire s'il devait
+retirer plus de la moitié des codes.
+
+Une interférence entre pièces est un échec : corrige la CAO et recontrôle avant de publier.
+Vérifie aussi l'ordre des opérations de style : un congé posé sur une arête rentrante ajoute de la
+matière, y compris dans un jeu.
+
+Les contrôles et leurs règles :
 
 | Contrôle | Règles |
 |---|---|

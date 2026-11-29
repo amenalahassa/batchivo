@@ -152,6 +152,35 @@ def kind(label):
     return f"{k} {'avant' if label.endswith('_av') else 'arrière'}" if k == "maillon" else k
 
 
+def trim_hooks(m):
+    """Arrondit les crochets d'un module dans l'épaisseur de l'âme : la fente est oblongue
+    (bouts en demi-cercle), le crochet extrudé est rectangulaire, et ses quatre coins entraient
+    dans la face (check 2026-11-29 : 48 à 96 mm³ d'interférence par module). Dans l'âme, le
+    crochet devient l'oblong de la fente réduit du jeu ; hors de l'âme, rien ne change."""
+    from build123d import Box, Cylinder
+
+    bb = m.bounding_box()
+    depth = G.Yw_out - G.Yw_in + 0.02
+    L, Wd = G.slot_l - 2 * G.hc, G.slot_w - 2 * G.hc
+    for f in (-1, 1):
+        yc = f * (G.Yw_in + G.Yw_out) / 2
+        if not (bb.min.Y - 1 < yc < bb.max.Y + 1):
+            continue
+        for z in (G.web_mid, G.z_top + G.web_mid):
+            for x in G.slot_x:
+                if not (bb.min.X - G.slot_l < x < bb.max.X + G.slot_l):
+                    continue
+                box = Pos(x, yc, z) * Box(G.slot_l + 4, depth, G.slot_w + 4)
+                keep = Pos(x, yc, z) * Box(L - Wd, depth + 1, Wd)
+                for sx in (-1, 1):
+                    keep = keep + Pos(x + sx * (L - Wd) / 2, yc, z) * Rot(90, 0, 0) * Cylinder(
+                        Wd / 2, depth + 1)
+                out = m - (box - keep)
+                if len(out.solids()) == 1 and out.is_valid:
+                    m = out.solids()[0]
+    return m
+
+
 # --- Pièces imprimées (ordre = ordre des solides dans le STEP) --------------------------------
 def build(style=None):
     st = STYLES.get(style, {})
@@ -162,7 +191,9 @@ def build(style=None):
     pieces.append((st["tray"](tray) if "tray" in st else tray, "plateau"))
     for n in MODULES:
         m = SOLIDS[n] if n != "module_gourde" else gourde()
-        pieces.append((st["module"](m, n) if "module" in st else m, n))
+        m = st["module"](m, n) if "module" in st else m
+        # après le style : ses congés d'arêtes concaves rajoutent de la matière dans la fente
+        pieces.append((trim_hooks(m), n))
     for extra, label in st.get("extras", lambda: [])():
         pieces.append((extra, label))
     return pieces

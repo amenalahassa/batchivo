@@ -250,6 +250,8 @@ def main(argv=None):
     b.add_argument("--previous")
     b.add_argument("--front", default="-y")
     b.add_argument("--out", required=True)
+    b.add_argument("--force", action="store_true",
+                   help="écrire même si plus de la moitié des codes précédents seraient retirés")
     args = ap.parse_args(argv)
     if args.cmd == "inventory":
         labels = json.loads(Path(args.labels).read_text(encoding="utf-8")) if args.labels else {}
@@ -262,6 +264,16 @@ def main(argv=None):
     units = json.loads(Path(args.units).read_text(encoding="utf-8")) if args.units else None
     prev = yaml.safe_load(Path(args.previous).read_text(encoding="utf-8")) if args.previous and Path(args.previous).exists() else None
     res = assign(inv, units, args.model, args.name, prev, args.front)
+    if prev and not args.force:
+        before = {p["code"] for p in prev.get("pieces", [])}
+        lost = before - {p["code"] for p in res["pieces"]}
+        if before and len(lost) * 2 > len(before):
+            # Presque toujours un inventaire sans étiquettes (--labels oublié) : les pièces ne se
+            # reconnaissent plus et tout serait renuméroté, codes d'origine retirés pour toujours.
+            print(f"refusé : {len(lost)} codes sur {len(before)} seraient retirés "
+                  f"({', '.join(sorted(lost))}). Vérifie l'inventaire (--labels) ; --force pour "
+                  "écrire quand même.", file=sys.stderr)
+            return 2
     Path(args.out).write_text(yaml.safe_dump(res, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
     for p in res["pieces"]:
         print(p["code"], p["name"], "·", ", ".join(f"{b['code']} {b['name']}" for b in p["bodies"]))

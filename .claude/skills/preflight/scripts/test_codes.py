@@ -113,3 +113,31 @@ def test_far_retouched_piece_gets_new_code():
     prev = codes.assign(inv)
     res = codes.assign({"slug": "x-y", "solids": [_solid(0, "module", 12.0, (300, 0, 0))]}, previous=prev)
     assert res["pieces"][0]["code"] != prev["pieces"][0]["code"]
+
+
+def _write(tmp_path, name, obj):
+    import json
+
+    import yaml
+
+    p = tmp_path / name
+    p.write_text(json.dumps(obj) if name.endswith(".json") else yaml.safe_dump(obj, allow_unicode=True),
+                 encoding="utf-8")
+    return p
+
+
+def test_assign_refuses_mass_retirement(tmp_path, capsys):
+    prev = codes.assign(_inv(), _units())
+    bare = _inv()
+    for s in bare["solids"]:
+        s["label"] = f"solide{s['index']}"  # inventaire sans --labels : plus rien ne se reconnaît
+    out = tmp_path / "codes.yaml"
+    rc = codes.main(["assign", "--inventory", str(_write(tmp_path, "inv.json", bare)),
+                     "--previous", str(_write(tmp_path, "prev.yaml", prev)), "--out", str(out)])
+    assert rc == 2
+    assert not out.exists()
+    assert "refusé" in capsys.readouterr().err
+    rc = codes.main(["assign", "--inventory", str(_write(tmp_path, "inv.json", bare)),
+                     "--previous", str(_write(tmp_path, "prev.yaml", prev)), "--out", str(out),
+                     "--force"])
+    assert rc == 0 and out.exists()

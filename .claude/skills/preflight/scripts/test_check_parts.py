@@ -1,0 +1,83 @@
+"""Tests des contrôles de pièces (check_parts.py), sur des maillages simples."""
+import numpy as np
+import pytest
+
+import check_parts as cp
+
+trimesh = pytest.importorskip("trimesh")
+
+
+@pytest.mark.parametrize("d", list(cp.DIRS))
+def test_rot_to_down_sends_direction_to_minus_z(d):
+    R = cp.rot_to_down(cp.DIRS[d])
+    assert np.allclose(R @ np.array(cp.DIRS[d]), [0, 0, -1])
+    assert np.isclose(np.linalg.det(R), 1.0)
+
+
+def test_overhang_excludes_bed_and_walls():
+    normals = np.array([[0, 0, -1], [0, 0, -1], [1, 0, 0], [0, -0.5, -0.866], [0, -0.866, -0.5]])
+    cz = np.array([0.0, 10.0, 5.0, 5.0, 5.0])
+    ov = cp.overhang_faces(normals, cz, zmin=0.0)
+    # plateau non, plafond oui, paroi non, 60° depuis la verticale oui, 30° non
+    assert ov.tolist() == [False, True, False, True, False]
+
+
+def _bridge_box():
+    """Pavé 40 × 20 × 10 avec un tunnel 40 × 12 × 4 traversant selon X : plafond de 12 mm."""
+    outer = trimesh.creation.box((40, 20, 10))
+    tunnel = trimesh.creation.box((42, 12, 4))
+    tunnel.apply_translation((0, 0, -1))
+    return outer.difference(tunnel)
+
+
+def test_orientation_and_bridge_span():
+    m = _bridge_box()
+    best = cp.choose_orientation(m, (256, 256, 256), forced="-z")
+    br = cp.bridges(best["mesh"], best["overhang_mask"])
+    assert br, "le plafond du tunnel doit être vu comme un pont"
+    assert br[0]["span_mm"] == pytest.approx(12, abs=0.5)
+
+
+def test_choose_orientation_prefers_no_support():
+    # Un « T » : posé sur sa barre large, rien à supporter ; tête en bas, la barre surplombe.
+    stem = trimesh.creation.box((10, 10, 30))
+    bar = trimesh.creation.box((40, 10, 5))
+    bar.apply_translation((0, 0, -17.5))
+    t = trimesh.util.concatenate([stem, bar])
+    t = t.union(t)  # un seul corps étanche
+    best = cp.choose_orientation(t, (256, 256, 256))
+    assert best["support_mm2"] < 1.0
+
+
+def test_bed_fit_flag():
+    long = trimesh.creation.box((300, 10, 10))
+    best = cp.choose_orientation(long, (256, 256, 256))
+    assert best["fits_bed"] is False
+
+
+def test_wall_findings_classes():
+    th = np.array([0.3, 0.6, 0.6, 1.35, 2.7, np.nan])
+    w = cp.wall_findings(th, 0.45)
+    assert w["frac_below_1_line"] == pytest.approx(1 / 5)
+    assert w["frac_between_1_2_lines"] == pytest.approx(2 / 5)
+
+
+def test_wall_thickness_of_plate():
+    plate = trimesh.creation.box((50, 50, 2.7))
+    th = cp.wall_thickness(plate, n=400)
+    t = th[~np.isnan(th)]
+    assert np.median(t) == pytest.approx(2.7, abs=0.05)
+
+
+def test_bed_chamfer_detects_sharp_box():
+    m = trimesh.creation.box((20, 20, 5))
+    m.apply_translation((0, 0, 2.5))
+    r = cp.bed_chamfer(m)
+    assert r["edges"] > 0 and r["frac_vertical"] == 1.0
+
+
+def test_pack_plates_splits_when_full():
+    parts = [{"code": f"P{i}", "footprint": [200, 120]} for i in range(3)]
+    plates = cp.pack_plates(parts, (256, 256, 256))
+    assert sorted(len(p) for p in plates) == [1, 2]
+    assert sum(len(p) for p in plates) == 3
