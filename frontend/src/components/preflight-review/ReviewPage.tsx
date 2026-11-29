@@ -392,8 +392,16 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
 
         <TabsContent value="slice">
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
-            <div className="space-y-3">
-              <div className="h-[60vh] min-h-[360px] overflow-hidden rounded-lg border bg-muted/30 lg:sticky lg:top-2 lg:z-10">
+            <div className="min-w-0 space-y-3">
+              {/*
+                Not sticky: the plate list follows the viewer in this column, so a
+                pinned viewer had the list scroll up underneath it (bugcap #62).
+              */}
+              <div
+                role="region"
+                aria-label="Visualiseur de tranchage"
+                className="h-[60vh] min-h-[360px] overflow-hidden rounded-lg border bg-muted"
+              >
                 <SliceView
                   review={review}
                   items={items}

@@ -53,6 +53,7 @@ import {
 import { getOrderCounts } from '@/lib/api/orders'
 import { useNavigationItems } from '@/hooks/useModules'
 import { config } from '@/lib/config'
+import { DesktopNav } from './DesktopNav'
 
 // Icon mapping from backend icon names to Lucide components
 const ICON_COMPONENTS: Record<string, LucideIcon> = {
@@ -168,68 +169,54 @@ export function AppLayout({ children }: AppLayoutProps) {
               </p>
             </Link>
 
-            {/* Desktop Navigation - hidden on mobile */}
-            <nav className="hidden lg:flex items-center gap-1">
-              {modulesLoading ? (
+            {/* Desktop Navigation - hidden on mobile; overflow goes to "More" (bugcap #62) */}
+            {modulesLoading ? (
+              <div className="hidden lg:flex min-w-0 flex-1 items-center">
                 <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-              ) : (
-                navItems.map((item) => {
-                  const IconComponent = getIconComponent(item.icon)
-                  return (
-                    <Button
-                      key={item.path}
-                      variant={isActive(item.path, item.exact) ? 'default' : 'ghost'}
-                      size="sm"
-                      asChild
-                      className="relative"
-                    >
-                      <Link to={item.path}>
-                        <IconComponent className="w-4 h-4" />
-                        <span className="ml-2">{item.label}</span>
-                        {item.badge && (
-                          <Badge
-                            variant="destructive"
-                            className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs"
-                          >
-                            {item.badge > 9 ? '9+' : item.badge}
-                          </Badge>
-                        )}
-                      </Link>
-                    </Button>
-                  )
-                })
-              )}
-            </nav>
+              </div>
+            ) : (
+              <DesktopNav
+                className="hidden lg:flex"
+                items={navItems.map((item) => ({
+                  path: item.path,
+                  label: item.label,
+                  icon: getIconComponent(item.icon),
+                  exact: item.exact,
+                  badge: item.badge,
+                }))}
+                isActive={isActive}
+              />
+            )}
 
             {/* Desktop User Info - hidden on mobile */}
             <div className="hidden lg:flex items-center gap-2 flex-shrink-0">
               {user?.is_platform_admin && (
                 <Button variant="ghost" size="sm" asChild className="text-purple-600 hover:text-purple-700 hover:bg-purple-100">
-                  <Link to="/platform">
+                  <Link to="/platform" aria-label="Admin" title="Admin">
                     <Shield className="w-4 h-4" />
-                    <span className="ml-2">Admin</span>
+                    <span className="ml-2 hidden xl:inline">Admin</span>
                   </Link>
                 </Button>
               )}
               <Button variant="ghost" size="sm" asChild>
-                <Link to="/settings">
+                <Link to="/settings" aria-label="Settings" title="Settings">
                   <Settings className="w-4 h-4" />
-                  <span className="ml-2">Settings</span>
+                  <span className="ml-2 hidden xl:inline">Settings</span>
                 </Link>
               </Button>
               <Button variant="ghost" size="sm" asChild>
-                <Link to="/help">
+                <Link to="/help" aria-label="Help" title="Help">
                   <HelpCircle className="w-4 h-4" />
-                  <span className="ml-2">Help</span>
+                  <span className="ml-2 hidden xl:inline">Help</span>
                 </Link>
               </Button>
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-sm" title={user?.email}>
                 <User className="w-4 h-4" />
-                <span className="text-muted-foreground max-w-[200px] truncate">{user?.email}</span>
+                <span className="hidden 2xl:inline text-muted-foreground max-w-[200px] truncate">{user?.email}</span>
               </div>
-              <Button variant="outline" size="sm" onClick={() => logout()}>
+              <Button variant="outline" size="sm" onClick={() => logout()} aria-label="Logout" title="Logout">
                 <LogOut className="w-4 h-4" />
-                <span className="ml-2">Logout</span>
+                <span className="ml-2 hidden xl:inline">Logout</span>
               </Button>
             </div>
 

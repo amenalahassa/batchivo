@@ -103,6 +103,17 @@ describe('ReviewPage', () => {
     expect(await screen.findByTestId('slice')).toHaveTextContent('2_cadre_sans#1')
   })
 
+  it('lays the plate list out below the slice viewer, not under a pinned viewer (bugcap #62)', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tranchage' }))
+    const viewer = screen.getByRole('region', { name: 'Visualiseur de tranchage' })
+    const plate = screen.getByText(/3 h 13 min · 97,4 g/)
+    // A sticky (or translucent, stacked) viewer let the list scroll up beneath it.
+    expect(viewer.className).not.toMatch(/sticky|z-\d|\/\d0\b/)
+    expect(viewer).not.toContainElement(plate)
+    expect(viewer.compareDocumentPosition(plate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('shows the report', async () => {
     render(<ReviewPage reviewId="r1" />)
     await userEvent.click(await screen.findByRole('tab', { name: 'Rapport' }))
