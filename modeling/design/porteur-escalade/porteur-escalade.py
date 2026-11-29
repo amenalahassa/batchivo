@@ -137,7 +137,8 @@ def gourde():
 
 
 KIND = {"face": "face", "bras": "maillon", "plateau": "plateau du sac",
-        "module_avant": "module téléphone et écouteurs", "module_gourde": "module gourde",
+        "module_tel": "module téléphone", "module_ecouteurs": "module écouteurs",
+        "module_gourde": "module gourde",
         "boucle": "boucle de sangle"}
 
 
@@ -246,7 +247,7 @@ def module_truss(m, n):
     """Rangée de triangles alternés ajourés dans la paroi extérieure des poches."""
     if n == "module_gourde":
         return m
-    o = {"module_avant": mod["phone"]}.get(n)
+    o = {"module_tel": mod["phone"], "module_ecouteurs": mod["earbuds"]}.get(n)
     if o is None:
         return m
     fl_ = p["floor"]["value"]
@@ -298,7 +299,7 @@ def mountain(m, n):
     """Silhouette de montagne ajourée dans la paroi extérieure des poches (pas dans la plaque)."""
     if n == "module_gourde":
         return m
-    o = {"module_avant": mod["phone"]}.get(n)
+    o = {"module_tel": mod["phone"], "module_ecouteurs": mod["earbuds"]}.get(n)
     if o is None:
         return m
     fl_ = p["floor"]["value"]
@@ -457,13 +458,14 @@ def cut_tray(t, motif):
 
 def cut_module(m, n, motif):
     """Ajours dans la paroi extérieure : poche du téléphone et étage haut des écouteurs."""
-    if n != "module_avant":
-        return m
     fl_, rr = G.fl, G.ratio
-    y = -(G.plate1 + G.ph_iy + w / 2)
-    zones = [(G.x_ph0 + w + 5, G.x_ph0 + G.ph_ix + w - 5, fl_ + 5, fl_ + rr * mod["phone"]["height"] - 5, y)]
+    zones = []
+    if n == "module_tel":
+        y = -(G.plate1 + G.ph_iy + w / 2)
+        zones.append((G.x_ph0 + w + 5, G.x_ph0 + G.ph_ix + w - 5, fl_ + 5,
+                      fl_ + rr * mod["phone"]["height"] - 5, y))
     yb = -(G.plate1 + G.bd_iy + w / 2)
-    for zf in G.bd_floors:
+    for zf in (G.bd_floors if n == "module_ecouteurs" else []):
         zones.append((G.x_bd0 + w + 4, G.x_bd0 + G.bd_ix + w - 4, zf + 3,
                       zf + rr * mod["earbuds"]["height"] - 3, yb))
     tools = []

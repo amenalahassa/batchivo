@@ -137,9 +137,9 @@ CALLOUTS = [
     ("montant_d_av", (Xb + pw, -Yw_out, Z_max * 0.6), "2 montant (face rigide)"),
     ("bras_haut_d", (Xp, -Yp / 2, z_top + LB[1]), "3 bras à genou (rangé dans le U)"),
     ("plateau", (-hI + 10, -hI + 10, tray_z1), "4 plateau du sac (amovible)"),
-    ("module_avant", (x_ph0 + 20, -(plate1 + ph_iy + w), fl + 50),
-     "5 module avant : téléphone + écouteurs (2 étages)"),
-    ("module_gourde", (rb_out, yb, fl + 80), "6 module gourde"),
+    ("module_tel", (x_ph0 + 20, -(plate1 + ph_iy + w), fl + 50), "5 module téléphone"),
+    ("module_ecouteurs", (x_bd0 + 40, -(plate1 + bd_iy + w), fl + 60), "6 module écouteurs (2 étages)"),
+    ("module_gourde", (rb_out, yb, fl + 80), "7 module gourde"),
 ]
 cx, cy = X4 + W4 / 2, Y4 + H4 / 2
 for i, (_, pt, txt) in enumerate(CALLOUTS):

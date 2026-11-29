@@ -203,16 +203,16 @@ def tower(part, f, x0, ix, iy, H, xs):
     return x0 + w + cl, ys(f, plate1 + cl, plate1 + iy - cl), floors
 
 
-# module avant (téléphone + écouteurs, une seule pièce, choix utilisateur 2026-11-29) : poche du
-# téléphone à gauche ; à droite, colonne des écouteurs à deux étages identiques. Gourde derrière.
+# devant : module téléphone et module écouteurs, deux pièces séparées (choix utilisateur
+# 2026-11-29 : plus simples à imprimer, on prend l'un sans l'autre). Gourde derrière (f = +1).
 ph_ix, ph_iy = phone["footprint"][1] + 2 * cl, phone["footprint"][0] + 2 * cl
 bd_ix, bd_iy = buds["footprint"][1] + 2 * cl, buds["footprint"][0] + 2 * cl
 x_ph0 = -Xb + w
-xph, yph = pocket("module_avant", -1, x_ph0, ph_ix, ph_iy, fl + ratio * phone["height"],
+xph, yph = pocket("module_tel", -1, x_ph0, ph_ix, ph_iy, fl + ratio * phone["height"],
                   [x for x in slot_x if x < 0])
-x_bd0 = x_ph0 + ph_ix + w                 # paroi partagée avec la poche du téléphone
-xbd, ybd, bd_floors = tower("module_avant", -1, x_bd0, bd_ix, bd_iy, plate_top,
-                            [x for x in slot_x if x > 0])
+x_bd0 = x_ph0 + ph_ix + 2 * w + p["module_gap"]["value"]
+xbd, ybd, bd_floors = tower("module_ecouteurs", -1, x_bd0, bd_ix, bd_iy, plate_top,
+                            [x for x in slot_x if x - hook_len / 2 >= x_bd0 + w])
 # passage du boîtier dans l'étage bas : au-dessus de la façade, sous le fond de l'étage haut
 bd_pass = plate_top / 2 - (fl + ratio * buds["height"]) - buds["height"]
 assert bd_pass > 0, f"étage trop bas pour glisser le boîtier : {bd_pass:.1f} mm"
@@ -233,7 +233,7 @@ hooks("module_gourde", 1, [x for x in slot_x if abs(x) + hook_len / 2 <= rb_out]
 OBJS["bottle"] = [(C(0, yb, bottle["footprint"][0] / 2), fl, fl + bottle["height"])]
 OBJS["bag"] = [(C(0, 0, bag["footprint"][0] / 2), bag_z0, bag_z1)]
 
-MODULES = ("module_avant", "module_gourde")
+MODULES = ("module_tel", "module_ecouteurs", "module_gourde")
 POSTS = [n for n in PARTS if n.startswith("montant")]
 
 
@@ -288,7 +288,7 @@ def plan(blocks):
 y_front = (yph[0] + yph[1]) / 2
 fp_, fo_ = section("Y", 0.0, POSTS)
 fa_, fao_ = section("Y", y_front, POSTS)
-cp_, co_ = section("X", 0.0, POSTS + ["module_avant"])
+cp_, co_ = section("X", 0.0, POSTS + ["module_ecouteurs"])
 VIEWS = {
     "face": {"axes": ("X", "Z"), "parts": fp_, "objects": fo_},
     "face_avant": {"axes": ("X", "Z"), "parts": fa_, "objects": fao_},
@@ -330,15 +330,16 @@ FOLDED = {
 
 SERVES = {
     "R1": ["plateau", "barre_haut_av", "barre_haut_ar", "bras_haut_g", "bras_haut_d"],
-    "R2": ["module_avant"],
+    "R2": ["module_tel"],
     "R3": ["module_gourde"],
-    "R4": ["module_avant"],
+    "R4": ["module_ecouteurs"],
     "R5": ["bras_bas_g", "bras_bas_d", "bras_haut_g", "bras_haut_d",
            "barre_bas_av", "barre_bas_ar", "barre_haut_av", "barre_haut_ar"],
     "R6": ["barre_haut_ar"],
     "R7": ["plateau"],
     "R8": ["barre_bas_av", "barre_bas_ar", "barre_haut_av", "barre_haut_ar"],
-    "I1": ["plateau", "barre_haut_av", "barre_haut_ar", "module_avant", "module_gourde"],
+    "I1": ["plateau", "barre_haut_av", "barre_haut_ar", "module_tel", "module_ecouteurs",
+           "module_gourde"],
     "I2": ["barre_haut_ar"],
 }
 HANDLE = "barre_haut_ar"
@@ -370,11 +371,14 @@ OPEN_ITEMS = [
     "partent de la moitié basse : il signale face:bag (bras) ; côté barres, 0,8",
     "genou : verrou par clip (choix utilisateur 2026-11-29) ; butée gardée en option pour une autre "
     "version ; maillons superposés (deux demi-épaisseurs) pour plier à plat",
-    f"sangle : attaches aux bouts de la barre haute arrière ; CdG des objets à y = {cg[1]:.0f} mm "
-    "(gourde pleine) ; largeur de sangle ?",
+    f"sangle 25 mm (choix utilisateur) : accrochée aux bouts de la barre haute arrière, le porteur "
+    "bascule de 33° (plein) à 56° (sans gourde) ; proposé : 4 attaches en haut des montants + patte "
+    "en Y réglable de chaque côté (à valider)",
     "modules : crochet en haut dans la fente de la barre haute, ergot en bas dans la fente basse ; "
     "verrouillage contre l'arrachement à éprouver",
-    f"module avant : deux étages identiques ; le boîtier entre au-dessus de la façade de l'étage bas "
+    "module écouteurs : une seule paire de fentes sous lui (x = 60) : crochet haut + ergot bas ; "
+    "jeu de rotation à éprouver",
+    f"module écouteurs : deux étages identiques ; le boîtier entre au-dessus de la façade de l'étage bas "
     f"avec {bd_pass:.1f} mm de marge sous l'étage haut",
     "plié : plateau et modules retirés ; les deux U se ferment l'un contre l'autre",
 ]
