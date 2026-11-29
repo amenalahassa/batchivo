@@ -21,6 +21,35 @@ Critères sourcés : [`kb/sketch-criteria.md`](../kb/sketch-criteria.md) (partie
 
 ## Étapes
 
+**Étape préalable — comprendre ce que veut l'utilisateur, avant de dessiner.** Un croquis main,
+une photo d'inspiration ou une consigne courte laissent toujours plusieurs lectures. Retour
+d'expérience (porteur-escalade, 2026-11-29) : chaque réponse a changé la géométrie, et ce qui
+n'avait pas été demandé a dû être refait.
+
+- **Décris d'abord ta lecture** de chaque vue ou image, en une phrase par élément (« je lis :
+  sac dans le haut, accessible par le trou rond… »), puis pose les questions avec
+  `AskUserQuestion` (au plus 4 par tour, 2 à 4 options exclusives, ta recommandation en premier,
+  l'option « Autre » reste libre). Une question tient seule : elle cite l'élément du croquis
+  dont elle parle.
+- **Ce qu'il faut toujours lever** quand rien ne le fixe : rôle de chaque élément dessiné (un
+  cercle à un coin : nœud, pivot, pied ?) ; où va chaque objet (dans la pièce, dans un module, sur
+  quelle face) ; comment ça plie (quel axe, quelle pièce reste rigide, dans quel ordre) ; de quoi
+  sont faites les parois (pleines, tissu, cadre ouvert) ; comment on porte (anse, sangle,
+  mousqueton) ; quelles tailles d'objets (pire cas de l'intention ou objets de l'utilisateur, si
+  un autre modèle à lui en donne d'autres) ; quel type de liaison (vis, axe clipsé…).
+- **Annonce la conséquence chiffrée** dans la question quand un choix change l'encombrement
+  (« la gourde debout dedans : cube d'environ 400 mm de haut ; dehors : 160 × 160 × 250 »).
+- Si une réponse combine deux options ou contredit une autre, **repose une question ciblée**
+  plutôt que de trancher seul. Une image de référence (« même système que l'image 2 ») se décrit
+  en retour : ce que tu en reprends (pièce rigide en U, bras à genou qui s'y range) et ce que tu
+  n'en reprends pas.
+- Ce que tu décides seul (une valeur par défaut, un mécanisme imposé par la géométrie) va dans
+  `OPEN_ITEMS` et dans le message de validation, jamais en silence. Quand une demande de
+  l'utilisateur fait échouer un contrôle, explique pourquoi et laisse-le choisir (ex. : ajouter des
+  joues ou accepter un maintien au-dessus du centre de gravité).
+- À chaque retour sur un croquis montré, recommence ici : relis ce qui est demandé, demande ce
+  qui reste ambigu, puis redessine.
+
 0. **Exigences implicites, avant de dessiner.** Écris `work/<slug>/sketch/sketch_reqs.yaml` à partir de
    `intent.yaml` : `bed_mm`, les **objets** transportés ou tenus (forme, cotes, masse, nombre), les
    **exigences** explicites (`R1…`, avec `object:` ou `kind: handle | fold | extension | access | stability`)
@@ -29,9 +58,42 @@ Critères sourcés : [`kb/sketch-criteria.md`](../kb/sketch-criteria.md) (partie
    - `balance` (`max_offset_ratio: 0.1`) si on porte le produit par une poignée ;
    - `bed`, `interference` ; une `stability` si un effort d'usage pousse le produit (doigt sur un écran).
    Montre cette liste à l'utilisateur en même temps que le croquis.
-1. **Choisir les vues** utiles à cette pièce, pas plus : en général une vue de face et une vue de
-   dessus ; une vue de côté ou une coupe seulement si une interface (emboîtement, vis, clip) ou la
-   zone critique de `plan.md` ne se lit pas autrement.
+1. **Choisir les vues** utiles à cette pièce : une vue de face et une vue de dessus au minimum ; une
+   vue de côté ou une coupe si une interface (emboîtement, vis, clip) ou la zone critique de
+   `plan.md` ne se lit pas autrement. Pour un assemblage ou un mécanisme, applique en plus le
+   **niveau de détail** ci-dessous : un croquis qui laisse deviner quelque chose sera mal compris.
+
+   **Niveau de détail attendu (ne rien laisser sous-entendu)** — référence : croquis v4 du
+   porteur-escalade (`modeling/design/porteur-escalade/porteur-escalade_sketch_v4.py`).
+   - **Vraies formes, pas des rectangles.** Décris chaque pièce par des blocs (contour XY, z bas,
+     z haut) ; la même description donne les solides 3D (extrusion, fentes et trous percés) et les
+     coupes 2D de `VIEWS`. Les vues du dessin sont des **projections des solides, lignes cachées
+     éliminées** (`project_to_viewport`), comme un plan exporté de CAO ; objets en pointillé par-dessus.
+   - **Vues** : face, côté, dessus, **iso** déplié ; pour une pièce qui plie : replié (dessus, côté,
+     iso) **et un état intermédiaire** (mi-course), sinon on ne voit pas le mouvement.
+   - **Pièces nommées** : numéros autour de la vue iso, reliés à la pièce par un trait, et légende
+     (« 1 barre rigide en U, fentes ×4 ; 2 montant… »).
+   - **Articulations visibles** : à chaque axe, une marque d'axe (cercle + croix) dans les vues où
+     il est perpendiculaire, son nom (« pivot avant (Z) », « genou (Z) ») au moins sur un bras, un
+     trait mixte le long de l'axe en iso, des **flèches de rotation** dans la vue intermédiaire ; le
+     nombre total d'axes écrit (« 3 par bras, 12 en tout »).
+   - **Détail agrandi** (2:1 ou 4:1) de la liaison critique : coupe d'un pivot avec l'empilement
+     (brides, couches, jeux), le trou, la vis.
+   - **Tableau des paramètres** sur la planche : toutes les cotes de conception, lues dans
+     `params.yaml`, avec leur sens (« étage haut z 130,7-153,0 (4/5 de la hauteur du sac) »).
+   - **Cotes** : hors-tout déplié et replié, interfaces (intérieur utile, fentes), hauteurs des
+     étages ; une même cote une seule fois, sans ligne de rappel partagée entre deux chaînes.
+   - **Titre de chaque vue** qui dit ce qu'elle montre (« REPLIÉ À MI-COURSE (dessus) - faces
+     rapprochées de 37,6 chacune ; genoux rentrés de 68,5 »).
+   - Le PNG du contrôle (`--png`, pièces pleines nommées, objets en rouge) est montré **avec** la
+     planche : c'est la lecture « une pièce, un nom » qui complète le plan.
+
+   Pièges de projection (build123d 0.13) : passe toujours `look_at=(0, 0, 0)` à
+   `project_to_viewport` (sinon il vise le centre de la forme et chaque appel a son propre repère) ;
+   un point se place sur la page par calcul (visée `d = -origine/|origine|`, haut `u` = `up`
+   orthogonalisé, droite `r = d × u`, puis `(P·r, P·u)` + décalage de la vue), pas en projetant
+   une arête minuscule (renvoyée en 0,0). Les cotes d'un détail agrandi se contrôlent à part avec
+   `lint_drawing(dims_detail, drawing_scale=S)`. Une planche complète met 2 à 3 minutes à sortir.
 2. **Écrire le script** `modeling/design/<slug>/<slug>_sketch.py` :
    - toutes les cotes lues depuis `params.yaml` (aucune constante dans le script) ;
    - contours 2D en build123d (`BuildSketch`), une vue par plan ;
@@ -95,6 +157,10 @@ Critères sourcés : [`kb/sketch-criteria.md`](../kb/sketch-criteria.md) (partie
    traverse un objet ; K3 rétention des deux côtés ≥ `min_ratio` ; K4 même étendue sur un axe dans
    toutes les vues ; K5 pièces ≤ plateau ; K6 poignée à l'aplomb du CdG chargé ; K7 points ouverts ;
    K8 état replié. Regarde aussi le PNG : le contrôle ne juge ni l'ergonomie ni la logique du concept.
+   Un échec que l'utilisateur accepte en connaissance de cause (ex. : maintien du sac par des bras
+   placés au-dessus de son centre de gravité, que K3 ne compte pas) devient une ligne
+   `"ÉCART ACCEPTÉ (utilisateur, date) : … raison"` en tête de `OPEN_ITEMS`, et est redit à chaque
+   validation. Tous les autres échecs se corrigent.
 4. **Faire valider** : montre le PNG et liste, en face, les exigences implicites retenues (étape 0),
    le résultat du contrôle, les hypothèses de `OPEN_ITEMS`, les cotes `estimée` / `[À PRÉCISER]` et
    les choix de `plan.md` qu'il matérialise. Demande explicitement :
