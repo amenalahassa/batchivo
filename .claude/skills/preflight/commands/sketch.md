@@ -68,6 +68,24 @@ Critères sourcés : [`kb/sketch-criteria.md`](../kb/sketch-criteria.md) (partie
    obtenir le PNG à montrer. Corrige jusqu'à ce que `lint_drawing` ne signale plus rien de bloquant.
    (Ces outils de dessin sont marqués « déplacés vers draftwright » à partir de la 0.4 : garde la
    version figée, ou bascule vers draftwright lors d'une montée de version.)
+   **Deux pièges connus (0.3.91, 2026-11-29)** :
+   - `lint_drawing` a un budget de 10 s ; l'import à froid de build123d prend environ 12 s sous
+     Windows, le processus est tué et l'outil répond seulement « Error executing tool ». Préchauffe
+     d'abord : `execute("from build123d import *\nimport build123d_drafting")`, puis relance.
+   - Un script qui lit `params.yaml` ne passe pas dans `execute_file` (imports `pathlib`/`yaml`
+     bloqués) : on l'exécute en local, et `lint_drawing(svg_path=…)` ne contrôle alors que le SVG
+     (texte natif). Le contrôle des cotes et étiquettes (label ≠ mesure, étiquette sur un trait,
+     chevauchements, traits redondants) se fait **dans le script** avec les mêmes fonctions :
+     ```python
+     from build123d_drafting import lint_drawing, find_interferences   # sous warnings DeprecationWarning ignorés
+     OBST = []  # boîtes des segments du dessin ; une courbe est découpée (sa boîte entière masquerait tout)
+     for e in solid:
+         pts = [e.position_at(t / 24) for t in range(25)]
+         OBST += [(min(a.X, b.X), min(a.Y, b.Y), max(a.X, b.X), max(a.Y, b.Y)) for a, b in zip(pts, pts[1:])]
+     LINT = list(lint_drawing(dims)) + list(find_interferences(dims + notes, obstacles=OBST))
+     ```
+     Corrige jusqu'à `LINT` vide. Une étiquette de texte apparaît comme `"?"` dans les messages :
+     retrouve-la en lançant `find_interferences([note], obstacles=OBST)` note par note.
    Puis le **contrôle de concept**, jusqu'à `n_fail == 0` **avant** de montrer le croquis :
    ```
    python scripts/check_sketch.py --reqs work/<slug>/sketch/sketch_reqs.yaml <slug>_sketch.py --png work/<slug>/sketch/<slug>_check.png

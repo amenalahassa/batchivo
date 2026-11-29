@@ -288,11 +288,10 @@ strap_top = z_ring1 + 60
 for sy in (-1, 1):  # sangle (vue de face : les deux brins se confondent)
     dashed.append(Edge.make_line((cg_x, z_ring1), (cg_x + sy * 0.01, strap_top)))
 note("sangle" + ("" if strap_known else " (largeur ?)") + f" - coulisseau à x = {cg_x:.0f} (CdG)",
-     cg_x - 150, strap_top + 6, 3.5)
-note("jambe de force", -xp + ps + brace / 2 + 2, zb + brace / 2, 3.0)
+     x_min - 75, strap_top + 6, 3.5)
+note("<- jambe de force", -xp + ps / 2 + brace + 14, fl + 8, 3.0)
 dim((x_min, 0), (x_max, 0), "below", 22)
 dim((-hT, 0), (hT, 0), "below", 10)
-dim((-hT, 0), (-hT, z_ring1), "left", 40)
 dim((-hT, z_mid1), (-hT, z_ring1), "left", 26)
 dim((-hT + w, fl), (-hT + w, rim_top), "left", 14, )
 dim((xb + rb_out, 0), (xb + rb_out, wb), "right", 8)
@@ -307,7 +306,8 @@ place(side_parts.values(), DX_S, 0)
 place(side_objs.values(), DX_S, 0, dash=True)
 dim((DX_S - yp1, 0), (DX_S + yp1, 0), "below", 10)
 dim((DX_S - I / 2, z_ring1), (DX_S + I / 2, z_ring1), "above", 8, label=f"Ø {I:.1f}")
-note("porte", DX_S - hT - 22, rim_top + 3, 3.5)
+dim((DX_S - yp1, 0), (DX_S - yp1, z_ring1), "left", 12)
+note("<- porte", DX_S - hT + w + 4, rim_top + 6, 3.5)
 note("CÔTÉ (coupe X = 0) - porte du bas avant, rabattable", DX_S - yp1, bag_z1 + 30, 5)
 
 # Dessus : sous la face (1er dièdre)
@@ -348,3 +348,22 @@ print(f"cube plateau {T:.1f} ; hors-tout X {x_max - x_min:.1f} (poches) ; Y {2 *
 print(f"poche gourde Ø{2 * rb_out:.1f} paroi {wb:.1f} ; poche tél {ph_t + 2 * w:.1f}×{ph_w + 2 * w:.1f} "
       f"paroi {wph:.1f} ; rebord bas {rim_top:.1f}")
 print(f"replié {fold_L:.1f} × {fold_H:.1f} (face) × {2 * yp1:.1f} ; CdG objets x={cg_x:.1f}")
+
+# --- Contrôle de mise en page (cotes et étiquettes) -------------------------------------------
+# Même contrôle que lint_drawing de build123d-mcp en mode session (helpers build123d_drafting),
+# appliqué ici car le serveur n'exécute pas ce script (imports de fichiers bloqués).
+if __name__ != "__bench__":
+    import warnings
+
+    OBST = []  # boîtes des segments du dessin (une courbe est découpée, sa boîte entière masquerait tout)
+    for e in solid:
+        pts = [e.position_at(t / 24) for t in range(25)]
+        OBST += [(min(a.X, b.X), min(a.Y, b.Y), max(a.X, b.X), max(a.Y, b.Y)) for a, b in zip(pts, pts[1:])]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        from build123d_drafting import find_interferences, lint_drawing
+
+        LINT = list(lint_drawing(dims)) + list(find_interferences(dims + notes, obstacles=OBST))
+    for i in LINT:
+        print(f"LINT {i.severity}: {i.code} - {i.message}")
+    print(f"LINT total {len(LINT)}")
