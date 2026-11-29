@@ -97,7 +97,16 @@ def _match(prev_items, rec, used, tol_mm=5.0):
     cands = [it for it in prev_items if it["code"] not in used
              and (it.get("label"), round(it.get("volume_cm3", -1), 2)) == _signature(rec)]
     if not cands:
-        return None
+        # pièce retouchée (volume changé) : même libellé, centre proche, sans ambiguïté
+        same = [it for it in prev_items if it["code"] not in used and it.get("label") == rec["label"]]
+        near = sorted(same, key=lambda it: np.linalg.norm(np.subtract(it["centroid_mm"], rec["centroid_mm"])))
+        if not near:
+            return None
+        d0 = np.linalg.norm(np.subtract(near[0]["centroid_mm"], rec["centroid_mm"]))
+        d1 = np.linalg.norm(np.subtract(near[1]["centroid_mm"], rec["centroid_mm"])) if len(near) > 1 else np.inf
+        if len(near) == 1:
+            return near[0]["code"] if d0 <= tol_mm * 20 else None   # seule de son type
+        return near[0]["code"] if d0 <= tol_mm * 4 and d1 > 2 * d0 + tol_mm else None
     best = min(cands, key=lambda it: np.linalg.norm(np.subtract(it["centroid_mm"], rec["centroid_mm"])))
     if len(cands) > 1 and np.linalg.norm(np.subtract(best["centroid_mm"], rec["centroid_mm"])) > tol_mm * 20:
         return None  # plusieurs candidats tous loin : ambigu, nouveau code

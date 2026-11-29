@@ -62,8 +62,10 @@ from porteur_escalade_v4_geom import (  # noqa: E402
 
 dv = p["design_v4"]
 hole = v4["pivot"]["hole"]
-lap = dv["knee_lap"]["value"]
-relief = dv["knee_relief"]["value"]
+stack = dv["link_stack"]["value"]
+tail = dv["clip_tail"]["value"]
+tongue = dv["clip_tongue"]["value"]
+bump, bump_d = dv["clip_bump"]["value"], dv["clip_bump"]["diameter"]
 CODES = PARAMS.parent / "codes.yaml"
 
 
@@ -93,23 +95,29 @@ def face(f, post=None):
     return shape, f"face_{fn}"
 
 
-# --- Bras : deux maillons à mi-bois sur le genou ----------------------------------------------
+# --- Bras : deux maillons superposés + clip du genou ------------------------------------------
+# Maillon avant en bas, maillon arrière en haut, chacun la moitié de l'épaisseur du bras : ils se
+# croisent au genou et plient à plat l'un sur l'autre. Le maillon arrière se prolonge au-delà du
+# genou par une queue posée sur le maillon avant ; amincie, elle fait languette, et son ergot tombe
+# dans une encoche du maillon avant bras tendu. Pour plier : soulever le bout de la languette.
 def links(name):
     s, z0, z1 = ARMS[name]
-    zm = z0 + lap * (z1 - z0)
-    kn = (s * Xp, 0.0)
-    out = []
-    for f in (-1, 1):
-        end = (s * Xp, f * Yp)
-        shape = Pos(0, 0, z0) * extrude(stadium(end, kn, lw), amount=z1 - z0)
-        # maillon avant : garde la moitié basse au genou ; maillon arrière : la moitié haute
-        za, zb = (zm, z1 + 1) if f < 0 else (z0 - 1, zm)
-        shape = shape - Pos(kn[0], 0, za) * extrude(
-            Pos(0, 0) * Polygon(*_circle(lw / 2 + relief), align=None), amount=zb - za)
-        for y in (f * Yp, 0.0):
-            shape = shape - bore(s * Xp, y, z0, z1)
-        out.append((shape, f"{name}_{'av' if f < 0 else 'ar'}"))
-    return out
+    zm = z0 + stack * (z1 - z0)
+    x = s * Xp
+    y_bump = -(tail - lw / 2)               # centre du bout arrondi de la queue
+    av = Pos(0, 0, z0) * extrude(stadium((x, -Yp), (x, 0.0), lw), amount=zm - z0)
+    av = av - Pos(x, y_bump, zm - bump - 0.2) * Cylinder(bump_d / 2 + 0.2, 2 * (bump + 0.2))   # encoche
+    ar = Pos(0, 0, zm) * extrude(stadium((x, y_bump), (x, Yp), lw), amount=z1 - zm)
+    root = lw / 2 + 0.5                     # la languette commence au bord du disque du genou
+    ar = ar - Pos(x, (-root + y_bump - lw / 2) / 2, (zm + z1 - tongue) / 2 - 0.5) * _box(
+        lw + 2, -y_bump + lw / 2 - root, z1 - tongue - zm + 1)
+    zb = zm - bump
+    ar = ar + Pos(x, y_bump, (zb + z1 - tongue) / 2) * Cylinder(bump_d / 2, z1 - tongue - zb)    # ergot
+    for y in (-Yp, 0.0):
+        av = av - bore(x, y, z0, zm)
+    for y in (0.0, Yp):
+        ar = ar - bore(x, y, zm, z1)
+    return [(av, f"{name}_av"), (ar, f"{name}_ar")]
 
 
 def _circle(r, n=48):
@@ -190,8 +198,24 @@ def tray_round(t):
 
 
 def module_round(m, n):
-    top = m.edges().filter_by(Axis.Z)
-    return safe(fillet, m, [e for e in top if e.length > 6], radius=1.2)
+    """Bords arrondis du module : grands rayons aux coins hauts du dos, coins verticaux et
+    arêtes hautes des parois adoucis (rayon réduit si le congé ne passe pas)."""
+    bb = m.bounding_box()
+    top = [e for e in m.edges().filter_by(Axis.Y) if e.center().Z > bb.max.Z - 0.5
+           and min(abs(e.center().X - bb.min.X), abs(e.center().X - bb.max.X)) < 0.5]
+    for r in (8, 5, 3):
+        out = safe(fillet, m, top, radius=r)
+        if out is not m:
+            m = out
+            break
+    vert = [e for e in m.edges().filter_by(Axis.Z) if e.length > 6]
+    for r in (2.0, 1.2):
+        out = safe(fillet, m, vert, radius=r)
+        if out is not m:
+            m = out
+            break
+    lips = [e for e in m.edges().filter_by(Axis.X) if e.center().Z > 4 and e.length > 6]
+    return safe(fillet, m, lips, radius=1.0)
 
 
 # B. « Alpin » : arêtes chanfreinées, ajours triangulés dans le plateau et les poches
@@ -439,8 +463,9 @@ def cut_module(m, n, motif):
     y = -(G.plate1 + G.ph_iy + w / 2)
     zones = [(G.x_ph0 + w + 5, G.x_ph0 + G.ph_ix + w - 5, fl_ + 5, fl_ + rr * mod["phone"]["height"] - 5, y)]
     yb = -(G.plate1 + G.bd_iy + w / 2)
-    zt = G.z_bd2 + rr * mod["earbuds"]["height"]
-    zones.append((G.x_bd0 + w + 4, G.x_bd0 + G.bd_ix + w - 4, G.z_bd2 + 3, zt - 3, yb))
+    for zf in G.bd_floors:
+        zones.append((G.x_bd0 + w + 4, G.x_bd0 + G.bd_ix + w - 4, zf + 3,
+                      zf + rr * mod["earbuds"]["height"] - 3, yb))
     tools = []
     for x0, x1, z0, z1, yy in zones:
         W, H = x1 - x0, z1 - z0
@@ -463,6 +488,10 @@ STYLES = {
     "D_sommet": {"post": post_peak, "module": mountain},
 }
 MOTIF_STYLES = {f"M_{k}": motif_style(k) for k in MOTIFS}
+STYLES.update(MOTIF_STYLES)
+# style retenu (utilisateur, 2026-11-29) : formes A, couleurs B, ajours « prises » ;
+# « courbes de niveau » et « crête » gardés en option pour une autre version
+FINAL = "M_prises"
 COLOR_GROUP = {"face": "cadre", "bras": "bras", "plateau": "cadre", "module": "modules",
                "boucle": "bras"}
 
@@ -479,7 +508,7 @@ def main():
 
         cy = yaml.safe_load(CODES.read_text(encoding="utf-8"))
         codes = {i: pc["code"] for pc in cy["pieces"] for i in pc["solids"]}
-    pieces = build()
+    pieces = build(FINAL)
     solids = []
     labels = {}
     for i, (shape, label) in enumerate(pieces):
@@ -500,7 +529,6 @@ def main():
         sd = OUT / "styles"
         sd.mkdir(exist_ok=True)
         todo = MOTIF_STYLES if "--motifs" in sys.argv else STYLES
-        STYLES.update(MOTIF_STYLES)
         for st in todo:
             groups = {}
             for shape, label in build(st):

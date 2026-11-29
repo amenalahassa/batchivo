@@ -34,7 +34,8 @@ MOTIFS = {
 }
 STYLES.update(MOTIFS)
 VIEWS = {"iso": ((420, -560, 420), (0, 0, 75)), "dessus": ((60, -120, 700), (0, 0, 75)),
-         "detail": ((330, -330, 260), (95, -80, 125)), "face": ((260, -620, 260), (-20, -110, 55))}
+         "detail": ((330, -330, 260), (95, -80, 125)), "face": ((260, -620, 260), (-20, -110, 55)),
+         "genou": ((150, -95, 90), (81, -8, 12))}
 
 
 def mesh(shape, tol=0.15):
@@ -59,6 +60,8 @@ def render(style, view, out, size=(900, 700)):
         pl.camera.zoom(1.6)
     elif view == "face":
         pl.camera.zoom(1.9)
+    elif view == "genou":
+        pl.camera.zoom(2.6)
     else:
         pl.reset_camera()
         pl.camera.zoom(1.15)
@@ -70,7 +73,7 @@ def render(style, view, out, size=(900, 700)):
 def main():
     DST.mkdir(parents=True, exist_ok=True)
     only = [a for a in sys.argv[1:] if not a.startswith("--")] or list(STYLES)
-    if "--board" in sys.argv or "--motif-board" in sys.argv:
+    if any(a.endswith("board") for a in sys.argv):
         return
     for st in only:
         for v in VIEWS:
@@ -88,7 +91,7 @@ def board(out, styles=None, views=("iso", "dessus", "detail"), title=None):
     import matplotlib.pyplot as plt
 
     styles = styles or {k: v for k, v in STYLES.items() if k not in MOTIFS}
-    fig, axs = plt.subplots(len(styles), len(views), figsize=(5 * len(views), 4.2 * len(styles)))
+    fig, axs = plt.subplots(len(styles), len(views), figsize=(5 * len(views), 4.2 * len(styles)), squeeze=False)
     for r, (st, (name, desc, cols)) in enumerate(styles.items()):
         for c, v in enumerate(views):
             ax = axs[r][c]
@@ -96,7 +99,7 @@ def board(out, styles=None, views=("iso", "dessus", "detail"), title=None):
             ax.set_xticks([]), ax.set_yticks([])
             for sp in ax.spines.values():
                 sp.set_visible(False)
-            ax.set_title({"iso": "vue 3/4", "dessus": "dessus (plateau)", "detail": "détail montant", "face": "face avant (module)"}[v], fontsize=10)
+            ax.set_title({"iso": "vue 3/4", "dessus": "dessus (plateau)", "detail": "détail montant", "face": "face avant (module)", "genou": "genou (clip)"}[v], fontsize=10)
         axs[r][0].set_ylabel(f"{name}\n{desc}", fontsize=13, rotation=0, ha="right", va="center", labelpad=10)
     fig.suptitle(title or "Porteur pliable escalade v4 : propositions de style (géométrie fonctionnelle identique)",
                  fontsize=15)
@@ -109,3 +112,6 @@ if __name__ == "__main__" and "--board" in sys.argv:
 if __name__ == "__main__" and "--motif-board" in sys.argv:
     board(DST.parent / "motifs_v4.png", MOTIFS, ("iso", "face", "dessus"),
           "Style retenu (formes A, couleurs B) : motifs d'ajours escalade à choisir")
+if __name__ == "__main__" and "--final-board" in sys.argv:
+    board(DST.parent / "design_v4_final.png", {"M_prises": ("Retenu", "formes A, couleurs B, prises", B_COLS)},
+          ("iso", "face", "genou"), "Porteur v4 : style retenu, module avant fusionné, clip du genou")

@@ -182,41 +182,44 @@ def pocket(part, f, x0, ix, iy, wall_h, xs):
     return (x0 + w + cl, ys(f, plate1 + cl, plate1 + iy - cl))
 
 
-def tower(part, f, x0, ix, iy, ih, lip, xs):
-    """Tour à deux étages contre la face f : un boîtier par étage. L'étage bas s'ouvre en façade
-    au-dessus d'une lèvre ; le dos ne monte qu'au haut de la tour (ergots bas seulement)."""
+def tower(part, f, x0, ix, iy, H, xs):
+    """Colonne à deux étages identiques contre la face f (un boîtier par étage, choix utilisateur
+    2026-11-29) : chaque étage = fond + façade à mi-hauteur du boîtier, comme les autres poches ;
+    flancs et dos sur toute la hauteur H du module. Renvoie (x, y, z du fond de chaque étage)."""
     x1 = x0 + ix + 2 * w
-    z_mid = fl + ih                       # dessous du plancher intermédiaire
-    z_up = z_mid + fl                     # fond de l'étage haut
-    top = z_up + ratio * buds["height"]
     b0, b1 = ys(f, plate0, plate1)
-    block(part, R(x0, b0, x1, b1), 0, top)
+    block(part, R(x0, b0, x1, b1), 0, H)
     y0, y1 = ys(f, plate1, plate1 + iy + w)
-    block(part, R(x0, y0, x1, y1), 0, fl)
-    block(part, R(x0, y0, x1, y1), z_mid, z_up)
-    block(part, R(x0, y0, x0 + w, y1), fl, top)
-    block(part, R(x1 - w, y0, x1, y1), fl, top)
+    block(part, R(x0, y0, x0 + w, y1), 0, H)
+    block(part, R(x1 - w, y0, x1, y1), 0, H)
     o0, o1 = ys(f, plate1 + iy, plate1 + iy + w)
-    block(part, R(x0, o0, x1, o1), fl, fl + lip)            # lèvre de l'étage bas
-    block(part, R(x0, o0, x1, o1), z_up, top)               # façade de l'étage haut
-    hooks(part, f, xs, top=False)
-    return x0 + w + cl, ys(f, plate1 + cl, plate1 + iy - cl), z_up
+    floors = []
+    for k in range(2):
+        z = k * H / 2
+        block(part, R(x0, y0, x1, y1), z, z + fl)
+        block(part, R(x0, o0, x1, o1), z + fl, z + fl + ratio * buds["height"])
+        floors.append(z + fl)
+    hooks(part, f, xs)
+    return x0 + w + cl, ys(f, plate1 + cl, plate1 + iy - cl), floors
 
 
 # module avant (téléphone + écouteurs, une seule pièce, choix utilisateur 2026-11-29) : poche du
-# téléphone à gauche ; à droite, tour des écouteurs à deux étages. Gourde derrière (f = +1).
+# téléphone à gauche ; à droite, colonne des écouteurs à deux étages identiques. Gourde derrière.
 ph_ix, ph_iy = phone["footprint"][1] + 2 * cl, phone["footprint"][0] + 2 * cl
 bd_ix, bd_iy = buds["footprint"][1] + 2 * cl, buds["footprint"][0] + 2 * cl
-lip = v4["earbud_lip"]["value"]
-bd_ih = buds["height"] + lip + 2 * cl     # le boîtier passe au-dessus de la lèvre puis descend
 x_ph0 = -Xb + w
 xph, yph = pocket("module_avant", -1, x_ph0, ph_ix, ph_iy, fl + ratio * phone["height"],
                   [x for x in slot_x if x < 0])
 x_bd0 = x_ph0 + ph_ix + w                 # paroi partagée avec la poche du téléphone
-xbd, ybd, z_bd2 = tower("module_avant", -1, x_bd0, bd_ix, bd_iy, bd_ih, lip,
-                        [x for x in slot_x if x > 0])
+xbd, ybd, bd_floors = tower("module_avant", -1, x_bd0, bd_ix, bd_iy, plate_top,
+                            [x for x in slot_x if x > 0])
+# passage du boîtier dans l'étage bas : au-dessus de la façade, sous le fond de l'étage haut
+bd_pass = plate_top / 2 - (fl + ratio * buds["height"]) - buds["height"]
+assert bd_pass > 0, f"étage trop bas pour glisser le boîtier : {bd_pass:.1f} mm"
+z_bd2 = bd_floors[1]
 OBJS["phone"] = [(R(xph, yph[0], xph + phone["footprint"][1], yph[1]), fl, fl + phone["height"])]
-OBJS["earbuds_1"] = [(R(xbd, ybd[0], xbd + buds["footprint"][1], ybd[1]), fl, fl + buds["height"])]
+OBJS["earbuds_1"] = [(R(xbd, ybd[0], xbd + buds["footprint"][1], ybd[1]), bd_floors[0],
+                      bd_floors[0] + buds["height"])]
 OBJS["earbuds_2"] = [(R(xbd, ybd[0], xbd + buds["footprint"][1], ybd[1]), z_bd2,
                       z_bd2 + buds["height"])]
 
@@ -365,14 +368,14 @@ OPEN_ITEMS = [
     f"le sac de {z_top - tray_z1:.0f} à {top_ratio * bag['height']:.0f} mm, au-dessus de son centre de "
     "gravité (80 mm), jusqu'aux 4/5 de sa hauteur. Le contrôle K3 ne compte que les parois qui "
     "partent de la moitié basse : il signale face:bag (bras) ; côté barres, 0,8",
-    "verrou du genou bras tendu : butée + clip, à choisir au design",
-    "genou : les deux maillons d'un bras se recouvrent à mi-épaisseur (mi-bois) ; détail au design",
+    "genou : verrou par clip (choix utilisateur 2026-11-29) ; butée gardée en option pour une autre "
+    "version ; maillons superposés (deux demi-épaisseurs) pour plier à plat",
     f"sangle : attaches aux bouts de la barre haute arrière ; CdG des objets à y = {cg[1]:.0f} mm "
     "(gourde pleine) ; largeur de sangle ?",
     "modules : crochet en haut dans la fente de la barre haute, ergot en bas dans la fente basse ; "
     "verrouillage contre l'arrachement à éprouver",
-    f"module avant : étage bas des écouteurs ouvert en façade au-dessus d'une lèvre de {lip:.0f} mm ; "
-    f"le boîtier y a {bd_ih - buds['height']:.1f} mm de jeu vertical (passage de la lèvre) : cale souple ?",
+    f"module avant : deux étages identiques ; le boîtier entre au-dessus de la façade de l'étage bas "
+    f"avec {bd_pass:.1f} mm de marge sous l'étage haut",
     "plié : plateau et modules retirés ; les deux U se ferment l'un contre l'autre",
 ]
 

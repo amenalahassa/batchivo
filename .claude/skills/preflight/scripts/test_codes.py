@@ -91,3 +91,25 @@ def test_same_kind_bodies_get_positions():
 
 if __name__ == "__main__":
     pytest.main([__file__, "-q"])
+
+
+def test_retouched_piece_keeps_code():
+    """Une pièce dont le volume change (retouche) garde son code si son libellé et sa place
+    restent ; deux pièces identiques éloignées ne s'échangent pas leurs codes."""
+    inv = {"slug": "porteur-escalade", "solids": [
+        _solid(0, "maillon", 8.19, (-81, -40, 7)), _solid(1, "maillon", 8.19, (81, -40, 7)),
+        _solid(2, "module", 78.3, (-40, -100, 40), size=60)]}
+    prev = codes.assign(inv)
+    inv2 = {"slug": "porteur-escalade", "solids": [
+        _solid(0, "maillon", 4.31, (-81, -42, 5)), _solid(1, "maillon", 4.31, (81, -42, 5)),
+        _solid(2, "module", 136.2, (-20, -102, 60), size=60)]}
+    res = codes.assign(inv2, previous=prev)
+    assert [p["code"] for p in res["pieces"]] == [p["code"] for p in prev["pieces"]]
+    assert res["retired"] == []
+
+
+def test_far_retouched_piece_gets_new_code():
+    inv = {"slug": "x-y", "solids": [_solid(0, "module", 10.0, (0, 0, 0))]}
+    prev = codes.assign(inv)
+    res = codes.assign({"slug": "x-y", "solids": [_solid(0, "module", 12.0, (300, 0, 0))]}, previous=prev)
+    assert res["pieces"][0]["code"] != prev["pieces"][0]["code"]
