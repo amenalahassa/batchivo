@@ -37,7 +37,22 @@ Propose des **hypothèses** à partir de la géométrie, au statut `déduit` :
 de 70 mm de large, probablement pour un téléphone ». Pose-les à l'utilisateur sous forme de liste à
 confirmer ou corriger, puis remplis `intent.yaml` comme dans `intent.md` (§ 3).
 
-## 5. Enregistrer
+## 5. Nommer et coder
+
+Tout modèle adopté reçoit sa nomenclature (`kb/nomenclature.md`) avant toute analyse :
+modèle, sous-modèles, pièces imprimées, corps.
+
+- **Source Fusion** : inventaire par le MCP Fusion (chemin d'occurrence, nom du corps, volume,
+  centre, boîte), au format de `codes.py inventory`. Les composants de premier niveau donnent les
+  sous-modèles.
+- **Sinon** : `codes.py inventory <source.step>`.
+- Les solides qui se touchent forment une pièce imprimée (`print_units`, ou un solide par pièce).
+  Puis `codes.py assign --units … --previous work/<slug>/codes.yaml`.
+- Montre la liste à l'utilisateur. Il peut renommer ; un nom choisi se fige avec
+  `name_locked: true`.
+- Une nouvelle version du même modèle garde les codes des pièces retrouvées.
+
+## 6. Enregistrer
 
 Mode Batchivo : crée le modèle (ou une nouvelle version d'un modèle existant) avec le fichier
 source. Mode local : copie la source dans `work/<slug>/source/`.

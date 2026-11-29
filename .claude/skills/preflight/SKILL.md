@@ -127,6 +127,7 @@ preflight/
     ├── intent.yaml  intent.md
     ├── risk.md
     ├── plan.md  params.yaml
+    ├── codes.yaml               # nom et code de chaque sous-modèle, pièce, corps (kb/nomenclature.md)
     ├── check/  slice/  sim/  tests/
     ├── results.jsonl
     └── release/
@@ -152,6 +153,8 @@ ne nomme pas de pièce et qu'il n'y en a qu'une en cours, prends-la ; s'il y en 
 Simulation : `uv run --python 3.12 --with mujoco --with coacd --with gmsh --with scikit-fem --with trimesh
 --with scipy --with pyyaml --with "build123d>=0.13,<0.14" --with "imageio[ffmpeg]" python <skill>/scripts/sim.py <build|mjcf|run|render|fea|fusion-script> sim.yaml`
 (`run`, `render`, `fea` : seulement après validation de la revue `check`)
+
+Nomenclature : `uv run --python 3.12 --with pyyaml --with numpy [--with "build123d>=0.13,<0.14"] python <skill>/scripts/codes.py <inventory|assign> …`. Chaque modèle conçu (`design`) ou adopté (`adopt`) reçoit un code par sous-modèle, pièce et corps (`kb/nomenclature.md`) ; l'utilisateur et l'agent s'y réfèrent partout (revue, rapports, notes).
 (voir [commands/simulate.md](commands/simulate.md), modèle `templates/sim.yaml`).
 
 Le script renvoie du JSON ; cite ses résultats tels quels.
