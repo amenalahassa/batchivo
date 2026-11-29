@@ -79,7 +79,9 @@ H_ch = 2 * w + 2 * lh + 3 * pg                 # hauteur du U
 LA, LB = (w + pg, w + pg + lh), (w + 2 * pg + lh, w + 2 * pg + 2 * lh)   # couches des bras
 tray_z0, tray_z1 = H_ch, H_ch + fl
 bag_z0, bag_z1 = tray_z1, tray_z1 + bag["height"]
-z_top = tray_z1 + ratio * bag["height"] - w    # bride basse de l'étage haut à mi-hauteur du sac
+# étage haut : son dessus arrive aux 4/5 de la hauteur du sac (choix utilisateur)
+top_ratio = v4["top_level_ratio"]["value"]
+z_top = tray_z1 + top_ratio * bag["height"] - (2 * w + 2 * lh + 3 * pg)
 Z_max = z_top + H_ch
 web_mid = w + (H_ch - 2 * w) / 2               # milieu de l'âme, depuis le bas du U
 Yfold = Yw_out - hI                            # profondeur d'une face repliée (U fermé)
@@ -284,10 +286,11 @@ VIEWS = {
 
 
 # --- État replié : les faces se rapprochent, les bras se rangent dans les U --------------------
-def fold_blocks():
-    """Blocs à l'état replié (sans plateau ni modules)."""
-    shift = Yw_out - Yfold          # translation de chaque face vers le centre
-    yk = Yfold - w - pg - lw / 2    # pivot replié (|y|)
+def fold_blocks(t=1.0):
+    """Blocs repliés à la fraction t de la course (sans plateau ni modules)."""
+    y_end = Yfold - w - pg - lw / 2         # pivot replié (|y|)
+    yk = Yp - t * (Yp - y_end)              # pivot à la fraction t
+    shift = Yp - yk                         # translation de chaque face vers le centre
     dxk = math.sqrt(Yp ** 2 - yk ** 2)
     fb = {}
     for n, bl in PARTS.items():
@@ -304,7 +307,10 @@ def fold_blocks():
 
 
 FB, dxk, yk = fold_blocks()
+FB_HALF, dxk_half, yk_half = fold_blocks(0.5)
 FOLDED = {
+    "dessus_mi_course": {"axes": ("X", "Y"), "parts": {n: plan(b) for n, b in FB_HALF.items()},
+                         "objects": {}},
     "dessus": {"axes": ("X", "Y"), "parts": {n: plan(b) for n, b in FB.items()}, "objects": {}},
     "cote": {"axes": ("Y", "Z"), "parts": {n: seen(b, "X") for n, b in FB.items()}, "objects": {}},
 }
@@ -345,9 +351,10 @@ cg = tuple(sum(masses[k] * VIEWS["dessus"]["objects"][k].center().__getattribute
            for a in ("X", "Y"))
 
 OPEN_ITEMS = [
-    "joues du plateau (x = ±75,2 à ±77,9, jusqu'à mi-hauteur du sac) : ajoutées parce que le bras "
-    "haut droit est sur la couche haute (repli) et commence au-dessus de la mi-hauteur ; à retirer "
-    "si tu acceptes un maintien latéral par les seuls bras",
+    "ÉCART ACCEPTÉ (utilisateur, 2026-11-29) : pas de joues ; l'étage haut (barres et bras) tient "
+    f"le sac de {z_top - tray_z1:.0f} à {top_ratio * bag['height']:.0f} mm, au-dessus de son centre de "
+    "gravité (80 mm), jusqu'aux 4/5 de sa hauteur. Le contrôle K3 ne compte que les parois qui "
+    "partent de la moitié basse : il signale face:bag (bras) ; côté barres, 0,8",
     "verrou du genou bras tendu : butée + clip, à choisir au design",
     "genou : les deux maillons d'un bras se recouvrent à mi-épaisseur (mi-bois) ; détail au design",
     f"sangle : attaches aux bouts de la barre haute arrière ; CdG des objets à y = {cg[1]:.0f} mm "
@@ -397,6 +404,8 @@ SOLIDS = {n: part_solid(n, b) for n, b in PARTS.items()}
 OBJ_SOLIDS = {n: solids(b)[0] for n, b in OBJS.items()}
 FOLD_SOLIDS = {n: part_solid(n, b) if not n.startswith("bras") else Compound(children=solids(b))
                for n, b in FB.items()}
+HALF_SOLIDS = {n: part_solid(n, b) if not n.startswith("bras") else Compound(children=solids(b))
+               for n, b in FB_HALF.items()}
 
 visible, phantom, annot = [], [], []
 far = 3000
@@ -488,7 +497,7 @@ CALLOUTS = [
     ("barre_haut_ar", (0, Yw_out, z_top + H_ch), "1 barre rigide en U, fentes (x4)"),
     ("montant_d_av", (Xb + pw, -Yw_out, Z_max * 0.6), "2 montant (face rigide)"),
     ("bras_haut_d", (Xp, -Yp / 2, z_top + LB[1]), "3 bras à genou (rangé dans le U)"),
-    ("plateau", (-hI, 0, tray_z1 + 40), "4 plateau du sac + joues"),
+    ("plateau", (-hI + 10, -hI + 10, tray_z1), "4 plateau du sac (amovible)"),
     ("module_tel", (x_ph0 + 20, -(plate1 + ph_iy + w), fl + 50), "5 module téléphone"),
     ("module_ecouteurs", (x_bd0 + 40, -(plate1 + bd_iy + w), fl + 15), "6 module écouteurs"),
     ("module_gourde", (rb_out, yb, fl + 80), "7 module gourde"),
@@ -521,6 +530,12 @@ X7 = X2 + 20 + W5 + 60
 W7, H7, fold_side = project(fold, (far, 0, 0), (0, 0, 1), (X7, Y5 + 40))
 dim(fold_side((Xb + pw, Yfold, 0)), fold_side((Xb + pw, Yfold, Z_max)), "right", 10)
 label("REPLIÉ (côté)", X7, Y5 + 40 + H7 + 12, 5)
+Y8 = Y5 + 40 + H5 + 90
+y_half = Yw_out - (Yp - yk_half)
+W8, H8, half_top = project(list(HALF_SOLIDS.values()), (0, 0, far), (0, 1, 0), (X2 + 60, Y8))
+dim(half_top((-Xb - pw, -y_half, Z_max)), half_top((-Xb - pw, y_half, Z_max)), "left", 10)
+label(f"REPLIÉ À MI-COURSE (dessus) - faces rapprochées de {Yp - yk_half:.1f} chacune ; "
+      f"genoux rentrés de {dxk_half:.1f} vers le centre", X2 + 60, Y8 + H8 + 14, 5)
 
 # DÉTAIL 2:1 : coupe d'un pivot (bras dans le U, vis M3) ---------------------------------------------
 S = 4.0
@@ -564,7 +579,7 @@ rows = [
     f"U des barres : hauteur {H_ch:.1f}, profondeur {Yw_out - hI:.1f}, paroi {w}",
     f"axe des bras x = ±{Xp:.1f} ; pivots y = ±{Yp:.1f} ; barres {2 * Xb:.1f} + montants {pw}",
     f"plateau z {tray_z0:.1f}-{tray_z1:.1f} ; étage haut z {z_top:.1f}-{Z_max:.1f} "
-    f"(mi-hauteur du sac)",
+    f"(4/5 de la hauteur du sac)",
     f"fentes {slot_l} × {slot_w} à x = {', '.join(str(x) for x in slot_x)} ; crochets "
     f"{hook_len:.1f} × {hook_h:.1f}",
     f"poches : téléphone {ph_ix:.1f} × {ph_iy:.1f}, écouteurs {bd_ix:.1f} × {bd_iy:.1f}, "
