@@ -16,7 +16,8 @@ imprimer la zone critique seule et des grilles de jeux, en moins d'une heure cha
    côté varie autour de la valeur du plan, par pas de 0,05 mm, chaque paire gravée de sa valeur.
    Générée en build123d à partir de `params.yaml`.
 2. **Zone critique** : la section la plus chargée découpée de la pièce, avec ses appuis, imprimée
-   dans **l'orientation du plan**.
+   dans **l'orientation du plan**. Si `simulate` a tourné, c'est la liaison au pic de force le plus
+   haut, et la charge d'essai part de ce pic (`sim/results.json`, `sim/fea.json`).
 3. Exporte en STL/3MF dans `tests/`, puis passe par `slice`.
 
 ## Protocole

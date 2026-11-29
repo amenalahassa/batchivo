@@ -1,0 +1,130 @@
+"""Tests des fonctions pures de sim.py (sans MuJoCo ni build123d)."""
+import json
+
+import numpy as np
+import pytest
+
+import sim
+
+
+def test_bid_by_index_and_solid():
+    bodies = [{"id": 0, "solids": [3, 4]}, {"id": 1, "solids": [7]}]
+    assert sim._bid(1, bodies) == 1
+    assert sim._bid({"solid": 7}, bodies) == 1
+    assert sim._bid({"solid": 4}, bodies) == 0
+    with pytest.raises(StopIteration):
+        sim._bid({"solid": 99}, bodies)
+
+
+def test_dedup_keeps_longest_span_per_axis():
+    short = {"body_a": 0, "body_b": 1, "p0": [0, 0, 14], "p1": [0, 0, 16], "axis": [0, 0, 1]}
+    long_ = {"body_a": 1, "body_b": 0, "p0": [0, 0, 7.5], "p1": [0, 0, 15], "axis": [0, 0, -1]}
+    other = {"body_a": 0, "body_b": 1, "p0": [135, 0, 0], "p1": [135, 0, 7], "axis": [0, 0, 1]}
+    out = sim._dedup_pivots([short, long_, other])
+    assert len(out) == 2
+    assert long_ in out and other in out and short not in out
+
+
+def test_with_masses_combines_mass_com_and_inertia():
+    b = {"mass_g": 1000.0, "com_mm": [0, 0, 0], "inertia_kgm2": np.zeros((3, 3)).tolist()}
+    M, c, I = sim._with_masses(b, [{"mass_kg": 1.0, "point_mm": [1000, 0, 0]}])
+    assert M == pytest.approx(2.0)
+    assert c == pytest.approx([0.5, 0, 0])
+    # deux masses de 1 kg à ±0,5 m de l'axe x : Iyy = Izz = 2 × 1 × 0,25
+    assert I[1, 1] == pytest.approx(0.5) and I[2, 2] == pytest.approx(0.5) and I[0, 0] == pytest.approx(0)
+
+
+def test_with_masses_no_extra_is_identity():
+    I0 = np.diag([1e-4, 2e-4, 3e-4])
+    b = {"mass_g": 50.0, "com_mm": [10, 20, 30], "inertia_kgm2": I0.tolist()}
+    M, c, I = sim._with_masses(b, [])
+    assert M == pytest.approx(0.05) and c == pytest.approx([0.01, 0.02, 0.03]) and I == pytest.approx(I0)
+
+
+def test_payload_xml_has_explicit_inertia():
+    xml = sim._payload_xml({"name": "sac", "shape": "box", "size_mm": [100, 100, 100], "pos_mm": [0, 0, 50],
+                            "mass_kg": {"value": 0.39, "provenance": "assumed"}})
+    assert '<inertial pos="0 0 0" mass="0.39"' in xml
+    cyl = sim._payload_xml({"name": "g", "shape": "cylinder", "size_mm": [73, 200], "pos_mm": [0, 0, 0],
+                            "mass_kg": 1.18})
+    assert 'type="cylinder"' in cyl and 'mass="1.18"' in cyl
+
+
+def test_gate_refuses_without_validated_check():
+    with pytest.raises(SystemExit, match="check"):
+        sim._check_gate({})
+    with pytest.raises(SystemExit):
+        sim._check_gate({"check": {"review_id": "x", "validated": False}})
+    sim._check_gate({"check": {"review_id": "x", "validated": True}})  # ne lève rien
+
+
+def test_events_sorted_with_release_and_lost():
+    ev = sim._events([("pv0 axe↔bague", (12.5, 0.8))], (30.0, 0.6), 0.5, {"sac": 0.9}, (1.2, 4.0))
+    assert [e["kind"] for e in ev] == ["release", "peak", "peak", "lost", "fold"]
+    assert ev[2]["pivot"] == "pv0" and ev[2]["value_n"] == 12.5
+
+
+def _tiny_model(tmp_path):
+    """Deux cubes de 20 mm liés par un pivot vertical, le premier tenu à la main."""
+    trimesh = pytest.importorskip("trimesh")
+    out = tmp_path / "out"
+    (out / "meshes").mkdir(parents=True)
+    bodies = []
+    for b, x in enumerate((0.0, 30.0)):
+        box = trimesh.creation.box(extents=(20, 20, 20))
+        box.apply_translation((x, 0, 0))
+        box.export(out / "meshes" / f"body{b:02d}_h00.stl")
+        bodies.append({"id": b, "solids": [b], "members": ["cube"], "names": ["cube"], "mass_g": 8.0,
+                       "com_mm": [x, 0, 0], "inertia_kgm2": (np.eye(3) * 5e-7).tolist(),
+                       "hulls": [f"body{b:02d}_h00.stl"],
+                       "bbox_mm": [[x - 10, -10, -10], [x + 10, 10, 10]], "stl": f"body{b:02d}.stl"})
+    pivots = [{"a": "cube", "b": "cube", "body_a": 0, "body_b": 1, "gap_mm": 0.3, "p0": [15, 0, -5],
+               "p1": [15, 0, 5], "axis": [0, 0, 1]}]
+    (out / "bodies.json").write_text(json.dumps({"bodies": bodies, "pivots": pivots}), encoding="utf-8")
+    cfg = {"name": "cubes", "_out": out, "_dir": tmp_path, "friction": 0.3, "floor_z_mm": -200,
+           "grip": {"body": {"solid": 0}, "point_mm": [0, 0, 10]},
+           "check": {"review_id": "test", "validated": True},
+           "video": {"fps": 10, "width": 320, "height": 240},
+           "scenarios": {"porter": {"settle_s": 0.05, "duration_s": 0.1},
+                         "lacher": {"settle_s": 0.05, "duration_s": 0.2}}}
+    sim.write_mjcf(cfg, bodies, pivots)
+    return cfg, out
+
+
+def test_render_writes_video_and_timeline(tmp_path):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("imageio_ffmpeg")
+    cfg, out = _tiny_model(tmp_path)
+    assert sim.cmd_render(cfg) == 0
+    for name in ("porter", "lacher"):
+        assert (out / "videos" / f"{name}.mp4").stat().st_size > 1000
+        tl = json.loads((out / "videos" / f"{name}.json").read_text(encoding="utf-8"))
+        assert tl["scenario"] == name and tl["fps"] == 10 and "results" in tl
+    lacher = json.loads((out / "videos" / "lacher.json").read_text(encoding="utf-8"))
+    assert any(e["kind"] == "release" for e in lacher["events"])
+    res = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert res["check"]["weight_n"] == pytest.approx(0.016 * 9.81, abs=0.01)
+
+
+def test_fusion_sweep_script_fills_template_and_compiles(tmp_path):
+    import ast
+    cfg = {"_out": tmp_path, "fusion": {"parameter": "A1", "unit": "deg", "values": [0, 35, 70],
+                                        "min_interference_mm3": 1}}
+    txt = sim.fusion_sweep_script(cfg)
+    assert "@@" not in txt
+    assert 'PARAM = "A1"' in txt and "VALUES = [0.0, 35.0, 70.0]" in txt
+    ast.parse(txt)
+    with pytest.raises(SystemExit):
+        sim.fusion_sweep_script({"_out": tmp_path, "fusion": {}})
+
+
+def test_summarize_sweep_finds_first_collision_and_ignores_use_pose():
+    data = {"parameter": "A1", "steps": [
+        {"value": 0, "interferences": [{"a": "plateau", "b": "longeron", "volume_mm3": 2.0}]},
+        {"value": 35, "interferences": [{"a": "plateau", "b": "longeron", "volume_mm3": 2.0}]},
+        {"value": 70, "interferences": [{"a": "plateau", "b": "longeron", "volume_mm3": 22.7},
+                                        {"a": "bras", "b": "os", "volume_mm3": 5.0}]}]}
+    s = sim.summarize_sweep(data, use_value=0)
+    assert s["in_use_pose"] == [("plateau", "longeron")]
+    assert [c["a"] for c in s["collisions"]] == ["bras"] and s["collisions"][0]["first_value"] == 70
+    assert s["free_values"] == [0, 35]

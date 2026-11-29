@@ -169,6 +169,14 @@ rules:
     verified: 2026-11
     sources:
       - {url: "https://www.padtinc.com/2016/01/06/constitutive-modeling-of-3d-printed-fdm-parts-part-2-approaches/", says: "valeur Z la plus faible"}
+  - id: sim.rigid-body.scope
+    tags: [strength, simulation]
+    statement: "Une simulation multicorps rigide (MuJoCo) donne les forces dans les liaisons et ce qui tombe ou se bloque ; elle ne voit ni flexion, ni rupture, ni fatigue, ni fluage, et ses pics d'impact dépendent de la raideur de contact choisie."
+    confidence: high
+    verified: 2026-11
+    sources:
+      - {url: "https://mujoco.readthedocs.io/en/stable/computation/index.html", says: "corps rigides, contacts souples régularisés (solref/solimp)"}
+    fix: "Reporter les forces trouvées sur une FEA de la pièce critique, puis sur un essai physique (test)."
   - id: str.creep.datasheets
     tags: [strength, creep]
     applies_to: {duration: permanent}

@@ -49,7 +49,7 @@ flowchart LR
   sketch -- validé --> cao[[/pf.design build123d<br/>ou Onshape, FreeCAD, Adam, Zoo]]
   concept --> cao
   cao --> check[/pf.check/] -- échec --> cao
-  check --> slice[/pf.slice<br/>Bambu Studio CLI/] --> print[/pf.print<br/>confirmation humaine/]
+  check --> review{{revue check<br/>validée par l'opérateur}} --> slice[/pf.slice<br/>Bambu Studio CLI/] --> simulate[/pf.simulate<br/>MuJoCo + FEA + vidéos/] --> test[/pf.test<br/>liaison critique/] --> print[/pf.print<br/>confirmation humaine/]
   print --> learn[/pf.learn/] -- recalibre --> plan
   learn --> render[/pf.render<br/>Blender + Replicate/] --> ship[/pf.ship/]
   batchivo[(Batchivo<br/>mémoire)] <-.-> intent & adopt & check & slice & print & learn & render & ship
@@ -104,6 +104,7 @@ C'est le cas le plus fréquent en pratique : un modèle téléchargé à adapter
 | `/pf.learn` | impressions terminées (Batchivo) + résultats saisis | calibration mise à jour | Recalibre les jeux par imprimante × filament × orientation ; résout ou reporte les notes ; enregistre les échecs | Script. LLM : saisie en langage naturel |
 | `/pf.render` | géométrie finale + photos réelles | images de vente adoptées dans Batchivo | Deux sources complémentaires : **Blender MCP** rend la vraie géométrie (studio, vues techniques, éclaté, cotes), ce qui garantit une image fidèle ; **Replicate** (capacités Batchivo `product_photo_enhance`, `background_remove`, `lifestyle_scene`) améliore les photos de la pièce imprimée et la met en scène. Chaque image garde son origine (rendu, photo, IA) | Script : Blender, jobs Replicate. LLM : cadrage, scènes |
 | `/pf.ship` | tous les artefacts | dossier de vente | Fiche technique, texte « informations de sécurité » GPSR, avertissements, contrôle des licences ; **le coût vient du moteur de prix de Batchivo** (spec 002) et de son conseiller d'emballage (specs 003/006) | Script : Batchivo. LLM : rédaction |
+| `/pf.simulate` | Revue `check` validée + STEP de l'assemblage (pose d'usage) + masses tranchées + `sim.yaml` | `sim/sim.md`, `results.json`, `fea.json`, `videos/*.mp4` + repères, constats dans la revue | Corps rigides et pivots détectés depuis la CAO ; scénarios porter / balancer / lâcher / plier (MuJoCo) ; FEA linéaire des pièces critiques sous le pic trouvé, résistance Z × facteur d'anisotropie ; désigne l'éprouvette de `/pf.test` | Script. LLM : configuration, synthèse |
 | `/pf.quick` | image ou texte + STL | `quick.md` | Mode express : intent minimal + risk + check en une passe | Les deux |
 
 ## 5. Piloter Bambu Lab

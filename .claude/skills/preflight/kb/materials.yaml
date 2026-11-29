@@ -9,8 +9,13 @@ materials:
     softening_under_load_c: 60
     failure_under_load_c: 65
     hook_vertical_ratio: 0.55
-    tensile_xy_mpa: null
-    tensile_z_mpa: null
+    tensile_xy_mpa: 39
+    tensile_z_mpa: 35
+    youngs_xy_mpa: 2680
+    youngs_z_mpa: 2160
+    elongation_xy_pct: 12.2
+    elongation_z_pct: 7.5
+    tensile_source_brand: "Bambu PLA Basic (éprouvettes Bambu, ISO 527)"
     notes:
       - "Flue en flexion sous charge permanente ; jugé trop fragile pour des clips sollicités de façon répétée."
       - "PLA noir complètement affaissé sur un rebord de fenêtre au soleil."
@@ -19,6 +24,7 @@ materials:
       - {url: "https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament", says: "ramollit à 60 °C, cède vers 65 °C sous charge ; vertical 40 kg contre 73 kg à plat"}
       - {url: "https://forum.prusa3d.com/forum/english-forum-general-discussion-announcements-and-releases/my-print-melted-on-my-window-sill", says: "PLA noir affaissé au soleil"}
       - {url: "https://cnckitchen.com/blog/better-performing-3d-prints-with-annealing-but-part-1-pla?format=amp", says: "recuit : environ 7 % de rigidité en plus"}
+      - {url: "https://www.additive-x.com/shop/mpattachments/file/viewonline/id/494/product_id/2236", says: "Bambu PLA Basic : traction 39 ± 2 MPa (XY), 35 ± 3 MPa (Z) ; module 2680 / 2160 MPa ; allongement 12,2 % / 7,5 % — copie revendeur de la fiche Bambu, à recouper avec la fiche officielle"}
   PETG:
     softening_under_load_c: 80
     failure_under_load_c: 85

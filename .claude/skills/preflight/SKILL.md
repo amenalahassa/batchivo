@@ -1,6 +1,6 @@
 ---
 name: preflight
-description: "Préflight : anticiper les problèmes de conception d'une pièce fonctionnelle imprimée en 3D (FDM) avant de l'imprimer, en partant de son usage réel. Commandes : init, intent, adopt, clarify, risk, plan, sketch, concept, design, check, slice, print, test, learn, render, ship, quick, status. Utilise ce skill quand l'utilisateur lance /preflight, veut vérifier ou concevoir une pièce imprimée qui doit tenir une charge, s'emboîter, résister à la chaleur ou être vendue (Etsy, GPSR), part d'une photo, d'une idée ou d'un modèle existant (STL, STEP, 3MF, MakerWorld, Onshape, FreeCAD), ou demande le bon matériau, l'orientation, les jeux, le découpage ou les réglages Bambu d'une pièce."
+description: "Préflight : anticiper les problèmes de conception d'une pièce fonctionnelle imprimée en 3D (FDM) avant de l'imprimer, en partant de son usage réel. Commandes : init, intent, adopt, clarify, risk, plan, sketch, animate, concept, design, check, slice, simulate, print, test, learn, render, ship, quick, status. Utilise ce skill quand l'utilisateur lance /preflight, veut vérifier ou concevoir une pièce imprimée qui doit tenir une charge, s'emboîter, résister à la chaleur ou être vendue (Etsy, GPSR), part d'une photo, d'une idée ou d'un modèle existant (STL, STEP, 3MF, MakerWorld, Onshape, FreeCAD), demande le bon matériau, l'orientation, les jeux, le découpage ou les réglages Bambu d'une pièce, ou veut mettre un assemblage à l'épreuve en simulation physique (porter, balancer, lâcher, plier ; forces dans les liaisons, FEA)."
 argument-hint: "<commande> [arguments]  — ex. /preflight intent porte-sac 5 kg pour appuie-tête de voiture"
 user-invocable: true
 ---
@@ -31,10 +31,12 @@ Le premier mot est la commande. Le reste est l'argument de la commande. Sans com
 | `risk` | [commands/risk.md](commands/risk.md) | Tri : arrêt net, matériaux éliminés, obligations de vente |
 | `plan` | [commands/plan.md](commands/plan.md) | Matériau, orientation selon la charge, jeux, parois, marge calculée, éprouvettes |
 | `sketch` | [commands/sketch.md](commands/sketch.md) | Croquis 2D coté depuis `params.yaml`, **validé par l'utilisateur** avant toute 3D |
+| `animate` | [commands/animate.md](commands/animate.md) | Animation d'usage du croquis validé (poser, porter, plier, étendre) avec le skill anatomy ; estimation et accord avant lancement (facultatif) |
 | `concept` | [commands/concept.md](commands/concept.md) | Aperçu produit stylé pour le marché à partir du croquis (facultatif, payant) |
 | `design` | [commands/design.md](commands/design.md) | Script build123d conforme au plan et au croquis validé (facultatif) |
 | `check` | [commands/check.md](commands/check.md) | Contrôles déterministes de la géométrie contre le plan et la machine |
 | `slice` | [commands/slice.md](commands/slice.md) | Tranchage Bambu Studio en ligne de commande, orientation imposée, variantes |
+| `simulate` | [commands/simulate.md](commands/simulate.md) | Après validation de la revue `check`, sur le modèle revu : course et butées dans Fusion (interférences), simulation physique (MuJoCo) des cas d'usage, vidéo par scénario ; forces dans les liaisons, charges qui tombent, pliage ; FEA des pièces critiques ; constats ajoutés à la revue |
 | `print` | [commands/print.md](commands/print.md) | Envoi à l'imprimante, **uniquement après confirmation explicite** |
 | `test` | [commands/test.md](commands/test.md) | Éprouvettes (grille de jeux, zone critique) et protocole d'essai |
 | `learn` | [commands/learn.md](commands/learn.md) | Résultats d'impression → calibrations et historique |
@@ -125,7 +127,7 @@ preflight/
     ├── intent.yaml  intent.md
     ├── risk.md
     ├── plan.md  params.yaml
-    ├── check/  slice/  tests/
+    ├── check/  slice/  sim/  tests/
     ├── results.jsonl
     └── release/
 ```
@@ -146,6 +148,11 @@ ne nomme pas de pièce et qu'il n'y en a qu'une en cours, prends-la ; s'il y en 
 | `clearance --fit F [--printer P] [--material M] [--orientation O] [--atelier A]` | Jeu par côté, calibration de l'atelier d'abord |
 | `bend --force-n F --length-mm L --width-mm B --height-mm H --strength-mpa S [--duration D] [--atelier A]` | Contrainte et marge d'une poutre console rectangulaire |
 | `walls --nozzle N` | Épaisseurs de paroi en multiples de la largeur d'extrusion |
+
+Simulation : `uv run --python 3.12 --with mujoco --with coacd --with gmsh --with scikit-fem --with trimesh
+--with scipy --with pyyaml --with "build123d>=0.13,<0.14" --with "imageio[ffmpeg]" python <skill>/scripts/sim.py <build|mjcf|run|render|fea|fusion-script> sim.yaml`
+(`run`, `render`, `fea` : seulement après validation de la revue `check`)
+(voir [commands/simulate.md](commands/simulate.md), modèle `templates/sim.yaml`).
 
 Le script renvoie du JSON ; cite ses résultats tels quels.
 

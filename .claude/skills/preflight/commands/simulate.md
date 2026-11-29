@@ -1,0 +1,179 @@
+# /preflight simulate — mise à l'épreuve physique simulée
+
+But : avant de dépenser du filament, faire **vivre** l'assemblage dans ses cas d'usage réels (plier,
+porter, balancer, lâcher). On en tire les forces dans chaque liaison, on voit ce qui tombe ou se
+bloque, puis on vérifie les pièces critiques sous ces forces. Ce n'est pas une certification : le
+résultat sert à **cibler** les éprouvettes de `test`, pas à les remplacer.
+
+## Quand l'utiliser
+
+- Assemblage articulé (pivots, ciseaux, impression en place), pièce qui porte une charge mobile,
+  ou contenant d'où une charge peut tomber.
+- Après `check` : géométrie en STEP, solides séparés. Après `slice` : masses réelles.
+- Pour une pièce simple sans liaison, `pf.py bend` suffit.
+
+## Prérequis
+
+- **Revue `check` validée par l'opérateur.** On ne simule pas une conception dont les constats
+  bloquants et hauts ne sont pas tranchés : la simulation porterait sur une CAO qui va changer.
+  - Lire la revue dans Batchivo (`get_preflight_review_feedback`) : chaque constat bloquant ou
+    haut est accepté, rejeté ou a reçu une réponse. Sinon, l'opérateur dit explicitement de
+    passer outre.
+  - Alors seulement, écrire dans `sim.yaml` :
+    `check: {review_id, validated: true, validated_on, by}`.
+  - `build` et `mjcf` (préparation) restent permis. `run`, `render` et `fea` refusent de tourner
+    sans cette validation.
+- STEP de l'assemblage **dans la pose d'usage** (ouvert, déplié). Si la source est Fusion, l'exporter
+  soi-même via le MCP Fusion. Un paramètre d'angle (ex. « Mouvement angle ») se règle pour l'export,
+  puis on remet sa valeur d'origine sans enregistrer. Une CAO à mi-course donne des contacts faux,
+  par exemple un plateau qui traverse un longeron.
+- `slice` fait, pour la masse réelle : `mass_factor` = grammes tranchés / (volume × densité).
+- Outils, installés à la volée par `uv` : `mujoco`, `coacd`, `gmsh`, `scikit-fem`, `trimesh`,
+  `build123d`, `imageio[ffmpeg]` (vidéos). Pas de GPU. CalculiX est inutile : le calcul linéaire se fait avec scikit-fem.
+
+## Étapes
+
+1. **Configuration** : copier `<skill>/templates/sim.yaml` dans `work/<slug>/sim/sim.yaml`.
+   - Chaque valeur porte sa provenance (`observed`, `measured`, `policy` ou `assumed`) et sa
+     source.
+   - **Charges utiles** : masses réelles pesées par l'utilisateur, ou fiche fabricant citée.
+     Sinon `assumed` avec `[À PRÉCISER]` dans le rapport.
+   - **Frottement** : `friction` (PLA statique 0,12–0,38, source dans le modèle).
+2. **Construction** : `sim.py build sim.yaml`.
+   - Les solides qui se touchent (< `fuse_distance_mm`) deviennent un seul corps : c'est ce que
+     donnera l'impression.
+   - Les paires coaxiales séparées par un jeu (≤ `pivot_gap_max_mm`) deviennent des pivots, avec
+     deux ancrages sur l'axe.
+   - Chaque corps est décomposé en enveloppes convexes (CoACD) et reçoit masse et inertie.
+   - **Lire la liste des corps et des pivots** : un pivot manquant ou un corps anormalement gros
+     (des pièces mobiles soudées) est déjà un constat de conception. Le noter avant de corriger.
+3. **Course et butées dans Fusion** (si la source est Fusion et qu'un paramètre ou une liaison
+   pilote le mouvement). MuJoCo ignore les contacts entre pièces du cadre, donc Fusion les
+   vérifie sur la vraie géométrie B-rep.
+   - Remplir `fusion: {parameter, unit, values, use_value, min_interference_mm3}` dans
+     `sim.yaml`, par exemple `A1`, de 0 à 70° par pas de 5, pose d'usage 0.
+   - `sim.py fusion-script sim.yaml` écrit `<out>/fusion_sweep.py`. Passer ce texte au MCP Fusion
+     (`fusion_mcp_execute`, `featureType: script`).
+     - À chaque pas, le script recalcule la conception et lance l'analyse d'interférences de
+       Fusion (`Design.analyzeInterference`, faces en contact exclues).
+     - Il remet le paramètre à sa valeur d'origine, sans enregistrer.
+   - Relancer `sim.py fusion-script sim.yaml` : il résume `fusion_sweep.json` dans
+     `fusion_sweep_summary.json`.
+     - `in_use_pose` : interférences dans la pose d'usage (constat de conception).
+     - `collisions` : chaque paire qui se heurte, avec la première valeur où elle apparaît.
+       C'est une butée ou un blocage sur la course.
+     - `free_values` : les valeurs du paramètre sans collision, c'est-à-dire la course réelle.
+   - Licence Fusion personnelle sans extension Simulation : pas de calcul de contraintes ni de
+     chute dans Fusion. Ils restent dans MuJoCo et scikit-fem.
+   - L'étude de mouvement (Motion Study) de Fusion n'est pas pilotable par l'API. Pour **voir**
+     le pliage, l'opérateur l'ouvre lui-même dans Fusion, avec les liaisons du modèle.
+4. **Variantes** : `detach` (pièce posée et non fixée) et `attach_only` (n'autoriser qu'un
+   contact) testent une correction sans toucher la CAO. Les relancer en `out` séparés.
+5. **Prise, charges, maintiens** : puis `sim.py mjcf sim.yaml`.
+   - `grip` : corps et point de prise réels.
+   - `payloads` : charges libres (forme, taille, masse, position de départ).
+   - `attached_masses` : charge logée dans un corps (téléphone dans son module).
+   - `holds` : maintiens pour `plier`.
+   - Un corps se désigne par `{solid: n}` (solide CAO), stable d'une variante à l'autre.
+   - Une pièce sans contrepartie de fixation dans la CAO se met dans `ignore` et devient un constat.
+6. **Scénarios** : `sim.py run sim.yaml`.
+
+   | Scénario | Ce qu'il vérifie | Résultat lu |
+   |---|---|---|
+   | `porter` | tenue statique à la main | force à la prise, pic par pivot |
+   | `balancer` | marche, oscillation de la main | pics dynamiques, charges qui glissent ou tombent (`lost`) |
+   | `lacher` | chute depuis la hauteur prévue | pic d'impact par pivot (dépend de la raideur de contact : tendance, pas valeur) |
+   | `plier` | pliage et dépliage à la main | `fold_distance_mm.change` ; proche de 0 = mécanisme bloqué |
+
+   Les amplitudes, fréquences, hauteurs et forces de main viennent d'une source, ou sont marquées
+   `assumed`.
+   - `without_payloads: true` pour `plier` : on plie à vide.
+   - `fold_measure` suit la distance entre deux corps dans **tous** les scénarios
+     (`max_change`), pour repérer un cadre qui se referme en marchant.
+   - **Vidéos** : `sim.py render sim.yaml` fait comme `run` et enregistre chaque scénario dans
+     `<out>/videos/<scénario>.mp4` (1280×720, 30 i/s ; réglages dans `video:`).
+     - La caméra suit la pièce tenue.
+     - Chaque corps imprimé a sa couleur, constante d'une variante à l'autre.
+     - `<scénario>.json` donne les résultats et les **repères** (pics, lâcher, charge perdue,
+       pliage maximal, avec leur instant). C'est là que se posent les constats dans la revue.
+7. **Pièces critiques** : `sim.py fea sim.yaml`.
+   - `fea[]` décrit chaque pièce : solide visé, zone encastrée, zone chargée, direction, et
+     `force_from_pivot` pour reprendre le pic trouvé par `run`.
+   - Résistance : la valeur **Z** de la fiche du filament (`str.fea.isotropic`), multipliée par
+     `anisotropy_factor` si la charge sépare les couches (`str.anisotropy.hook`, 0,55 pour le PLA).
+   - `load_factor` vient de la politique de sécurité de l'atelier (`safety_policy`).
+   - Lire `margin` : en dessous de 1, échec.
+8. **Rapport** : `sim/sim.md`.
+   - Un tableau par scénario, puis les marges FEA, la liste de ce qui tombe ou se bloque, et les
+     corrections proposées.
+   - Puis les **éprouvettes que la simulation désigne** : la liaison la plus chargée, avec la
+     force à appliquer, transmise à `test`.
+   - **Mode Batchivo** : les constats de la simulation s'ajoutent à la **revue de `check`**
+     (`add_preflight_review_items`), pour que l'opérateur les valide, les rejette ou y réponde
+     comme les autres.
+     - Titre préfixé « Simulation : ».
+     - Ancres sur les pièces de la revue, en coordonnées de la CAO publiée. Attention à la pose :
+       la CAO à mi-course n'est pas la pose simulée.
+     - Ancre vidéo `{video_key, time_s}` sur le repère du scénario, une fois les vidéos envoyées
+       (`upload_preflight_review_video`).
+     - Les essais désignés deviennent des suggestions qui répondent à leurs constats.
+     - Un constat de `check` que la simulation infirme reçoit une **réponse** (jamais une
+       décision : c'est à l'opérateur de trancher).
+     - Les pics de force deviennent une entrée `measurement` de l'idée.
+
+## Relancer sur le modèle revu
+
+`simulate` porte sur la conception que l'opérateur a validée dans la revue `check`, pas sur une
+version antérieure.
+
+1. Lire la revue (`get_preflight_review`, `get_preflight_review_feedback`) :
+   - les constats acceptés : la CAO doit avoir changé en conséquence ;
+   - les constats rejetés : on simule tel quel ;
+   - les réponses de l'opérateur : charges réelles, rôle des pièces, hypothèses.
+2. Réexporter le STEP depuis Fusion (MCP), dans la pose d'usage, **à partir de la version revue**.
+   Noter la version du document dans `sim.yaml` → `source_version`, et vérifier qu'elle
+   correspond au `source_label` de la revue. Si la CAO a changé depuis la revue, le dire à
+   l'opérateur avant de simuler.
+3. Reprendre dans `sim.yaml` les réponses de l'opérateur. Une hypothèse confirmée passe de
+   `assumed` à `observed` ou `measured`, avec sa source.
+4. Cocher `check.validated` (avec `validated_on` et `by`), puis :
+   - `build`, `mjcf` ;
+   - le balayage Fusion ;
+   - `render` (il refait `run` et filme) ;
+   - `fea`.
+5. Publier dans la **même revue** :
+   - les nouveaux constats ;
+   - les vidéos et leurs repères ;
+   - les réponses aux constats que la simulation confirme ou infirme.
+
+   Les constats d'une simulation précédente que les nouveaux résultats rendent caducs reçoivent
+   une réponse. On ne les supprime pas : c'est à l'opérateur de les rejeter.
+
+## Contrôles avant de croire un chiffre
+
+- `porter` : la force à la prise égale le poids total (`check.weight_n` dans `results.json`).
+  Sinon, une masse manque. Par exemple, une charge sans inertie explicite pèse 0 avec
+  `inertiafromgeom="false"`.
+- `initial_penetration_mm` vide : une charge coincée dans les enveloppes convexes précharge tout
+  le cadre (le porte-sac v3 montait à 45 N de pivot sans gravité). Réduire la charge ou la
+  déplacer.
+- Pics identiques en `porter` et en `balancer` : signe de précharge, pas de charge.
+- `fold_measure` : un mécanisme libéré qui se referme en marchant (`max_change` de quelques mm)
+  a besoin d'un verrou.
+- `plier` : poussée constante sans butée ni frein, donc ses pics sont des artefacts
+  d'accélération. Il répond à « ça plie ou pas », pas à « quelle force ».
+- Maintiens (`holds`) et prise sont des soudures raides (`solref` 0,002). Avec la valeur par
+  défaut de MuJoCo (0,02), le corps « tenu » bouge de plusieurs centimètres.
+
+## Limites à écrire dans le rapport
+
+- Corps rigides : ni flexion des bras, ni rupture dans la simulation dynamique.
+- Le mécanisme ne se cogne pas lui-même : les contacts entre corps du cadre sont exclus, car les
+  enveloppes convexes sont trop grossières pour un jeu de 0,3 mm. Les butées viennent de la CAO.
+- FEA linéaire, isotrope, sur solide plein : elle **surestime** la pièce (`str.fea.isotropic`).
+- Ni fatigue (`str.fatigue.pla`) ni fluage (`str.creep.datasheets`) : il faut un essai long.
+
+## Sortie
+
+Corps et pivots détectés, tableau des scénarios, marges FEA, constats, éprouvettes désignées.
+Prochaine commande : `test`, avec la force de la liaison critique.

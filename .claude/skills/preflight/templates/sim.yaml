@@ -1,0 +1,44 @@
+# Modèle de configuration pour /preflight simulate (scripts/sim.py).
+# Chaque valeur : un nombre (règle de la kb, calcul) ou {value, provenance, source}.
+# provenance : observed | measured | policy | assumed — une valeur `assumed` sort en [À PRÉCISER].
+name: <slug>
+variant: tel-quel                   # nom de la variante (vidéos, revue) : tel-quel, corrige…
+# Verrou : run, render et fea refusent tant que l'opérateur n'a pas validé la revue check.
+check: {review_id: "<id de la revue Batchivo>", validated: false, validated_on: null, by: null}
+video: {fps: 30, width: 1280, height: 720, azimuth: 135, elevation: -22, distance_factor: 2.6}
+source: ../source/<piece>.step      # STEP de l'assemblage, un solide par corps CAO, pose d'usage
+source_version: "<document Fusion, version>"  # doit être la version revue dans check
+# Balayage cinématique dans Fusion (sim.py fusion-script) : paramètre qui pilote le mouvement.
+fusion: {parameter: null, unit: deg, values: [], use_value: null, min_interference_mm3: 1.0}
+out: out
+labels: {}                          # volume en cm³ (2 décimales) → nom lisible, ex. {"1.77": axe}
+fuse_distance_mm: {value: 0.01, provenance: policy, source: "solides qui se touchent = une pièce imprimée"}
+pivot_gap_max_mm: {value: 1.0, provenance: policy, source: "jeu maximal d'une liaison"}
+density_g_cm3: {value: "[À PRÉCISER]", provenance: observed, source: "profil filament du trancheur"}
+mass_factor: {value: 1.0, provenance: measured, source: "grammes tranchés / (volume × densité)"}
+friction: {value: 0.3, provenance: observed, source: "PLA statique 0,12–0,38 (Tribology in Industry 2024)"}
+coacd_threshold: 0.04
+timestep_s: 0.0002
+# Variantes de correction (sans toucher la CAO) :
+detach: []          # libellés posés, jamais fusionnés
+attach_only: []     # paires d'indices de solides autorisées pour les pièces détachées
+loose_bodies: []    # corps qui ne sont pas du mécanisme (modules accrochés) : contacts actifs
+grip: {body: 0, point_mm: [0, 0, 0]}        # là où la main saisit
+fold_measure: []    # [corps A, corps B] : distance suivie dans tous les scénarios (cadre qui se referme)
+holds: []           # pour `plier` : [{body, point_mm}] tenus fixes
+payloads: []        # [{name, shape: box|cylinder, size_mm, pos_mm, mass_kg: {value, provenance, source}}]
+payload_lost_mm: {value: 30, provenance: policy, source: "déplacement au-delà duquel la charge est sortie"}
+floor_z_mm: -1000
+scenarios:
+  porter: {settle_s: 0.5, duration_s: 1.0}
+  balancer: {settle_s: 0.5, duration_s: 3.0, axis: [0, 1, 0],
+             amplitude_mm: {value: "[À PRÉCISER]", provenance: assumed},
+             frequency_hz: {value: "[À PRÉCISER]", provenance: assumed}}
+  lacher: {settle_s: 0.5, duration_s: 1.0}
+  plier: {settle_s: 0.2, duration_s: 1.5, without_payloads: true, measure: [0, 1],
+          push: [{body: 1, dir: [0, 1, 0], force_n: {value: "[À PRÉCISER]", provenance: assumed}}]}
+ignore: []          # indices de solides laissés hors simulation (pièce sans fixation dans la CAO)
+attached_masses: [] # charge portée par un corps : [{name, body, point_mm, mass_kg}] (téléphone dans son module)
+# Un corps se désigne par son indice, ou {solid: n} = le corps qui contient le solide CAO n (stable entre variantes).
+fea: []   # [{name, volume_cm3, near_mm, fixed_box_mm, load_box_mm, direction, force_from_pivot | force_n,
+          #   from_scenarios, E_mpa, nu, strength_z_mpa, anisotropy_factor, load_factor, mesh_mm}]

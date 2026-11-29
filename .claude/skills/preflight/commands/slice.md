@@ -30,5 +30,5 @@ l'interface de Bambu Studio.
 
 ## Sortie
 
-Tableau des variantes, variante retenue et pourquoi, prochaine commande (`test` pour une pièce
-porteuse ou un ajustement non calibré, sinon `print`).
+Tableau des variantes, variante retenue et pourquoi, prochaine commande (`simulate` pour un assemblage articulé ou une charge mobile, `test` pour une
+pièce porteuse ou un ajustement non calibré, sinon `print`).
