@@ -9,6 +9,9 @@ Le script de croquis doit définir, au niveau module :
   FOLDED = {...même forme, état replié...} ou None
   SERVES = {"R1": ["nom_piece", ...], ...}     # quelle pièce sert chaque exigence
   HANDLE = "nom_piece" ou None                 # pièce par laquelle on porte l'objet
+  FRAME = {"mass_kg": 0.8, "cg": (x, y)}       # masse et CdG (vue de dessus) du produit lui-même ;
+                                               # K6 l'ajoute aux objets. Absent : K6 signale qu'il
+                                               # ne compte que les objets (K6_frame_ignored)
   OPEN_ITEMS = ["cote ou choix encore ouvert", ...]
 Dans chaque vue, le x et le y du Sketch correspondent aux axes monde donnés par "axes".
 Les noms d'objets reprennent ceux de cases.yaml (suffixe _1, _2... pour les objets en plusieurs exemplaires).
@@ -93,6 +96,7 @@ def check(case_id, script, png=None, case=None):
     serves = ns.get("SERVES", {})
     folded = ns.get("FOLDED")
     handle = ns.get("HANDLE")
+    frame = ns.get("FRAME")
     open_items = ns.get("OPEN_ITEMS", [])
     r = {"case": case_id, "script": str(script)}
 
@@ -190,6 +194,10 @@ def check(case_id, script, png=None, case=None):
                 mass = case["objects"].get(base_name(on), {}).get("mass_kg", 0)
                 c = o.center()
                 m += mass; sx += mass * c.X; sy += mass * c.Y
+            if frame and frame.get("mass_kg"):
+                fm = frame["mass_kg"]
+                m += fm; sx += fm * frame["cg"][0]; sy += fm * frame["cg"][1]
+            r["K6_frame_ignored"] = not (frame and frame.get("mass_kg"))
             cg = (sx / m, sy / m) if m else (0, 0)
             hc = top["parts"][handle].center()
             allb = [bb(p) for p in top["parts"].values()]

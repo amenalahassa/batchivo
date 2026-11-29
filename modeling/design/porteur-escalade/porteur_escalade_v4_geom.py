@@ -375,14 +375,16 @@ cg = tuple(sum(masses[k] * VIEWS["dessus"]["objects"][k].center().__getattribute
 # une boucle échelle : pour chaque chargement on calcule la longueur avant qui remet l'anneau à
 # l'aplomb du CdG (cadre compris), et la bascule si on ne la retouche pas après le réglage « plein ».
 rho = v4["frame_density"]["value"] * 1e-6      # kg/mm3
-_fm, _fy, _fz = 0.0, 0.0, 0.0
+_fm, _fx, _fy, _fz = 0.0, 0.0, 0.0, 0.0
 for _n, _bl in PARTS.items():
     for _fp, _z0, _z1 in _bl:
         _m = _fp.area * (_z1 - _z0) * rho
         _fm += _m
+        _fx += _m * _fp.center().X
         _fy += _m * _fp.center().Y
         _fz += _m * (_z0 + _z1) / 2
 FRAME_MASS = _fm
+FRAME = {"mass_kg": _fm, "cg": (_fx / _fm, _fy / _fm)}   # lu par le contrôle K6
 _omass = {"bag": bag["mass"], "bottle": bottle["mass"], "phone": phone["mass"],
           "earbuds_1": buds["mass"], "earbuds_2": buds["mass"]}
 

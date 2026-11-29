@@ -115,6 +115,9 @@ n'avait pas été demandé a dû être refait.
      FOLDED = None            # ou même forme pour l'état replié
      SERVES = {"R1": ["piece", ...], "I1": [...]}   # pièce(s) qui réalisent chaque exigence
      HANDLE = "piece" or None
+     FRAME = {"mass_kg": 0.8, "cg": (x, y)}   # masse et CdG du produit lui-même (vue de dessus) :
+                                              # K6 l'ajoute aux objets. Sans lui, un cadre lourd
+                                              # décentré passe K6 et le produit penche une fois porté
      OPEN_ITEMS = ["hypothèse ou cote encore ouverte", ...]
      JOINTS = {   # articulations et glissières, coordonnées monde (mm, degrés) ; lues par `animate`
        "charniere_anse": {"kind": "hinge", "parts": ["anse"], "point": (x, y, z), "axis": (0, 1, 0), "range": (0, 90)},
