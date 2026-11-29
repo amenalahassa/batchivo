@@ -1,0 +1,97 @@
+"""Planche de comparaison des styles du porteur v4 : rendus couleur (pyvista, hors écran).
+
+Lit exports/styles/<style>_<groupe>.step (écrits par porteur-escalade.py --styles) et écrit
+preflight/work/porteur-escalade/styles/<style>.png et la planche styles_v4.png.
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pyvista as pv
+from build123d import import_step
+
+HERE = Path(__file__).resolve().parent
+SRC = HERE / "exports" / "styles"
+DST = HERE.parents[2] / "preflight" / "work" / "porteur-escalade" / "styles"
+
+STYLES = {
+    "A_prise": ("A · Prise", "formes douces de prise d'escalade",
+                {"cadre": "#d8c3a0", "bras": "#c4552f", "modules": "#efe4cf"}),
+    "B_alpin": ("B · Alpin", "chanfreins, ajours triangulés",
+                {"cadre": "#3b3f45", "bras": "#f07a1a", "modules": "#5b6068"}),
+    "C_mousqueton": ("C · Mousqueton", "deux tons, boucles de sangle",
+                     {"cadre": "#1f5fa8", "bras": "#f2c230", "modules": "#2f78c8"}),
+    "D_sommet": ("D · Sommet", "montants en pics, silhouette de montagne",
+                 {"cadre": "#f1f1ee", "bras": "#2f6b4a", "modules": "#e4e6e1"}),
+}
+VIEWS = {"iso": ((420, -560, 420), (0, 0, 75)), "dessus": ((60, -120, 700), (0, 0, 75)),
+         "detail": ((330, -330, 260), (95, -80, 125))}
+
+
+def mesh(shape, tol=0.15):
+    verts, tris = shape.tessellate(tol, 0.3)
+    pts = np.array([(v.X, v.Y, v.Z) for v in verts])
+    faces = np.hstack([[3, *t] for t in tris])
+    return pv.PolyData(pts, faces).compute_normals(feature_angle=35)
+
+
+def render(style, view, out, size=(900, 700)):
+    _, _, cols = STYLES[style]
+    pl = pv.Plotter(off_screen=True, window_size=size)
+    pl.set_background("#ffffff")
+    for g, c in cols.items():
+        f = SRC / f"{style}_{g}.step"
+        if f.exists():
+            pl.add_mesh(mesh(import_step(str(f))), color=c, smooth_shading=True, specular=0.25,
+                        ambient=0.25, diffuse=0.8)
+    pos, focal = VIEWS[view]
+    pl.camera_position = [pos, focal, (0, 0, 1)]
+    if view == "detail":
+        pl.camera.zoom(1.6)
+    else:
+        pl.reset_camera()
+        pl.camera.zoom(1.15)
+    pl.enable_anti_aliasing("ssaa")
+    pl.screenshot(str(out))
+    pl.close()
+
+
+def main():
+    DST.mkdir(parents=True, exist_ok=True)
+    only = [a for a in sys.argv[1:] if not a.startswith("--")] or list(STYLES)
+    if "--board" in sys.argv:
+        return
+    for st in only:
+        for v in VIEWS:
+            render(st, v, DST / f"{st}_{v}.png")
+            print(st, v)
+
+
+if __name__ == "__main__":
+    main()
+
+
+def board(out):
+    """Planche : une ligne par style (iso, dessus, détail), titre et description."""
+    import matplotlib.image as mpimg
+    import matplotlib.pyplot as plt
+
+    fig, axs = plt.subplots(len(STYLES), 3, figsize=(15, 4.2 * len(STYLES)))
+    for r, (st, (title, desc, cols)) in enumerate(STYLES.items()):
+        for c, v in enumerate(VIEWS):
+            ax = axs[r][c]
+            ax.imshow(mpimg.imread(DST / f"{st}_{v}.png"))
+            ax.set_xticks([]), ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            ax.set_title({"iso": "vue 3/4", "dessus": "dessus", "detail": "détail montant"}[v], fontsize=10)
+        axs[r][0].set_ylabel(f"{title}\n{desc}", fontsize=13, rotation=0, ha="right", va="center", labelpad=10)
+    fig.suptitle("Porteur pliable escalade v4 : propositions de style (géométrie fonctionnelle identique)",
+                 fontsize=15)
+    fig.tight_layout()
+    fig.savefig(out, dpi=90)
+
+
+if __name__ == "__main__" and "--board" in sys.argv:
+    board(DST.parent / "styles_v4.png")
