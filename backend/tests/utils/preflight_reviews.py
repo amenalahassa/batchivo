@@ -78,3 +78,42 @@ def sliced_3mf(plates: list[dict] | None = None) -> bytes:
             )
             zf.writestr(f"Metadata/plate_{n}.png", png_bytes())
     return buffer.getvalue()
+
+
+def mp4_bytes(size: int = 2048) -> bytes:
+    """Bytes that open like an MP4 (an ``ftyp`` box first), for upload tests (spec 013)."""
+    ftyp = (24).to_bytes(4, "big") + b"ftypisom" + b"\x00\x00\x02\x00" + b"isomiso2"
+    return ftyp + b"\x00" * max(0, size - len(ftyp))
+
+
+def scenario_json() -> dict:
+    """What ``sim.py render`` writes next to a scenario video (spec 013 contract)."""
+    return {
+        "scenario": "porter",
+        "variant": "as_modelled",
+        "duration_s": 4.0,
+        "fps": 30,
+        "camera": {"azimuth": 135, "elevation": -20},
+        "results": {
+            "grip_peak_n": 41.3,
+            "pivot_peak_n": {"pivot_1": 22.4, "pivot_2": 18.0, "pivot_3": 5.1},
+            "payloads": {"sac": {"drift_mm": 3.2, "lost": False}},
+            "fold_distance_mm": 0.4,
+        },
+        "events": [
+            {"t": 1.2, "kind": "peak", "label": "pic poignée", "pivot": None, "value_n": 41.3},
+            {"t": 3.0, "kind": "release", "label": "lâcher", "pivot": None, "value_n": None},
+        ],
+    }
+
+
+FEA = [
+    {
+        "name": "axe",
+        "force_n": 22.4,
+        "von_mises_mpa_p995": 18.2,
+        "allowable_mpa": 30.0,
+        "margin": 1.65,
+        "max_disp_mm": 0.12,
+    }
+]

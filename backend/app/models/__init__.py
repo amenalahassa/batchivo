@@ -152,6 +152,7 @@ from app.models.preflight_review import (
     PreflightReviewPart,
     PreflightReviewPlate,
     PreflightReviewSliceFile,
+    PreflightReviewVideo,
 )
 
 # Platform admin
@@ -189,6 +190,7 @@ __all__ = [
     "PreflightReviewItem",
     "PreflightReviewAnchor",
     "PreflightReviewEvent",
+    "PreflightReviewVideo",
     # Printers
     "Printer",
     "PrinterConnection",

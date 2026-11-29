@@ -44,15 +44,44 @@ Reviews are listed under **/preflight-reviews** and in an idea's
 
 Viewers can read a review; members can reply and decide.
 
+## Simulation
+
+When Preflight's `simulate` step has run, the review has a **Simulation** tab:
+one card per variant (for example *tel que modélisé*, *corrigé*) and scenario
+(porter, balancer vers l'avant, balancer verticalement, lâcher, plier).
+
+- **The open card** plays the scenario's video. Under it are the results as the
+  simulation recorded them: the grip peak, the three largest pivot peaks,
+  each payload's drift and whether it was lost, and the change in fold
+  distance. Then come the timed events (peak, release, lost payload, fold),
+  and the variant's FEA table with margins below 1 in red. Batchivo does not
+  recompute any of these figures.
+- **Markers.** Every item placed at a moment of the video is a marker on the
+  timeline, with its number in its severity colour. Clicking a marker jumps to
+  that moment and opens the item. Choosing an item in the list opens its video
+  at its moment. One item can sit on a part, a plate and a video at the same
+  time.
+- **Answering while watching.** A reply is pinned at the video's current time
+  unless you untick *Épingler*. In the thread it shows as *▶ à 0:03,1*, which
+  jumps back there. *Ajouter une note* creates a note (N1, N2…) at the current
+  time. You accept, reject or reopen a note like any other item.
+- **Report.** The *Rapport* tab shows the simulation report (`sim/sim.md`)
+  under the analysis report.
+
+The videos are H.264 MP4 files (up to 200 MB each) that `sim.py render` writes
+to `<out>/videos/<scenario>.mp4`, each with a `<scenario>.json` of its results
+and events. The variant's FEA table is read from `<out>/fea.json`.
+
 ## For the agent (MCP)
 
 | Tool | Does |
 |------|------|
 | `publish_preflight_review` | Publishes a whole review from a manifest (parts and meshes, sliced files, items and anchors). |
-| `upload_preflight_review_part`, `upload_preflight_review_slice`, `add_preflight_review_items` | Add to an existing review. |
-| `reply_preflight_review_item` | Replies in an item's thread (marked *agent*). |
+| `upload_preflight_review_part`, `upload_preflight_review_slice`, `add_preflight_review_items` | Add to an existing review. Anchors: `{part_key, position}`, `{plate_key, object_name, layer}`, `{video_key, time_s, label}`. |
+| `upload_preflight_review_video` | Adds a scenario video. The tool reads its results and events from the `.json` beside it, and the FEA table from `../fea.json`. |
+| `reply_preflight_review_item` | Replies in an item's thread (marked *agent*), optionally at a video time. |
 | `get_preflight_review`, `list_preflight_reviews` | Read reviews. |
-| `get_preflight_review_feedback` | Reads the replies and decisions made since a given time. |
+| `get_preflight_review_feedback` | Reads the replies, notes and decisions made since a given time, with `video_key` and `time_s` when made at a moment of a video. |
 
 Deciding on an item and deleting a review need a signed-in person: an API
 token cannot do either. The agent proposes; you decide.

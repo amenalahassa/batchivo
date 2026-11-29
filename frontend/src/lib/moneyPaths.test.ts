@@ -221,11 +221,22 @@ function doublesOnMoney(path: string): string[] {
   return found
 }
 
+/**
+ * Fields of one module that the rule calls money and are not, each with why.
+ * Scoped to the module, so the same name stays guarded everywhere else.
+ */
+const NOT_MONEY_IN_MODULE: Record<string, string> = {
+  'types/preflightReview.ts:margin':
+    "an FEA safety margin (allowable / stress) from sim.py's fea.json, a ratio (spec 013)",
+  'types/preflightReview.ts:value_n': 'a force in newtons recorded by the simulation (spec 013)',
+}
+
 /** Every money-named field a type or API module declares as `number`. */
 function moneyDeclaredNumber(path: string): string[] {
   const found: string[] = []
   code(path).forEach((line, index) => {
     const m = line.match(/^\s*([\w$]+)\??\s*:\s*number\b/)
+    if (m && `${label(path)}:${m[1]}` in NOT_MONEY_IN_MODULE) return
     if (m && namesMoney(m[1])) found.push(`${label(path)}:${index + 1} declares ${m[1]}: number`)
   })
   return found

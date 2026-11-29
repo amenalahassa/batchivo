@@ -1,4 +1,4 @@
-"""Row-level security on the spec 012 tables, as `app_user` (spec 012).
+"""Row-level security on the spec 012 and 013 tables, as `app_user`.
 
 Reuses the scratch database of `test_rls_enforced` (migrations to head, two
 tenants, `app_user` with a known password). Rows of both tenants are written as
@@ -28,6 +28,7 @@ TABLES = (
     "preflight_review_items",
     "preflight_review_anchors",
     "preflight_review_events",
+    "preflight_review_videos",
 )
 
 pytestmark = [
@@ -42,7 +43,8 @@ pytestmark = [
 def _seed(owner, tenant_id: str) -> dict:
     """One row of every 012 table for ``tenant_id``, written as the owner."""
     ids = {
-        k: str(uuid.uuid4()) for k in ("review", "part", "file", "plate", "item", "anchor", "event")
+        k: str(uuid.uuid4())
+        for k in ("review", "part", "file", "plate", "item", "anchor", "event", "video", "va", "ve")
     }
     ids["tenant"] = tenant_id
     statements = (
@@ -62,6 +64,13 @@ def _seed(owner, tenant_id: str) -> dict:
         " VALUES (:anchor, :tenant, :review, :item, :part)",
         "INSERT INTO preflight_review_events (id, tenant_id, review_id, item_id, kind, body)"
         " VALUES (:event, :tenant, :review, :item, 'comment', 'hello')",
+        "INSERT INTO preflight_review_videos (id, tenant_id, review_id, key, label, file_url,"
+        " file_size) VALUES (:video, :tenant, :review, 'porter', 'Porter', '/uploads/v.mp4', 1)",
+        "INSERT INTO preflight_review_anchors (id, tenant_id, review_id, item_id, video_id, time_s)"
+        " VALUES (:va, :tenant, :review, :item, :video, 1.5)",
+        "INSERT INTO preflight_review_events (id, tenant_id, review_id, item_id, kind, body,"
+        " video_id, time_s, created_at) VALUES (:ve, :tenant, :review, :item, 'comment', 'at 2 s',"
+        " :video, 2.0, now() + interval '1 second')",
     )
     with owner.connect() as conn:
         for statement in statements:
@@ -121,7 +130,11 @@ async def test_api_answers_404_for_another_tenants_review(rls_app):
     assert response.status_code == 404
     response = await client.get(f"{API}/preflight-reviews/{mine['review']}", headers=headers)
     assert response.status_code == 200, response.text
-    assert response.json()["items"][0]["events"][0]["body"] == "hello"
+    detail = response.json()
+    assert detail["items"][0]["events"][0]["body"] == "hello"
+    assert [v["key"] for v in detail["videos"]] == ["porter"]
+    assert detail["items"][0]["events"][1]["video_key"] == "porter"
+    assert any(a["time_s"] == 1.5 for a in detail["items"][0]["anchors"])
     listed = await client.get(f"{API}/preflight-reviews", headers=headers)
     ids = {r["id"] for r in listed.json()["items"]}
     assert mine["review"] in ids and theirs["review"] not in ids

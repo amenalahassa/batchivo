@@ -2,7 +2,8 @@
 
 A review is one Preflight analysis of a design: its meshes (print units or
 parts), its sliced files and their plates, and its items (findings,
-suggestions, open questions) anchored on parts and plates. Every reply and
+suggestions, open questions, operator notes) anchored on parts, plates and
+simulation videos (spec 013). Every reply and
 decision on an item is an immutable event; the item's ``status`` is the latest
 decision, written in the same transaction by the service.
 
@@ -36,7 +37,7 @@ from app.models.base import TimestampMixin, UUIDMixin
 
 PART_KINDS = ("unit", "part")
 PART_PLACEMENTS = ("assembly", "standalone")
-ITEM_KINDS = ("finding", "suggestion", "question")
+ITEM_KINDS = ("finding", "suggestion", "question", "note")
 SEVERITIES = ("blocking", "high", "medium", "low", "info")
 ITEM_STATUSES = ("open", "accepted", "rejected")
 EVENT_KINDS = ("comment", "decision")
@@ -75,6 +76,7 @@ class PreflightReview(Base, UUIDMixin, TimestampMixin):
     source_label: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     report_md: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sim_report_md: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -90,6 +92,12 @@ class PreflightReview(Base, UUIDMixin, TimestampMixin):
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="(PreflightReviewSliceFile.sort_order, PreflightReviewSliceFile.key)",
+    )
+    videos: Mapped[list["PreflightReviewVideo"]] = relationship(
+        back_populates="review",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="(PreflightReviewVideo.sort_order, PreflightReviewVideo.key)",
     )
     items: Mapped[list["PreflightReviewItem"]] = relationship(
         back_populates="review",
@@ -193,6 +201,45 @@ class PreflightReviewPlate(Base, UUIDMixin, TimestampMixin):
     )
 
 
+class PreflightReviewVideo(Base, UUIDMixin, TimestampMixin):
+    """A rendered simulation scenario (spec 013), with what the simulation recorded.
+
+    Results, timed events and the variant's FEA table are stored as uploaded:
+    they are readings of the simulation, never recomputed, and a video cannot
+    be replaced, so they cannot go stale.
+    """
+
+    __tablename__ = "preflight_review_videos"
+
+    tenant_id: Mapped[uuid.UUID] = _tenant_fk()
+    review_id: Mapped[uuid.UUID] = _review_fk()
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    variant: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    variant_label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    scenario: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    file_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    original_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    poster_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    duration_s: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    fps: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    camera: Mapped[Optional[dict]] = mapped_column(_JSON, nullable=True)
+    results: Mapped[dict] = mapped_column(_JSON, nullable=False, default=dict)
+    events: Mapped[list] = mapped_column(_JSON, nullable=False, default=list)
+    fea: Mapped[list] = mapped_column(_JSON, nullable=False, default=list)
+
+    review: Mapped[PreflightReview] = relationship(back_populates="videos")
+
+    __table_args__ = (
+        UniqueConstraint("review_id", "key", name="uq_preflight_review_videos_key"),
+        CheckConstraint(
+            "duration_s IS NULL OR duration_s >= 0", name="ck_preflight_review_videos_duration"
+        ),
+    )
+
+
 class PreflightReviewItem(Base, UUIDMixin, TimestampMixin):
     """A finding, a suggestion or an open question of the review."""
 
@@ -241,7 +288,7 @@ class PreflightReviewItem(Base, UUIDMixin, TimestampMixin):
 
 
 class PreflightReviewAnchor(Base, UUIDMixin, TimestampMixin):
-    """Where an item sits: on a part (at a point) or on a plate (object, layer)."""
+    """Where an item sits: a part (at a point), a plate (object, layer) or a video (time)."""
 
     __tablename__ = "preflight_review_anchors"
 
@@ -256,6 +303,10 @@ class PreflightReviewAnchor(Base, UUIDMixin, TimestampMixin):
     plate_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("preflight_review_plates.id", ondelete="CASCADE"), nullable=True
     )
+    video_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("preflight_review_videos.id", ondelete="CASCADE"), nullable=True
+    )
+    time_s: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     position: Mapped[Optional[list]] = mapped_column(_JSON, nullable=True)
     normal: Mapped[Optional[list]] = mapped_column(_JSON, nullable=True)
     object_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -266,7 +317,12 @@ class PreflightReviewAnchor(Base, UUIDMixin, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint(
-            "(part_id IS NULL) <> (plate_id IS NULL)", name="ck_preflight_review_anchors_target"
+            "num_nonnulls(part_id, plate_id, video_id) = 1",
+            name="ck_preflight_review_anchors_target",
+        ),
+        CheckConstraint(
+            "time_s IS NULL OR (video_id IS NOT NULL AND time_s >= 0)",
+            name="ck_preflight_review_anchors_time",
         ),
         CheckConstraint("layer IS NULL OR layer >= 1", name="ck_preflight_review_anchors_layer"),
     )
@@ -290,6 +346,11 @@ class PreflightReviewEvent(Base, UUIDMixin, TimestampMixin):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     source: Mapped[str] = mapped_column(String(8), nullable=False, default="app")
+    # A reply made while watching a video (spec 013), set at insert only.
+    video_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("preflight_review_videos.id", ondelete="CASCADE"), nullable=True
+    )
+    time_s: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     item: Mapped[PreflightReviewItem] = relationship(back_populates="events")
 
@@ -302,6 +363,10 @@ class PreflightReviewEvent(Base, UUIDMixin, TimestampMixin):
             "(kind = 'decision' AND status_to IS NOT NULL) "
             "OR (kind = 'comment' AND status_to IS NULL AND body IS NOT NULL)",
             name="ck_preflight_review_events_shape",
+        ),
+        CheckConstraint(
+            "time_s IS NULL OR (video_id IS NOT NULL AND time_s >= 0)",
+            name="ck_preflight_review_events_time",
         ),
         Index("ix_preflight_review_events_review_created", "tenant_id", "review_id", "created_at"),
     )

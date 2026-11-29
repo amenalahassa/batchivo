@@ -10,12 +10,16 @@ import type {
   ReviewItem,
   ReviewPlate,
   ReviewSliceFile,
+  ReviewVideo,
   Severity,
+  SimResults,
 } from '@/types/preflightReview'
+
+import { SCENARIO_ORDER, formatTime, scenarioText } from './reviewText'
 
 const SEVERITY_RANK: Record<Severity, number> = { blocking: 0, high: 1, medium: 2, low: 3, info: 4 }
 
-export const KIND_ORDER: ItemKind[] = ['finding', 'suggestion', 'question']
+export const KIND_ORDER: ItemKind[] = ['finding', 'suggestion', 'question', 'note']
 
 export function itemsOfKind(items: ReviewItem[], kind: ItemKind): ReviewItem[] {
   return items.filter((i) => i.kind === kind).sort((a, b) => a.sort_order - b.sort_order || a.number - b.number)
@@ -134,9 +138,95 @@ export function placeLabelFor(review: ReviewDetail) {
       const part = parts.get(anchor.part_key)
       return part ? part.label : anchor.part_key
     }
+    if (anchor.video_key) {
+      const video = review.videos?.find((v) => v.key === anchor.video_key)
+      const name = video ? videoTitle(video) : anchor.video_key
+      return anchor.time_s != null ? `${name} à ${formatTime(anchor.time_s)}` : name
+    }
     const ref = findPlate(review, anchor.plate_key)
     const base = ref ? `${ref.file.label}, plaque ${ref.plate.plate_index}` : (anchor.plate_key ?? '')
     const detail = [anchor.object_name, anchor.layer ? `couche ${anchor.layer}` : null].filter(Boolean)
     return detail.length ? `${base} (${detail.join(', ')})` : base
   }
+}
+
+// ------------------------------------------------------------ simulation (013)
+
+export function itemTouchesVideo(item: ReviewItem, videoKey: string): boolean {
+  return item.anchors.some((a) => a.video_key === videoKey)
+}
+
+export function videoKeysOf(item: ReviewItem | null | undefined): string[] {
+  if (!item) return []
+  return [...new Set(item.anchors.map((a) => a.video_key).filter((k): k is string => Boolean(k)))]
+}
+
+/** The first moment an item points at in a video, if any. */
+export function timeOnVideo(item: ReviewItem | null | undefined, videoKey: string): number | null {
+  for (const anchor of item?.anchors ?? []) {
+    if (anchor.video_key === videoKey && anchor.time_s != null) return anchor.time_s
+  }
+  return null
+}
+
+export interface VideoMarker {
+  item: ReviewItem
+  time: number
+}
+
+/** Timeline markers of a video: every timed anchor on it, in time order. */
+export function videoMarkers(items: ReviewItem[], videoKey: string): VideoMarker[] {
+  const markers: VideoMarker[] = []
+  for (const item of items) {
+    for (const anchor of item.anchors) {
+      if (anchor.video_key === videoKey && anchor.time_s != null) {
+        markers.push({ item, time: anchor.time_s })
+      }
+    }
+  }
+  return markers.sort((a, b) => a.time - b.time)
+}
+
+function scenarioRank(video: ReviewVideo): number {
+  const i = SCENARIO_ORDER.indexOf(video.scenario ?? '')
+  return i === -1 ? SCENARIO_ORDER.length : i
+}
+
+export interface VariantGroup {
+  variant: string
+  label: string
+  videos: ReviewVideo[]
+}
+
+/** Videos grouped by variant (in upload order), each in scenario order. */
+export function videosByVariant(videos: ReviewVideo[]): VariantGroup[] {
+  const groups = new Map<string, VariantGroup>()
+  const sorted = [...videos].sort((a, b) => a.sort_order - b.sort_order || a.key.localeCompare(b.key))
+  for (const video of sorted) {
+    const variant = video.variant ?? ''
+    if (!groups.has(variant)) {
+      groups.set(variant, { variant, label: video.variant_label || video.variant || 'Simulation', videos: [] })
+    }
+    groups.get(variant)!.videos.push(video)
+  }
+  for (const group of groups.values()) {
+    group.videos.sort((a, b) => scenarioRank(a) - scenarioRank(b) || a.sort_order - b.sort_order)
+  }
+  return [...groups.values()]
+}
+
+/** The largest pivot peaks of a scenario, as recorded (largest first). */
+export function topPivots(results: SimResults, n = 3): { name: string; value: number }[] {
+  return Object.entries(results.pivot_peak_n ?? {})
+    .filter(([, value]) => typeof value === 'number' && Number.isFinite(value))
+    .map(([name, value]) => ({ name, value }))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, n)
+}
+
+/** "Porter · tel que modélisé": a video's scenario and variant. */
+export function videoTitle(video: ReviewVideo): string {
+  const scenario = scenarioText(video.scenario, video.label)
+  const variant = video.variant_label || video.variant
+  return variant ? `${scenario} · ${variant}` : scenario
 }

@@ -32,7 +32,16 @@ describe('ItemCard', () => {
 
   it('shows rule, measured value, place and thread when selected', () => {
     setup({
-      item: anItem({ events: [anEvent(), anEvent({ id: 'e2', source: 'agent', author: { id: 'a', name: 'Agent' } })] }),
+      item: anItem({
+        events: [
+          anEvent(),
+          anEvent({
+            id: 'e2',
+            source: 'agent',
+            author: { id: 'a', name: 'Agent' },
+          }),
+        ],
+      }),
     })
     expect(screen.getByText('cantilever.max_ratio')).toBeInTheDocument()
     expect(screen.getByText('4,2 : 1')).toBeInTheDocument()
@@ -46,7 +55,7 @@ describe('ItemCard', () => {
     expect(screen.getByRole('button', { name: 'Répondre' })).toBeDisabled()
     await userEvent.type(box, '  Ok  ')
     await userEvent.click(screen.getByRole('button', { name: 'Répondre' }))
-    expect(props.onReply).toHaveBeenCalledWith(props.item, 'Ok')
+    expect(props.onReply).toHaveBeenCalledWith(props.item, 'Ok', undefined)
     expect(box).toHaveValue('')
   })
 
@@ -62,7 +71,11 @@ describe('ItemCard', () => {
 
   it('reopens a decided item and shows who decided', async () => {
     const props = setup({
-      item: anItem({ status: 'accepted', status_at: '2026-11-28T05:26:50Z', status_by: { id: 'u', name: 'Konrad' } }),
+      item: anItem({
+        status: 'accepted',
+        status_at: '2026-11-28T05:26:50Z',
+        status_by: { id: 'u', name: 'Konrad' },
+      }),
     })
     expect(screen.queryByRole('button', { name: /Valider/ })).not.toBeInTheDocument()
     expect(screen.getByText(/Validé par Konrad/)).toBeInTheDocument()
@@ -80,5 +93,27 @@ describe('ItemCard', () => {
     setup({ canWrite: false })
     expect(screen.queryByLabelText('Ta réponse')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Valider/ })).not.toBeInTheDocument()
+  })
+
+  it('pins a reply at the open video time, or not (spec 013)', async () => {
+    const at = { video_key: 'as_modelled.porter', time_s: 3.14 }
+    const props = setup({ videoMoment: at })
+    await userEvent.type(screen.getByLabelText('Ta réponse'), 'Ici')
+    await userEvent.click(screen.getByRole('button', { name: 'Répondre' }))
+    expect(props.onReply).toHaveBeenLastCalledWith(props.item, 'Ici', at)
+    await userEvent.click(screen.getByLabelText(/Épingler la réponse à 0:03,1/))
+    await userEvent.type(screen.getByLabelText('Ta réponse'), 'Partout')
+    await userEvent.click(screen.getByRole('button', { name: 'Répondre' }))
+    expect(props.onReply).toHaveBeenLastCalledWith(props.item, 'Partout', undefined)
+  })
+
+  it('seeks to the time of a reply made on a video', async () => {
+    const onSeek = vi.fn()
+    setup({
+      onSeek,
+      item: anItem({ events: [anEvent({ video_key: 'v', time_s: 2 })] }),
+    })
+    await userEvent.click(screen.getByRole('button', { name: /à 0:02,0/ }))
+    expect(onSeek).toHaveBeenCalledWith('v', 2)
   })
 })

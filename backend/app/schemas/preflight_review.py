@@ -1,4 +1,4 @@
-"""Preflight review schemas (spec 012, contracts/api.md)."""
+"""Preflight review schemas (specs 012 and 013, contracts/api.md)."""
 
 import math
 from datetime import datetime
@@ -11,7 +11,9 @@ from app.schemas.model_file_version import PersonRef
 
 PartKind = Literal["unit", "part"]
 Placement = Literal["assembly", "standalone"]
-ItemKind = Literal["finding", "suggestion", "question"]
+ItemKind = Literal["finding", "suggestion", "question", "note"]
+# What the agent publishes; a note is written through POST /notes.
+PublishedKind = Literal["finding", "suggestion", "question"]
 Severity = Literal["blocking", "high", "medium", "low", "info"]
 ItemStatus = Literal["open", "accepted", "rejected"]
 EventKind = Literal["comment", "decision"]
@@ -57,6 +59,7 @@ class ReviewCreate(BaseModel):
     source_label: Optional[str] = Field(None, max_length=300)
     summary: Optional[str] = Field(None, max_length=20_000)
     report_md: Optional[str] = Field(None, max_length=500_000)
+    sim_report_md: Optional[str] = Field(None, max_length=500_000)
     parts: list[PartIn] = Field(default_factory=list, max_length=500)
 
 
@@ -67,13 +70,24 @@ class ReviewUpdate(BaseModel):
     source_label: Optional[str] = Field(None, max_length=300)
     summary: Optional[str] = Field(None, max_length=20_000)
     report_md: Optional[str] = Field(None, max_length=500_000)
+    sim_report_md: Optional[str] = Field(None, max_length=500_000)
+
+
+def _time(seconds: Optional[float]) -> Optional[float]:
+    if seconds is None:
+        return None
+    if not math.isfinite(seconds) or seconds < 0:
+        raise ValueError("a time is a finite number of seconds, 0 or more")
+    return float(seconds)
 
 
 class AnchorIn(BaseModel):
-    """Where an item sits: a part (and a point on it) or a plate (an object, a layer)."""
+    """Where an item sits: a part (a point), a plate (an object, a layer) or a video (a time)."""
 
     part_key: Optional[str] = Field(None, pattern=KEY_PATTERN)
     plate_key: Optional[str] = Field(None, pattern=PLATE_KEY_PATTERN)
+    video_key: Optional[str] = Field(None, pattern=KEY_PATTERN)
+    time_s: Optional[float] = None
     position: Optional[list[float]] = None
     normal: Optional[list[float]] = None
     object_name: Optional[str] = Field(None, min_length=1, max_length=255)
@@ -85,10 +99,20 @@ class AnchorIn(BaseModel):
     def _vectors(cls, value: Optional[list[float]]) -> Optional[list[float]]:
         return _vector(value)
 
+    @field_validator("time_s")
+    @classmethod
+    def _times(cls, value: Optional[float]) -> Optional[float]:
+        return _time(value)
+
     @model_validator(mode="after")
     def _one_target(self) -> "AnchorIn":
-        if (self.part_key is None) == (self.plate_key is None):
-            raise ValueError("an anchor names exactly one of part_key or plate_key")
+        targets = [k for k in (self.part_key, self.plate_key, self.video_key) if k is not None]
+        if len(targets) != 1:
+            raise ValueError("an anchor names exactly one of part_key, plate_key or video_key")
+        if self.time_s is not None and not self.video_key:
+            raise ValueError("time_s belongs to a video anchor")
+        if self.video_key and (self.position or self.normal or self.object_name or self.layer):
+            raise ValueError("a video anchor has a time and a label only")
         if self.part_key and (self.object_name or self.layer):
             raise ValueError("object_name and layer belong to a plate anchor")
         if self.plate_key and (self.position or self.normal):
@@ -101,7 +125,7 @@ class AnchorIn(BaseModel):
 class ItemIn(BaseModel):
     """A finding, a suggestion or an open question, with its anchors."""
 
-    kind: ItemKind
+    kind: PublishedKind
     number: int = Field(..., ge=1, le=10_000)
     title: str = Field(..., min_length=1, max_length=300)
     body: Optional[str] = Field(None, max_length=20_000)
@@ -135,12 +159,41 @@ class ItemsIn(BaseModel):
 
 class ReplyIn(BaseModel):
     body: str = Field(..., min_length=1, max_length=10_000)
+    # Made while watching a video (spec 013): which video, at what time.
+    video_key: Optional[str] = Field(None, pattern=KEY_PATTERN)
+    time_s: Optional[float] = None
 
     @field_validator("body")
     @classmethod
     def _not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("a reply cannot be blank")
+        return value.strip()
+
+    @field_validator("time_s")
+    @classmethod
+    def _times(cls, value: Optional[float]) -> Optional[float]:
+        return _time(value)
+
+    @model_validator(mode="after")
+    def _time_needs_video(self) -> "ReplyIn":
+        if self.time_s is not None and not self.video_key:
+            raise ValueError("time_s needs a video_key")
+        return self
+
+
+class NoteIn(BaseModel):
+    """An operator's note, e.g. at a moment of a video (spec 013)."""
+
+    body: str = Field(..., min_length=1, max_length=10_000)
+    severity: Optional[Severity] = None
+    anchors: list[AnchorIn] = Field(default_factory=list, max_length=20)
+
+    @field_validator("body")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("a note cannot be blank")
         return value.strip()
 
 
@@ -205,6 +258,29 @@ class AnchorResponse(BaseModel):
     object_name: Optional[str]
     layer: Optional[int]
     label: Optional[str]
+    video_key: Optional[str] = None
+    time_s: Optional[float] = None
+
+
+class VideoResponse(BaseModel):
+    """A rendered simulation scenario, with what the simulation recorded (spec 013)."""
+
+    id: UUID
+    key: str
+    label: str
+    variant: Optional[str]
+    variant_label: Optional[str]
+    scenario: Optional[str]
+    sort_order: int
+    original_filename: Optional[str]
+    file_size: int
+    has_poster: bool
+    duration_s: Optional[float]
+    fps: Optional[float]
+    camera: Optional[dict]
+    results: dict
+    events: list[dict]
+    fea: list[dict]
 
 
 class EventResponse(BaseModel):
@@ -217,6 +293,8 @@ class EventResponse(BaseModel):
     author: Optional[PersonRef]
     source: EventSource
     created_at: datetime
+    video_key: Optional[str] = None
+    time_s: Optional[float] = None
 
 
 class ItemResponse(BaseModel):
@@ -263,9 +341,11 @@ class ReviewList(BaseModel):
 
 class ReviewDetail(ReviewSummary):
     report_md: Optional[str]
+    sim_report_md: Optional[str] = None
     counts_by_kind: dict[str, StatusCounts]
     parts: list[PartResponse]
     slice_files: list[SliceFileResponse]
+    videos: list[VideoResponse] = Field(default_factory=list)
     items: list[ItemResponse]
 
 

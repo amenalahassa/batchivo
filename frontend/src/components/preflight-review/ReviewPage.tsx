@@ -1,10 +1,11 @@
 /**
- * One Preflight review (spec 012): the model in 3D, the sliced plates and the
- * report, with every finding, suggestion and question anchored where it
+ * One Preflight review (specs 012, 013): the model in 3D, the sliced plates,
+ * the simulation videos and the report, with every finding, suggestion and question anchored where it
  * applies, answered, accepted or rejected in place.
  *
  * One selection drives both views: choosing an item highlights its parts,
- * opens a plate it sits on, and expands its thread.
+ * opens a plate it sits on, opens its video at its moment, and expands its
+ * thread.
  */
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
@@ -12,10 +13,10 @@ import { Link } from '@tanstack/react-router'
 import { useIdeaRoles } from '@/components/ideas/useIdeaRoles'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useDecideItem, usePreflightReview, useReplyToItem } from '@/hooks/usePreflightReviews'
+import { useAddNote, useDecideItem, usePreflightReview, useReplyToItem } from '@/hooks/usePreflightReviews'
 import { apiErrorStatus } from '@/lib/apiError'
 import { cn } from '@/lib/utils'
-import type { ReviewDetail, ReviewItem } from '@/types/preflightReview'
+import type { ReviewDetail, ReviewItem, VideoMoment } from '@/types/preflightReview'
 
 import { ItemsPanel, type StatusFilter } from './ItemsPanel'
 import {
@@ -23,17 +24,23 @@ import {
   findPlate,
   itemTouchesPart,
   itemTouchesPlate,
+  itemTouchesVideo,
   partKeysOf,
   placeLabelFor,
   plateKeysOf,
+  timeOnVideo,
+  videoKeysOf,
+  videoTitle,
 } from './reviewLogic'
+import type { SeekRequest } from './ReviewVideoPlayer'
+import { SimulationView } from './SimulationView'
 import { STATUS_TEXT, formatWhen } from './reviewText'
 import { PlateList, SliceView } from './SliceView'
 
 // three.js stays in the viewer's lazy chunk (spec 004, FR-024).
 const AssemblyView = lazy(() => import('@/components/viewer/ReviewAssemblyView'))
 
-type Tab = 'model' | 'slice' | 'report'
+type Tab = 'model' | 'slice' | 'simulation' | 'report'
 
 function Totals({ review }: { review: ReviewDetail }) {
   const plates = review.slice_files.flatMap((f) => f.plates)
@@ -53,6 +60,10 @@ function Totals({ review }: { review: ReviewDetail }) {
         <dt className="text-muted-foreground">Plaques</dt>
         <dd className="font-semibold">{plates.length}</dd>
       </div>
+      <div className="flex gap-1">
+        <dt className="text-muted-foreground">Vidéos</dt>
+        <dd className="font-semibold">{review.videos?.length ?? 0}</dd>
+      </div>
     </dl>
   )
 }
@@ -62,6 +73,7 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
   const { review, isLoading, error } = usePreflightReview(reviewId)
   const reply = useReplyToItem(reviewId)
   const decide = useDecideItem(reviewId)
+  const addNote = useAddNote(reviewId)
 
   const [tab, setTab] = useState<Tab>('model')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -69,6 +81,9 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
   const [plateKey, setPlateKey] = useState<string | null>(null)
   const [standalone, setStandalone] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [videoKey, setVideoKey] = useState<string | null>(null)
+  const [seek, setSeek] = useState<SeekRequest | null>(null)
+  const [videoTime, setVideoTime] = useState(0)
 
   const placeLabel = useMemo(() => (review ? placeLabelFor(review) : () => ''), [review])
 
@@ -106,6 +121,16 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
     }
     const plates = plateKeysOf(item)
     if (plates.length > 0 && (!plateKey || !plates.includes(plateKey))) setPlateKey(plates[0])
+    const videoKeys = videoKeysOf(item)
+    if (videoKeys.length > 0) {
+      const key = videoKey && videoKeys.includes(videoKey) ? videoKey : videoKeys[0]
+      openVideoAt(key, timeOnVideo(item, key))
+    }
+  }
+
+  const openVideoAt = (key: string, time: number | null) => {
+    setVideoKey(key)
+    if (time != null) setSeek({ videoKey: key, time, nonce: Date.now() })
   }
 
   const selectPart = (key: string) => {
@@ -114,11 +139,22 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
     if (next && selected && !itemTouchesPart(selected, next)) setSelectedId(null)
   }
 
-  const onReply = (item: ReviewItem, body: string) => reply.mutateAsync({ itemId: item.id, body })
+  const onReply = (item: ReviewItem, body: string, at?: VideoMoment) =>
+    reply.mutateAsync({ itemId: item.id, body, at })
   const onDecide = (item: ReviewItem, status: ReviewItem['status'], reason?: string) =>
     decide.mutateAsync({ itemId: item.id, status, reason })
-  const busy = reply.isPending || decide.isPending
+  const busy = reply.isPending || decide.isPending || addNote.isPending
+  const onSeek = (key: string, time: number) => {
+    openVideoAt(key, time)
+    setTab('simulation')
+  }
+  const onAddNote = async (body: string, key: string, time: number) => {
+    const note = await addNote.mutateAsync({ body, at: { video_key: key, time_s: time } })
+    setSelectedId(note.id)
+    return note
+  }
   const cardProps = {
+    onSeek,
     canWrite,
     placeLabel,
     onReply,
@@ -135,6 +171,9 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
   const plateItems = plateKey ? items.filter((i) => itemTouchesPlate(i, plateKey)) : items
   const plateRef = findPlate(review, plateKey)
   const highlightedPlates = new Set(plateKeysOf(selected))
+  const videos = review.videos ?? []
+  const openVideo = videos.find((v) => v.key === videoKey) ?? null
+  const videoItems = openVideo ? items.filter((i) => itemTouchesVideo(i, openVideo.key)) : items
 
   return (
     <div className="space-y-4">
@@ -163,6 +202,7 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
         <TabsList>
           <TabsTrigger value="model">Modèle 3D</TabsTrigger>
           <TabsTrigger value="slice">Tranchage</TabsTrigger>
+          <TabsTrigger value="simulation">Simulation</TabsTrigger>
           <TabsTrigger value="report">Rapport</TabsTrigger>
         </TabsList>
 
@@ -276,11 +316,51 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
           </div>
         </TabsContent>
 
-        <TabsContent value="report">
+        <TabsContent value="simulation">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
+            <div className="lg:sticky lg:top-2">
+              <SimulationView
+                reviewId={review.id}
+                videos={videos}
+                items={items}
+                selectedItem={selected}
+                selectedVideoKey={videoKey}
+                seek={seek}
+                canWrite={canWrite}
+                busy={busy}
+                onSelectVideo={(key) => {
+                  setVideoKey(key)
+                  setVideoTime(0)
+                }}
+                onSelectItem={(item) => setSelectedId(item.id)}
+                onSeek={(key, time) => openVideoAt(key, time)}
+                onTimeChange={setVideoTime}
+                onAddNote={onAddNote}
+              />
+            </div>
+            <div>
+              <ItemsPanel
+                {...cardProps}
+                items={videoItems}
+                videoMoment={openVideo ? { video_key: openVideo.key, time_s: videoTime } : null}
+                scopeLabel={openVideo ? videoTitle(openVideo) : null}
+                onClearScope={() => setVideoKey(null)}
+              />
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="report" className="space-y-4">
           {review.report_md ? (
             <pre className="whitespace-pre-wrap rounded-lg border bg-card p-4 text-sm">{review.report_md}</pre>
           ) : (
             <p className="text-sm text-muted-foreground">Pas de rapport joint.</p>
+          )}
+          {review.sim_report_md && (
+            <section aria-label="Rapport de simulation" className="space-y-2">
+              <h2 className="text-base font-semibold">Rapport de simulation</h2>
+              <pre className="whitespace-pre-wrap rounded-lg border bg-card p-4 text-sm">{review.sim_report_md}</pre>
+            </section>
           )}
         </TabsContent>
       </Tabs>

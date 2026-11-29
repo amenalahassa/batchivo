@@ -116,15 +116,21 @@ class BatchivoClient:
         file_path: str,
         data: Optional[dict[str, Any]] = None,
         method: str = "POST",
+        extra_files: Optional[dict[str, str]] = None,
     ) -> Any:
-        """POST (or PUT) multipart with a local file read from `file_path`."""
-        local = Path(file_path).expanduser()
-        if not local.is_file():
-            raise FileNotFoundError(f"No file at {file_path}")
-        mime = mimetypes.guess_type(local.name)[0] or "application/octet-stream"
+        """POST (or PUT) multipart with a local file read from `file_path`.
+
+        `extra_files` maps more form fields to local files (e.g. a video's poster).
+        """
+        files = {}
+        for field, name in {file_field: file_path, **(extra_files or {})}.items():
+            local = Path(name).expanduser()
+            if not local.is_file():
+                raise FileNotFoundError(f"No file at {name}")
+            mime = mimetypes.guess_type(local.name)[0] or "application/octet-stream"
+            with local.open("rb") as handle:
+                files[field] = (local.name, handle.read(), mime)
         form = {k: str(v) for k, v in (data or {}).items() if v is not None}
-        with local.open("rb") as handle:
-            files = {file_field: (local.name, handle.read(), mime)}
         return self._json(await self._send(method, path, data=form, files=files))
 
     async def post_form(self, path: str, data: dict[str, Any]) -> Any:

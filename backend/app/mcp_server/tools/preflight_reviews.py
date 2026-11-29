@@ -1,16 +1,21 @@
-"""Preflight review tools: publish an analysis, read the operator's answers (spec 012 over 010).
+"""Preflight review tools: publish an analysis, read the operator's answers (specs 012, 013).
 
 The agent publishes a review (meshes, sliced plates, findings, suggestions,
 questions anchored on them) and reads back each item's status, decision history
 and thread. It can reply in a thread but never decides: accepting or rejecting
 is the operator's, and that API route refuses every token.
 
-`publish_preflight_review` runs the API's four steps from a manifest of local
-files (create with parts → upload each mesh → upload each sliced file, whose
-plates the API reads → add the items); `publish_review` is the same code for
-the import script.
+`publish_preflight_review` runs the API's steps from a manifest of local files
+(create with parts → upload each mesh → upload each sliced file, whose plates
+the API reads → upload each simulation video with its results → add the
+items); `publish_review` is the same code for the import script.
+
+A simulation video (spec 013) is the mp4 that ``sim.py render`` writes in
+``<out>/videos/<scenario>.mp4``; its results and timed events are read from
+``<scenario>.json`` beside it, and the variant's FEA table from ``<out>/fea.json``.
 """
 
+import json
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -35,6 +40,49 @@ def _local(base_dir: Optional[str], file_path: str) -> str:
     return str(path)
 
 
+def _read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def video_upload(video: dict[str, Any], base_dir: Optional[str] = None) -> tuple[str, dict, dict]:
+    """The file, form fields and extra files to upload one simulation video.
+
+    ``video`` holds key, label, file (or file_path) and optionally variant,
+    variant_label, scenario, sort_order, json, fea, poster and results. The
+    scenario JSON defaults to the video's name with ``.json``; the FEA table to
+    ``fea.json`` in the folder above ``videos/``. Values given win over the files.
+    """
+    file_path = _local(base_dir, video.get("file") or video.get("file_path") or "")
+    mp4 = Path(file_path)
+    sidecar = (
+        Path(_local(base_dir, video["json"])) if video.get("json") else mp4.with_suffix(".json")
+    )
+    sim = _read_json(sidecar) if sidecar.is_file() else {}
+    fea_path = (
+        Path(_local(base_dir, video["fea"])) if video.get("fea") else mp4.parent.parent / "fea.json"
+    )
+    fea = _read_json(fea_path) if fea_path.is_file() else None
+    if isinstance(fea, dict):
+        fea = fea.get("parts") or fea.get("results") or [fea]
+    results = video.get("results") if video.get("results") is not None else sim.get("results")
+    data = {
+        "key": video["key"],
+        "label": video.get("label") or video["key"],
+        "variant": video.get("variant") or sim.get("variant"),
+        "variant_label": video.get("variant_label"),
+        "scenario": video.get("scenario") or sim.get("scenario"),
+        "sort_order": video.get("sort_order"),
+        "duration_s": sim.get("duration_s"),
+        "fps": sim.get("fps"),
+        "results": json.dumps(results) if results is not None else None,
+        "events": json.dumps(sim["events"]) if sim.get("events") is not None else None,
+        "fea": json.dumps(fea) if fea is not None else None,
+        "camera": json.dumps(sim["camera"]) if isinstance(sim.get("camera"), dict) else None,
+    }
+    extra = {"poster": _local(base_dir, video["poster"])} if video.get("poster") else {}
+    return file_path, data, extra
+
+
 async def publish_review(
     client: BatchivoClient, manifest: dict[str, Any], base_dir: Optional[str] = None
 ) -> dict[str, Any]:
@@ -45,14 +93,22 @@ async def publish_review(
     parts = list(manifest.get("parts") or [])
     slices = list(manifest.get("slice_files") or [])
     items = list(manifest.get("items") or [])
+    videos = list(manifest.get("videos") or [])
     body = {
         k: manifest.get(k)
-        for k in ("title", "idea_id", "model_id", "source_label", "summary", "report_md")
-    }
-    if manifest.get("report_path") and not body.get("report_md"):
-        body["report_md"] = Path(_local(base_dir, manifest["report_path"])).read_text(
-            encoding="utf-8"
+        for k in (
+            "title",
+            "idea_id",
+            "model_id",
+            "source_label",
+            "summary",
+            "report_md",
+            "sim_report_md",
         )
+    }
+    for path_key, text_key in (("report_path", "report_md"), ("sim_report_path", "sim_report_md")):
+        if manifest.get(path_key) and not body.get(text_key):
+            body[text_key] = Path(_local(base_dir, manifest[path_key])).read_text(encoding="utf-8")
     body["parts"] = [{k: v for k, v in p.items() if k != "file_path"} for p in parts]
 
     async def step(label: str, operation):
@@ -93,6 +149,14 @@ async def publish_review(
             ),
         )
         plates += len(made.get("plates", []))
+    for order, video in enumerate(videos):
+        file_path, data, extra = video_upload({"sort_order": order, **video}, base_dir)
+        await step(
+            f"upload video {video['key']}",
+            client.upload(
+                f"{BASE}/{review_id}/videos", "file", file_path, data=data, extra_files=extra
+            ),
+        )
     added = []
     if items:
         added = await step(
@@ -104,6 +168,7 @@ async def publish_review(
         "meshes_uploaded": meshes,
         "slice_files": len(slices),
         "plates": plates,
+        "videos": len(videos),
         "items": len(added),
     }
 
@@ -123,8 +188,14 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         parts: Optional[list[dict[str, Any]]] = None,
         slice_files: Optional[list[dict[str, Any]]] = None,
         items: Optional[list[dict[str, Any]]] = None,
+        videos: Optional[list[dict[str, Any]]] = None,
+        sim_report_md: Optional[str] = None,
+        sim_report_path: Optional[str] = None,
     ) -> Any:
         manifest = {
+            "videos": videos,
+            "sim_report_md": sim_report_md,
+            "sim_report_path": sim_report_path,
             "title": title,
             "idea_id": idea_id,
             "model_id": model_id,
@@ -165,12 +236,56 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             )
         )
 
+    async def upload_preflight_review_video(
+        review_id: str,
+        key: str,
+        label: str,
+        file_path: str,
+        variant: Optional[str] = None,
+        scenario: Optional[str] = None,
+        variant_label: Optional[str] = None,
+        results: Optional[dict[str, Any]] = None,
+        json_path: Optional[str] = None,
+        fea_path: Optional[str] = None,
+        poster_path: Optional[str] = None,
+        sort_order: int = 0,
+    ) -> Any:
+        spec = {
+            "key": key,
+            "label": label,
+            "file": file_path,
+            "variant": variant,
+            "scenario": scenario,
+            "variant_label": variant_label,
+            "results": results,
+            "json": json_path,
+            "fea": fea_path,
+            "poster": poster_path,
+            "sort_order": sort_order,
+        }
+        try:
+            path, data, extra = video_upload(spec)
+        except (OSError, ValueError) as exc:
+            raise ToolError(f"The scenario files could not be read: {exc}") from None
+        return await call_api(
+            client.upload(f"{BASE}/{review_id}/videos", "file", path, data=data, extra_files=extra)
+        )
+
     async def add_preflight_review_items(review_id: str, items: list[dict[str, Any]]) -> Any:
         return await call_api(client.post(f"{BASE}/{review_id}/items", json={"items": items}))
 
-    async def reply_preflight_review_item(review_id: str, item_id: str, body: str) -> Any:
+    async def reply_preflight_review_item(
+        review_id: str,
+        item_id: str,
+        body: str,
+        video_key: Optional[str] = None,
+        time_s: Optional[float] = None,
+    ) -> Any:
+        payload: dict[str, Any] = {"body": body}
+        if video_key is not None:
+            payload |= {"video_key": video_key, "time_s": time_s}
         return await call_api(
-            client.post(f"{BASE}/{review_id}/items/{item_id}/replies", json={"body": body})
+            client.post(f"{BASE}/{review_id}/items/{item_id}/replies", json=payload)
         )
 
     async def get_preflight_review(review_id: str) -> Any:
@@ -195,8 +310,11 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "and items [{kind finding|suggestion|question, number, title, body, severity "
             "blocking|high|medium|low|info, rule_ids, measured_value, answers (finding numbers, "
             "suggestions only), anchors [{part_key, position [x,y,z] mm, normal} or {plate_key "
-            "'<slice key>#<N>', object_name, layer}]}]. Relative file paths are read from "
-            "base_dir. Returns the review id and counts.",
+            "'<slice key>#<N>', object_name, layer} or {video_key, time_s, label}]}], "
+            "simulation videos [{key, label, variant, variant_label, scenario, file (.mp4), "
+            "json (default <file>.json), fea (default ../fea.json), poster}] and "
+            "sim_report_path (sim/sim.md). Relative file paths are read from base_dir. Returns "
+            "the review id and counts.",
             publish_preflight_review,
         ),
         write_tool(
@@ -211,21 +329,33 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             upload_preflight_review_slice,
         ),
         write_tool(
+            "upload_preflight_review_video",
+            "Add a rendered simulation scenario (local .mp4 from `sim.py render`, max 200 MB) "
+            "to a review. Its results and timed events are read from the scenario JSON beside "
+            "it (or json_path), the variant's FEA table from ../fea.json (or fea_path); "
+            "`results` overrides the JSON's. Optional poster image (PNG/JPEG). Anchor items on "
+            "it with {video_key: key, time_s}.",
+            upload_preflight_review_video,
+        ),
+        write_tool(
             "add_preflight_review_items",
             "Add findings, suggestions or open questions to a review, with their anchors on "
-            "parts (point) and plates (object, layer). Numbers are unique per kind.",
+            "parts (point), plates (object, layer) and simulation videos (video_key, time_s, "
+            "label). An item can carry several kinds of anchors. Numbers are unique per kind.",
             add_preflight_review_items,
         ),
         write_tool(
             "reply_preflight_review_item",
-            "Reply in an item's thread (recorded as from the agent). Accepting or rejecting is "
-            "the operator's decision and is not available to the agent.",
+            "Reply in an item's thread (recorded as from the agent), optionally at a time of a "
+            "simulation video (video_key, time_s). Accepting or rejecting is the operator's "
+            "decision and is not available to the agent.",
             reply_preflight_review_item,
         ),
         read_tool(
             "get_preflight_review",
-            "A review with its parts, sliced plates, items, anchors, each item's status "
-            "(open/accepted/rejected, who and when) and thread.",
+            "A review with its parts, sliced plates, simulation videos (results, events, FEA), "
+            "items (findings, suggestions, questions and the operator's notes), anchors, each "
+            "item's status (open/accepted/rejected, who and when) and thread.",
             get_preflight_review,
         ),
         read_tool(
@@ -237,7 +367,9 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "get_preflight_review_feedback",
             "The operator's replies and decisions on a review, oldest first; only those after "
             "`since` (ISO time) when given. Each names its item (kind, number, title, current "
-            "status), the author, the source (app or agent) and the status before and after.",
+            "status), the author, the source (app or agent), the status before and after, and "
+            "video_key/time_s when made while watching a simulation video. The operator's notes "
+            "(item kind note) appear as their first comment.",
             get_preflight_review_feedback,
         ),
     ]

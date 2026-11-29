@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { preflightReviewsApi } from '@/lib/api/preflightReviews'
 import { parseInWorker } from '@/lib/viewer/parseInWorker'
-import type { DecisionInput } from '@/types/preflightReview'
+import type { DecisionInput, Severity, VideoMoment } from '@/types/preflightReview'
 
 export const reviewKeys = {
   list: (params: { idea_id?: string; model_id?: string }) => ['preflight-reviews', params] as const,
@@ -18,6 +18,7 @@ export const reviewKeys = {
     ['preflight-review-plate', reviewId, fileKey, plate] as const,
   plateImage: (reviewId: string, plateId: string) =>
     ['preflight-review-plate-image', reviewId, plateId] as const,
+  video: (reviewId: string, key: string) => ['preflight-review-video', reviewId, key] as const,
 }
 
 export function usePreflightReviews(params: { idea_id?: string; model_id?: string } = {}) {
@@ -47,8 +48,8 @@ function useReviewChanged(reviewId: string) {
 export function useReplyToItem(reviewId: string) {
   const changed = useReviewChanged(reviewId)
   return useMutation({
-    mutationFn: ({ itemId, body }: { itemId: string; body: string }) =>
-      preflightReviewsApi.reply(reviewId, itemId, body),
+    mutationFn: ({ itemId, body, at }: { itemId: string; body: string; at?: VideoMoment }) =>
+      preflightReviewsApi.reply(reviewId, itemId, body, at),
     onSuccess: changed,
   })
 }
@@ -105,4 +106,39 @@ export function usePlateImage(reviewId: string, plateId: string, enabled: boolea
     retry: false,
   })
   return { blob: query.data, isError: query.isError }
+}
+
+/** Add a note, e.g. at the current time of a simulation video (spec 013). */
+export function useAddNote(reviewId: string) {
+  const changed = useReviewChanged(reviewId)
+  return useMutation({
+    mutationFn: ({ body, at, severity }: { body: string; at?: VideoMoment; severity?: Severity }) =>
+      preflightReviewsApi.addNote(reviewId, body, at, severity),
+    onSuccess: changed,
+  })
+}
+
+/** A simulation video as a blob, fetched with the signed-in client (seekable once loaded). */
+export function useReviewVideo(reviewId: string, key: string | null) {
+  const query = useQuery({
+    queryKey: reviewKeys.video(reviewId, key ?? ''),
+    queryFn: () => preflightReviewsApi.videoFile(reviewId, key as string),
+    enabled: Boolean(key),
+    staleTime: Infinity,
+    gcTime: 10 * 60 * 1000,
+    retry: false,
+  })
+  return { blob: query.data, isLoading: query.isLoading, isError: query.isError }
+}
+
+/** A video's poster image, when the agent uploaded one. */
+export function useReviewVideoPoster(reviewId: string, key: string, enabled: boolean) {
+  const query = useQuery({
+    queryKey: [...reviewKeys.video(reviewId, key), 'poster'],
+    queryFn: () => preflightReviewsApi.videoPoster(reviewId, key),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  })
+  return query.data
 }

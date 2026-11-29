@@ -1,4 +1,4 @@
-"""Preflight review tools against a mocked Batchivo API (spec 012 over 010).
+"""Preflight review tools against a mocked Batchivo API (specs 012 and 013 over 010).
 
 Publishing runs the API's steps from local files; reading returns the review and
 the operator's feedback. The agent can reply but no tool decides on an item.
@@ -24,6 +24,7 @@ WRITES = {
     "upload_preflight_review_slice",
     "add_preflight_review_items",
     "reply_preflight_review_item",
+    "upload_preflight_review_video",
 }
 
 
@@ -80,6 +81,7 @@ async def test_publish_runs_every_step(mock_api, mcp_client, tmp_path):
         "meshes_uploaded": 1,
         "slice_files": 1,
         "plates": 2,
+        "videos": 0,
         "items": 1,
     }
     body = json.loads(create.calls[0].request.content)
@@ -164,3 +166,152 @@ async def test_reads(mock_api, mcp_client):
     assert listed.calls[0].request.url.params["idea_id"] == IDEA
     assert feedback.calls[0].request.url.params["since"] == "2026-11-27T00:00:00Z"
     assert result_json(events)["items"][0]["status_to"] == "accepted"
+
+
+# ============================================ simulation videos (spec 013)
+
+
+def _sim_output(tmp_path):
+    """What `sim.py render` leaves: <out>/videos/<scenario>.mp4 + .json, <out>/fea.json."""
+    videos = tmp_path / "sim" / "out" / "videos"
+    videos.mkdir(parents=True)
+    (videos / "porter.mp4").write_bytes(b"\x00\x00\x00\x18ftypisom")
+    (videos / "porter.json").write_text(
+        json.dumps(
+            {
+                "scenario": "porter",
+                "variant": "as_modelled",
+                "duration_s": 4.0,
+                "fps": 30,
+                "camera": {"azimuth": 135},
+                "results": {"grip_peak_n": 41.3},
+                "events": [{"t": 1.2, "kind": "peak", "label": "pic"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (videos.parent / "fea.json").write_text(json.dumps([{"name": "axe", "margin": 1.6}]))
+    return videos / "porter.mp4"
+
+
+def _form(request) -> bytes:
+    return request.content
+
+
+async def test_upload_video_reads_the_scenario_files(mock_api, mcp_client, tmp_path):
+    mp4 = _sim_output(tmp_path)
+    route = mock_api.post(f"{BASE}/{REVIEW}/videos").respond(201, json={"key": "porter"})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "upload_preflight_review_video",
+            {
+                "review_id": REVIEW,
+                "key": "as_modelled.porter",
+                "label": "Porter",
+                "file_path": str(mp4),
+                "variant_label": "tel que modélisé",
+            },
+        )
+    assert result_json(result)["key"] == "porter"
+    sent = _form(route.calls[0].request)
+    assert b"porter.mp4" in sent and b"as_modelled" in sent and b"grip_peak_n" in sent
+    assert b'"margin": 1.6' in sent and b'name="duration_s"' in sent and b"azimuth" in sent
+
+
+async def test_upload_video_results_override_and_poster(mock_api, mcp_client, tmp_path):
+    mp4 = _sim_output(tmp_path)
+    poster = tmp_path / "poster.png"
+    poster.write_bytes(b"\x89PNG....")
+    route = mock_api.post(f"{BASE}/{REVIEW}/videos").respond(201, json={})
+    async with mcp_client(["write"]) as client:
+        await client.call_tool(
+            "upload_preflight_review_video",
+            {
+                "review_id": REVIEW,
+                "key": "k",
+                "label": "K",
+                "file_path": str(mp4),
+                "results": {"grip_peak_n": 99},
+                "poster_path": str(poster),
+            },
+        )
+    sent = _form(route.calls[0].request)
+    assert b'"grip_peak_n": 99' in sent and b'name="poster"' in sent
+
+
+async def test_upload_video_with_a_missing_file(mock_api, mcp_client, tmp_path):
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "upload_preflight_review_video",
+            {"review_id": REVIEW, "key": "k", "label": "K", "file_path": str(tmp_path / "no.mp4")},
+        )
+    assert "No file at" in result_error(result)
+
+
+async def test_publish_with_videos_and_sim_report(mock_api, mcp_client, tmp_path):
+    mp4 = _sim_output(tmp_path)
+    (tmp_path / "sim" / "sim.md").write_text("# Simulation", encoding="utf-8")
+    create = mock_api.post(BASE).respond(201, json={"id": REVIEW})
+    video = mock_api.post(f"{BASE}/{REVIEW}/videos").respond(201, json={})
+    items = mock_api.post(f"{BASE}/{REVIEW}/items").respond(201, json=[{"id": ITEM}])
+    finding = {
+        "kind": "finding",
+        "number": 11,
+        "title": "Pic",
+        "anchors": [{"video_key": "as_modelled.porter", "time_s": 1.2}],
+    }
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "publish_preflight_review",
+            {
+                "title": "x",
+                "base_dir": str(tmp_path),
+                "sim_report_path": "sim/sim.md",
+                "videos": [
+                    {
+                        "key": "as_modelled.porter",
+                        "label": "Porter",
+                        "file": str(mp4.relative_to(tmp_path)),
+                    }
+                ],
+                "items": [finding],
+            },
+        )
+    assert result_json(result)["videos"] == 1
+    assert json.loads(create.calls[0].request.content)["sim_report_md"] == "# Simulation"
+    assert b'name="sort_order"' in video.calls[0].request.content
+    assert video.calls[0] is not None and items.called
+    sent_anchor = json.loads(items.calls[0].request.content)["items"][0]["anchors"][0]
+    assert sent_anchor == {"video_key": "as_modelled.porter", "time_s": 1.2}
+
+
+async def test_publish_names_the_failed_video(mock_api, mcp_client, tmp_path):
+    mp4 = _sim_output(tmp_path)
+    mock_api.post(BASE).respond(201, json={"id": REVIEW})
+    mock_api.post(f"{BASE}/{REVIEW}/videos").respond(422, json={"detail": "not an MP4"})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "publish_preflight_review",
+            {"title": "x", "videos": [{"key": "v", "label": "V", "file": str(mp4)}]},
+        )
+    assert "422: not an MP4 (step: upload video v)" in result_error(result)
+
+
+async def test_reply_at_a_video_time(mock_api, mcp_client):
+    reply = mock_api.post(f"{BASE}/{REVIEW}/items/{ITEM}/replies").respond(201, json={})
+    async with mcp_client(["write"]) as client:
+        await client.call_tool(
+            "reply_preflight_review_item",
+            {
+                "review_id": REVIEW,
+                "item_id": ITEM,
+                "body": "Ici",
+                "video_key": "as_modelled.porter",
+                "time_s": 2.5,
+            },
+        )
+    assert json.loads(reply.calls[0].request.content) == {
+        "body": "Ici",
+        "video_key": "as_modelled.porter",
+        "time_s": 2.5,
+    }

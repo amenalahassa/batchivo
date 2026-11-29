@@ -11,6 +11,8 @@ import type {
   ReviewEvent,
   ReviewItem,
   ReviewList,
+  Severity,
+  VideoMoment,
 } from '@/types/preflightReview'
 
 const BASE = '/api/v1/preflight-reviews'
@@ -21,8 +23,25 @@ export const preflightReviewsApi = {
 
   get: (reviewId: string) => apiClient.get<ReviewDetail>(`${BASE}/${reviewId}`),
 
-  reply: (reviewId: string, itemId: string, body: string) =>
-    apiClient.post<ReviewEvent>(`${BASE}/${reviewId}/items/${itemId}/replies`, { body }),
+  reply: (reviewId: string, itemId: string, body: string, at?: VideoMoment) =>
+    apiClient.post<ReviewEvent>(`${BASE}/${reviewId}/items/${itemId}/replies`, { body, ...at }),
+
+  addNote: (reviewId: string, body: string, at?: VideoMoment, severity?: Severity) =>
+    apiClient.post<ReviewItem>(`${BASE}/${reviewId}/notes`, {
+      body,
+      severity,
+      anchors: at ? [at] : [],
+    }),
+
+  videoFile: (reviewId: string, key: string) =>
+    apiClient.get<Blob>(`${BASE}/${reviewId}/videos/${encodeURIComponent(key)}/file`, {
+      responseType: 'blob',
+    }),
+
+  videoPoster: (reviewId: string, key: string) =>
+    apiClient.get<Blob>(`${BASE}/${reviewId}/videos/${encodeURIComponent(key)}/poster`, {
+      responseType: 'blob',
+    }),
 
   decide: (reviewId: string, itemId: string, data: DecisionInput) =>
     apiClient.post<ReviewItem>(`${BASE}/${reviewId}/items/${itemId}/decision`, data),

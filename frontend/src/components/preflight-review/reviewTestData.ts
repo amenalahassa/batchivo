@@ -7,6 +7,7 @@ import type {
   ReviewPart,
   ReviewPlate,
   ReviewSliceFile,
+  ReviewVideo,
 } from '@/types/preflightReview'
 
 export const anAnchor = (over: Partial<ReviewAnchor> = {}): ReviewAnchor => ({
@@ -93,6 +94,34 @@ export const aSliceFile = (over: Partial<ReviewSliceFile> = {}): ReviewSliceFile
   original_filename: 'cadre.gcode.3mf',
   file_size: 5000,
   plates: [aPlate()],
+  ...over,
+})
+
+export const aVideo = (over: Partial<ReviewVideo> = {}): ReviewVideo => ({
+  id: 'v1',
+  key: 'as_modelled.porter',
+  label: 'Porter',
+  variant: 'as_modelled',
+  variant_label: 'tel que modélisé',
+  scenario: 'porter',
+  sort_order: 0,
+  original_filename: 'porter.mp4',
+  file_size: 1000,
+  has_poster: false,
+  duration_s: 4,
+  fps: 30,
+  camera: null,
+  results: {
+    grip_peak_n: 41.3,
+    pivot_peak_n: { pivot_1: 22.4, pivot_2: 18, pivot_3: 5.1, pivot_4: 2 },
+    payloads: { sac: { drift_mm: 3.2, lost: false } },
+    fold_distance_mm: 0.4,
+  },
+  events: [{ t: 1.2, kind: 'peak', label: 'poignée', value_n: 41.3 }],
+  fea: [
+    { name: 'axe', force_n: 22.4, von_mises_mpa_p995: 18.2, allowable_mpa: 30, margin: 1.65, max_disp_mm: 0.12 },
+    { name: 'bague', force_n: 30, von_mises_mpa_p995: 33, allowable_mpa: 30, margin: 0.91, max_disp_mm: 0.3 },
+  ],
   ...over,
 })
 

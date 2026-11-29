@@ -1,4 +1,4 @@
-"""Preflight reviews: publish, read, reply, decide (spec 012).
+"""Preflight reviews: publish, read, reply, decide (specs 012 and 013).
 
 Rules:
 - Every row belongs to the shop; an idea, model, part, plate or item of another
@@ -9,6 +9,10 @@ Rules:
 - A reply or a decision is an immutable event. A decision also sets the item's
   current status, who set it and when, in the same transaction; the history is
   the list of decision events, never rewritten.
+- Simulation videos (spec 013) are mp4 files with what the simulation recorded
+  (results, timed events, the variant's FEA table), stored as uploaded. An item
+  can be anchored at a time of a video, a reply can be made at a time, and an
+  operator can add a note (an item of kind ``note``) whose text opens its thread.
 - Files go through ``ImageStorage`` under the ``preflight_reviews`` owner type and
   are served to signed-in users of the shop only.
 """
@@ -35,6 +39,7 @@ from app.models.preflight_review import (
     PreflightReviewPart,
     PreflightReviewPlate,
     PreflightReviewSliceFile,
+    PreflightReviewVideo,
 )
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -45,6 +50,7 @@ from app.schemas.preflight_review import (
     FeedbackEvent,
     ItemIn,
     ItemResponse,
+    NoteIn,
     PartIn,
     PartResponse,
     PlateResponse,
@@ -54,6 +60,7 @@ from app.schemas.preflight_review import (
     ReviewUpdate,
     SliceFileResponse,
     StatusCounts,
+    VideoResponse,
 )
 from app.services.image_storage import ImageStorage, ImageStorageError, get_image_storage
 from app.services.preflight_review_slices import SlicedFileError, read_sliced_file
@@ -63,6 +70,9 @@ logger = logging.getLogger(__name__)
 OWNER_TYPE = "preflight_reviews"
 STL_MAX_BYTES = 100 * 1024 * 1024
 SLICE_MAX_BYTES = 100 * 1024 * 1024
+VIDEO_MAX_BYTES = 200 * 1024 * 1024
+POSTER_MAX_BYTES = 5 * 1024 * 1024
+POSTER_TYPES = {b"\x89PNG": ("image/png", ".png"), b"\xff\xd8\xff": ("image/jpeg", ".jpg")}
 
 
 class ReviewError(Exception):
@@ -91,6 +101,11 @@ async def _read_upload(upload: UploadFile, limit: int) -> bytes:
     if not content:
         raise ReviewError("The file is empty")
     return content
+
+
+def looks_like_mp4(content: bytes) -> bool:
+    """An ISO base media file: its first box is ``ftyp``."""
+    return len(content) >= 12 and content[4:8] == b"ftyp"
 
 
 def _now() -> datetime:
@@ -134,6 +149,7 @@ class PreflightReviewService:
                 selectinload(PreflightReview.slice_files).selectinload(
                     PreflightReviewSliceFile.plates
                 ),
+                selectinload(PreflightReview.videos),
                 selectinload(PreflightReview.items).selectinload(PreflightReviewItem.anchors),
                 selectinload(PreflightReview.items).selectinload(PreflightReviewItem.events),
             )
@@ -155,6 +171,12 @@ class PreflightReviewService:
                 return sliced
         raise ReviewError(f"Sliced file '{key}' not found in this review", 404)
 
+    def _video(self, review: PreflightReview, key: str) -> PreflightReviewVideo:
+        for video in review.videos:
+            if video.key == key:
+                return video
+        raise ReviewError(f"Video '{key}' not found in this review", 404)
+
     def _item(self, review: PreflightReview, item_id: uuid.UUID) -> PreflightReviewItem:
         for item in review.items:
             if item.id == item_id:
@@ -174,6 +196,7 @@ class PreflightReviewService:
             source_label=data.source_label,
             summary=data.summary,
             report_md=data.report_md,
+            sim_report_md=data.sim_report_md,
             created_by_user_id=self.user.id if self.user else None,
         )
         self.db.add(review)
@@ -200,6 +223,8 @@ class PreflightReviewService:
         urls = [p.file_url for p in review.parts if p.file_url]
         urls += [s.file_url for s in review.slice_files]
         urls += [p.image_url for s in review.slice_files for p in s.plates if p.image_url]
+        urls += [v.file_url for v in review.videos]
+        urls += [v.poster_url for v in review.videos if v.poster_url]
         # The database cascades to every child row (anchors reference parts and
         # plates, which the ORM does not know about), so delete with one statement.
         await self.db.execute(
@@ -387,6 +412,117 @@ class PreflightReviewService:
                     return await self._open(plate.image_url)
         raise ReviewError("Plate not found in this review", 404)
 
+    # --------------------------------------------------------------- videos
+
+    async def add_video(
+        self,
+        review: PreflightReview,
+        *,
+        key: str,
+        label: str,
+        upload: UploadFile,
+        variant: Optional[str] = None,
+        variant_label: Optional[str] = None,
+        scenario: Optional[str] = None,
+        sort_order: int = 0,
+        duration_s: Optional[float] = None,
+        fps: Optional[float] = None,
+        camera: Optional[dict] = None,
+        results: Optional[dict] = None,
+        events: Optional[list] = None,
+        fea: Optional[list] = None,
+        poster: Optional[UploadFile] = None,
+    ) -> PreflightReviewVideo:
+        self._check_new_keys([v.key for v in review.videos], [key], "video")
+        if not (upload.filename or "").lower().endswith(".mp4"):
+            raise ReviewError("A simulation video must be an .mp4 file")
+        content = await _read_upload(upload, VIDEO_MAX_BYTES)
+        if not looks_like_mp4(content):
+            raise ReviewError("This file is not an MP4 video")
+        poster_bytes, poster_type = None, None
+        if poster is not None:
+            poster_bytes = await _read_upload(poster, POSTER_MAX_BYTES)
+            poster_type = next(
+                (t for magic, t in POSTER_TYPES.items() if poster_bytes.startswith(magic)), None
+            )
+            if poster_type is None:
+                raise ReviewError("A poster must be a PNG or JPEG image")
+        stored = await self._store(content, ".mp4", "video/mp4")
+        poster_url = None
+        if poster_bytes is not None and poster_type is not None:
+            saved = await self._store(poster_bytes, poster_type[1], poster_type[0])
+            poster_url = saved["file_url"]
+        video = PreflightReviewVideo(
+            tenant_id=self.tenant.id,
+            review_id=review.id,
+            key=key,
+            label=label.strip(),
+            variant=variant,
+            variant_label=variant_label,
+            scenario=scenario,
+            sort_order=sort_order,
+            file_url=stored["file_url"],
+            file_size=stored["file_size"],
+            original_filename=(upload.filename or "")[:255] or None,
+            poster_url=poster_url,
+            duration_s=duration_s,
+            fps=fps,
+            camera=camera,
+            results=results or {},
+            events=events or [],
+            fea=fea or [],
+        )
+        self.db.add(video)
+        await self.db.flush()
+        return video
+
+    async def open_video(self, review: PreflightReview, key: str) -> tuple[bytes, str]:
+        video = self._video(review, key)
+        return await self._open(video.file_url), video.original_filename or f"{key}.mp4"
+
+    async def open_video_poster(self, review: PreflightReview, key: str) -> tuple[bytes, str]:
+        video = self._video(review, key)
+        if not video.poster_url:
+            raise ReviewError(f"Video '{key}' has no poster", 404)
+        media = "image/png" if video.poster_url.lower().endswith(".png") else "image/jpeg"
+        return await self._open(video.poster_url), media
+
+    @staticmethod
+    def video_response(video: PreflightReviewVideo) -> VideoResponse:
+        return VideoResponse(
+            id=video.id,
+            key=video.key,
+            label=video.label,
+            variant=video.variant,
+            variant_label=video.variant_label,
+            scenario=video.scenario,
+            sort_order=video.sort_order,
+            original_filename=video.original_filename,
+            file_size=video.file_size,
+            has_poster=bool(video.poster_url),
+            duration_s=video.duration_s,
+            fps=video.fps,
+            camera=video.camera,
+            results=dict(video.results or {}),
+            events=list(video.events or []),
+            fea=list(video.fea or []),
+        )
+
+    def _video_at(
+        self, review: PreflightReview, key: Optional[str], time_s: Optional[float], what: str
+    ) -> Optional[PreflightReviewVideo]:
+        """The video an anchor or a reply names, checking the time is inside it."""
+        if key is None:
+            return None
+        video = next((v for v in review.videos if v.key == key), None)
+        if video is None:
+            raise ReviewError(f"{what}: video '{key}' is not in this review")
+        if time_s is not None and video.duration_s is not None and time_s > video.duration_s:
+            raise ReviewError(
+                f"{what}: video '{key}' lasts {video.duration_s:g} s, not {time_s:g} s"
+            )
+        return video
+
     # ---------------------------------------------------------------- items
 
     async def add_items(self, review: PreflightReview, items: list[ItemIn]) -> list:
@@ -408,6 +544,9 @@ class PreflightReviewService:
                     "which this review does not have"
                 )
             for anchor in item.anchors:
+                self._video_at(
+                    review, anchor.video_key, anchor.time_s, f"{item.kind} n° {item.number}"
+                )
                 if anchor.part_key and anchor.part_key not in parts:
                     raise ReviewError(
                         f"{item.kind} n° {item.number}: part '{anchor.part_key}' is not in this review"
@@ -448,24 +587,70 @@ class PreflightReviewService:
             )
             self.db.add(row)
             await self.db.flush()
-            for anchor in item.anchors:
-                self.db.add(
-                    PreflightReviewAnchor(
-                        tenant_id=self.tenant.id,
-                        review_id=review.id,
-                        item_id=row.id,
-                        part_id=parts[anchor.part_key].id if anchor.part_key else None,
-                        plate_id=plates[anchor.plate_key].id if anchor.plate_key else None,
-                        position=anchor.position,
-                        normal=anchor.normal,
-                        object_name=anchor.object_name,
-                        layer=anchor.layer,
-                        label=anchor.label,
-                    )
-                )
+            self._add_anchors(review, row, item.anchors, parts, plates)
             rows.append(row)
         await self.db.flush()
         return rows
+
+    def _add_anchors(self, review, row, anchors, parts, plates) -> None:
+        videos = {v.key: v for v in review.videos}
+        for anchor in anchors:
+            self.db.add(
+                PreflightReviewAnchor(
+                    tenant_id=self.tenant.id,
+                    review_id=review.id,
+                    item_id=row.id,
+                    part_id=parts[anchor.part_key].id if anchor.part_key else None,
+                    plate_id=plates[anchor.plate_key].id if anchor.plate_key else None,
+                    video_id=videos[anchor.video_key].id if anchor.video_key else None,
+                    time_s=anchor.time_s,
+                    position=anchor.position,
+                    normal=anchor.normal,
+                    object_name=anchor.object_name,
+                    layer=anchor.layer,
+                    label=anchor.label,
+                )
+            )
+
+    async def add_note(self, review: PreflightReview, note: NoteIn) -> PreflightReviewItem:
+        """An operator's note: a new item of kind ``note`` whose text opens its thread."""
+        parts = {p.key: p for p in review.parts}
+        plates = {p.key: p for s in review.slice_files for p in s.plates}
+        for anchor in note.anchors:
+            self._video_at(review, anchor.video_key, anchor.time_s, "note")
+            if anchor.part_key and anchor.part_key not in parts:
+                raise ReviewError(f"note: part '{anchor.part_key}' is not in this review")
+            if anchor.plate_key and anchor.plate_key not in plates:
+                raise ReviewError(f"note: plate '{anchor.plate_key}' is not in this review")
+        number = 1 + max((i.number for i in review.items if i.kind == "note"), default=0)
+        first_line = note.body.splitlines()[0].strip()
+        title = first_line if len(first_line) <= 120 else first_line[:119] + "…"
+        row = PreflightReviewItem(
+            tenant_id=self.tenant.id,
+            review_id=review.id,
+            kind="note",
+            number=number,
+            title=title,
+            severity=note.severity,
+            rule_ids=[],
+            answers=[],
+            status="open",
+            sort_order=number,
+        )
+        self.db.add(row)
+        await self.db.flush()
+        self._add_anchors(review, row, note.anchors, parts, plates)
+        at = next((a for a in note.anchors if a.video_key), None)
+        video = self._video_at(review, at.video_key, at.time_s, "note") if at else None
+        self._event(
+            row,
+            kind="comment",
+            body=note.body,
+            video_id=video.id if video else None,
+            time_s=at.time_s if at is not None and video is not None else None,
+        )
+        await self.db.flush()
+        return row
 
     def _event(self, item: PreflightReviewItem, **values) -> PreflightReviewEvent:
         event = PreflightReviewEvent(
@@ -481,10 +666,22 @@ class PreflightReviewService:
         return event
 
     async def reply(
-        self, review: PreflightReview, item_id: uuid.UUID, body: str
+        self,
+        review: PreflightReview,
+        item_id: uuid.UUID,
+        body: str,
+        video_key: Optional[str] = None,
+        time_s: Optional[float] = None,
     ) -> PreflightReviewEvent:
         item = self._item(review, item_id)
-        event = self._event(item, kind="comment", body=body)
+        video = self._video_at(review, video_key, time_s, "reply")
+        event = self._event(
+            item,
+            kind="comment",
+            body=body,
+            video_id=video.id if video else None,
+            time_s=time_s if video else None,
+        )
         await self.db.flush()
         return event
 
@@ -520,9 +717,10 @@ class PreflightReviewService:
         ).all()
         items = {i.id: i for i in review.items}
         people = await self._people(e.author_user_id for e in events)
+        videos = {v.id: v.key for v in review.videos}
         return [
             FeedbackEvent(
-                **self._event_response(e, people).model_dump(),
+                **self._event_response(e, people, videos).model_dump(),
                 item_kind=items[e.item_id].kind,
                 item_number=items[e.item_id].number,
                 item_title=items[e.item_id].title,
@@ -542,7 +740,9 @@ class PreflightReviewService:
         return {u.id: PersonRef(id=u.id, name=u.full_name or u.email) for u in users}
 
     @staticmethod
-    def _event_response(event: PreflightReviewEvent, people: dict) -> EventResponse:
+    def _event_response(
+        event: PreflightReviewEvent, people: dict, videos: Optional[dict] = None
+    ) -> EventResponse:
         return EventResponse(
             id=event.id,
             item_id=event.item_id,
@@ -553,6 +753,8 @@ class PreflightReviewService:
             author=people.get(event.author_user_id),
             source=event.source,
             created_at=event.created_at,
+            video_key=(videos or {}).get(event.video_id) if event.video_id else None,
+            time_s=event.time_s,
         )
 
     @staticmethod
@@ -605,6 +807,7 @@ class PreflightReviewService:
     ) -> ItemResponse:
         part_keys = {p.id: p.key for p in review.parts}
         plate_keys = {p.id: p.key for s in review.slice_files for p in s.plates}
+        video_keys = {v.id: v.key for v in review.videos}
         return ItemResponse(
             id=item.id,
             kind=item.kind,
@@ -629,11 +832,13 @@ class PreflightReviewService:
                     object_name=a.object_name,
                     layer=a.layer,
                     label=a.label,
+                    video_key=video_keys.get(a.video_id) if a.video_id else None,
+                    time_s=a.time_s,
                 )
                 for a in item.anchors
             ],
             events=[
-                self._event_response(e, people)
+                self._event_response(e, people, video_keys)
                 for e in sorted(item.events, key=lambda e: (e.created_at, str(e.id)))
             ],
         )
@@ -646,8 +851,11 @@ class PreflightReviewService:
         )
         return self._item_response(item, review, people)
 
-    async def event_response(self, event: PreflightReviewEvent) -> EventResponse:
-        return self._event_response(event, await self._people([event.author_user_id]))
+    async def event_response(
+        self, event: PreflightReviewEvent, review: Optional[PreflightReview] = None
+    ) -> EventResponse:
+        videos = {v.id: v.key for v in review.videos} if review is not None else {}
+        return self._event_response(event, await self._people([event.author_user_id]), videos)
 
     async def _counts(self, review_ids: list[uuid.UUID]) -> dict:
         counts: dict = defaultdict(lambda: defaultdict(StatusCounts))
@@ -708,9 +916,10 @@ class PreflightReviewService:
         return ReviewDetail(
             **summary.model_dump(),
             report_md=review.report_md,
+            sim_report_md=review.sim_report_md,
             counts_by_kind={
                 kind: by_kind.get(kind, StatusCounts())
-                for kind in ("finding", "suggestion", "question")
+                for kind in ("finding", "suggestion", "question", "note")
             },
             parts=[
                 self.part_response(p)
@@ -719,6 +928,10 @@ class PreflightReviewService:
             slice_files=[
                 self.slice_file_response(s)
                 for s in sorted(review.slice_files, key=lambda s: (s.sort_order, s.key))
+            ],
+            videos=[
+                self.video_response(v)
+                for v in sorted(review.videos, key=lambda v: (v.sort_order, v.key))
             ],
             items=[
                 self._item_response(i, review, people)

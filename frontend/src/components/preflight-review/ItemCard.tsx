@@ -5,6 +5,8 @@
  * shows the rule ids, the measured value, where it sits, its thread (replies
  * and decisions, oldest first) and, for members, the reply box and the
  * accept / reject / reopen actions. Each decision is kept in the history.
+ * While a simulation video is open (spec 013), a reply can be pinned at its
+ * current time, and a reply made at a time shows a chip that seeks there.
  */
 import { useState } from 'react'
 import { Bot, Check, MapPin, RotateCcw, X } from 'lucide-react'
@@ -12,7 +14,7 @@ import { Bot, Check, MapPin, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import type { ItemStatus, ReviewItem } from '@/types/preflightReview'
+import type { ItemStatus, ReviewItem, VideoMoment } from '@/types/preflightReview'
 
 import {
   KIND_TEXT,
@@ -21,6 +23,7 @@ import {
   STATUS_CLASS,
   STATUS_TEXT,
   eventHeadline,
+  formatTime,
   formatWhen,
   itemLabel,
 } from './reviewText'
@@ -35,7 +38,11 @@ export interface ItemCardProps {
   answers?: ReviewItem[]
   busy?: boolean
   onSelect: (item: ReviewItem) => void
-  onReply: (item: ReviewItem, body: string) => Promise<unknown>
+  onReply: (item: ReviewItem, body: string, at?: VideoMoment) => Promise<unknown>
+  /** The open video and its current time, to pin a reply there (spec 013). */
+  videoMoment?: VideoMoment | null
+  /** Seek a video to a reply's time. */
+  onSeek?: (videoKey: string, time: number) => void
   onDecide: (item: ReviewItem, status: ItemStatus, reason?: string) => Promise<unknown>
 }
 
@@ -61,7 +68,7 @@ export function ItemNumber({ item }: { item: ReviewItem }) {
   )
 }
 
-function Thread({ item }: { item: ReviewItem }) {
+function Thread({ item, onSeek }: { item: ReviewItem; onSeek?: ItemCardProps['onSeek'] }) {
   if (item.events.length === 0) {
     return <p className="text-xs text-muted-foreground">Pas encore de réponse.</p>
   }
@@ -77,6 +84,17 @@ function Thread({ item }: { item: ReviewItem }) {
               </span>
             )}
             <span>· {formatWhen(event.created_at)}</span>
+            {event.video_key && event.time_s != null && (
+              <button
+                type="button"
+                className="rounded bg-sky-100 px-1 text-sky-900 hover:underline dark:bg-sky-900 dark:text-sky-100"
+                onClick={() => onSeek?.(event.video_key as string, event.time_s as number)}
+                disabled={!onSeek}
+                title="Aller à ce moment de la vidéo"
+              >
+                ▶ à {formatTime(event.time_s)}
+              </button>
+            )}
           </p>
           {event.body && <p className="mt-1 whitespace-pre-wrap">{event.body}</p>}
         </li>
@@ -92,11 +110,14 @@ export function ItemCard({
   placeLabel,
   answers = [],
   busy = false,
+  videoMoment = null,
+  onSeek,
   onSelect,
   onReply,
   onDecide,
 }: ItemCardProps) {
   const [reply, setReply] = useState('')
+  const [pinned, setPinned] = useState(true)
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -192,7 +213,7 @@ export function ItemCard({
             </p>
           )}
 
-          <Thread item={item} />
+          <Thread item={item} onSeek={onSeek} />
 
           {canWrite && (
             <div className="space-y-2">
@@ -204,11 +225,22 @@ export function ItemCard({
                 onChange={(e) => setReply(e.target.value)}
                 className="min-h-16 text-sm"
               />
+              {videoMoment && (
+                <label className="flex items-center gap-1 text-xs">
+                  <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+                  Épingler la réponse à {formatTime(videoMoment.time_s)} de la vidéo
+                </label>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   disabled={busy || !reply.trim()}
-                  onClick={() => run(() => onReply(item, reply.trim()), () => setReply(''))}
+                  onClick={() =>
+                    run(
+                      () => onReply(item, reply.trim(), videoMoment && pinned ? videoMoment : undefined),
+                      () => setReply('')
+                    )
+                  }
                 >
                   Répondre
                 </Button>

@@ -15,7 +15,8 @@ import { KIND_TEXT, STATUS_TEXT } from './reviewText'
 
 export type StatusFilter = ItemStatus | 'all'
 
-interface ItemsPanelProps extends Pick<ItemCardProps, 'canWrite' | 'placeLabel' | 'onReply' | 'onDecide' | 'busy'> {
+interface ItemsPanelProps
+  extends Pick<ItemCardProps, 'canWrite' | 'placeLabel' | 'onReply' | 'onDecide' | 'busy' | 'videoMoment' | 'onSeek'> {
   items: ReviewItem[]
   /** All items of the review, to name the findings a suggestion answers. */
   allItems: ReviewItem[]

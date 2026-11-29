@@ -1,4 +1,4 @@
-"""Preflight review API (spec 012, contracts/api.md).
+"""Preflight review API (specs 012 and 013, contracts/api.md).
 
 Viewers read; members and above publish, reply and decide. Deciding (accept,
 reject, reopen) and deleting stay JWT-only: the operator decides, the agent
@@ -6,6 +6,7 @@ only reads the decisions back (`app/auth/api_token_policy.py`). Files are served
 only to signed-in users of the shop (``Cache-Control: private``).
 """
 
+import json
 from datetime import datetime
 from typing import Optional
 from uuid import UUID
@@ -31,6 +32,7 @@ from app.schemas.preflight_review import (
     FeedbackList,
     ItemResponse,
     ItemsIn,
+    NoteIn,
     PartResponse,
     PartsIn,
     ReplyIn,
@@ -39,6 +41,7 @@ from app.schemas.preflight_review import (
     ReviewList,
     ReviewUpdate,
     SliceFileResponse,
+    VideoResponse,
 )
 from app.services.preflight_review_service import PreflightReviewService, ReviewError
 
@@ -291,6 +294,146 @@ async def get_plate_image(
     return Response(content=content, media_type="image/png", headers=PRIVATE)
 
 
+def _json_field(raw: Optional[str], name: str, kind: type, limit: int = 1_000_000):
+    """A JSON form field of a multipart upload, of the given type, or None."""
+    if raw is None or raw == "":
+        return None
+    if len(raw) > limit:
+        raise HTTPException(status_code=422, detail=f"{name} is too large")
+    try:
+        value = json.loads(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"{name} is not valid JSON") from exc
+    if not isinstance(value, kind):
+        raise HTTPException(
+            status_code=422, detail=f"{name} must be a JSON {'object' if kind is dict else 'list'}"
+        )
+    return value
+
+
+@router.post(
+    PREFIX + "/{review_id}/videos",
+    response_model=VideoResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_video(
+    review_id: UUID,
+    request: Request,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+    file: UploadFile = File(...),
+    poster: Optional[UploadFile] = File(None),
+    key: str = Form(..., pattern=KEY_PATTERN),
+    label: str = Form(..., min_length=1, max_length=200),
+    variant: Optional[str] = Form(None, max_length=64),
+    variant_label: Optional[str] = Form(None, max_length=200),
+    scenario: Optional[str] = Form(None, max_length=64),
+    sort_order: int = Form(0),
+    duration_s: Optional[float] = Form(None, ge=0),
+    fps: Optional[float] = Form(None, gt=0, le=1000),
+    results: Optional[str] = Form(None),
+    events: Optional[str] = Form(None),
+    fea: Optional[str] = Form(None),
+    camera: Optional[str] = Form(None),
+) -> VideoResponse:
+    """Upload a rendered simulation scenario (mp4) with what the simulation recorded."""
+    fields = {
+        "results": _json_field(results, "results", dict),
+        "events": _json_field(events, "events", list),
+        "fea": _json_field(fea, "fea", list),
+        "camera": _json_field(camera, "camera", dict),
+    }
+    service = _service(request, db, tenant, user)
+    try:
+        review = await service.get(review_id)
+        video = await service.add_video(
+            review,
+            key=key,
+            label=label,
+            upload=file,
+            variant=variant,
+            variant_label=variant_label,
+            scenario=scenario,
+            sort_order=sort_order,
+            duration_s=duration_s,
+            fps=fps,
+            poster=poster,
+            **fields,
+        )
+    except ReviewError as exc:
+        raise _error(exc) from exc
+    await db.commit()
+    await db.refresh(video)
+    return service.video_response(video)
+
+
+@router.get(PREFIX + "/{review_id}/videos/{key}/file")
+async def get_video_file(
+    review_id: UUID,
+    key: str,
+    request: Request,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    db: TenantDB,
+) -> Response:
+    """A simulation video, as uploaded."""
+    service = _service(request, db, tenant, user)
+    try:
+        review = await service.get(review_id)
+        content, filename = await service.open_video(review, key)
+    except ReviewError as exc:
+        raise _error(exc) from exc
+    headers = {**PRIVATE, "Content-Disposition": f'inline; filename="{filename}"'}
+    return Response(content=content, media_type="video/mp4", headers=headers)
+
+
+@router.get(PREFIX + "/{review_id}/videos/{key}/poster")
+async def get_video_poster(
+    review_id: UUID,
+    key: str,
+    request: Request,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    db: TenantDB,
+) -> Response:
+    """The poster image of a simulation video."""
+    service = _service(request, db, tenant, user)
+    try:
+        review = await service.get(review_id)
+        content, media_type = await service.open_video_poster(review, key)
+    except ReviewError as exc:
+        raise _error(exc) from exc
+    return Response(content=content, media_type=media_type, headers=PRIVATE)
+
+
+@router.post(
+    PREFIX + "/{review_id}/notes",
+    response_model=ItemResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_note(
+    review_id: UUID,
+    data: NoteIn,
+    request: Request,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> ItemResponse:
+    """Add a note (N1, N2…), e.g. at the current time of a video; its text opens its thread."""
+    service = _service(request, db, tenant, user)
+    try:
+        review = await service.get(review_id)
+        note = await service.add_note(review, data)
+        note_id = note.id
+    except ReviewError as exc:
+        raise _error(exc) from exc
+    await db.commit()
+    return await service.item_response(review, note_id)
+
+
 @router.post(
     PREFIX + "/{review_id}/items",
     response_model=list[ItemResponse],
@@ -338,12 +481,12 @@ async def reply_to_item(
     service = _service(request, db, tenant, user)
     try:
         review = await service.get(review_id)
-        event = await service.reply(review, item_id, data.body)
+        event = await service.reply(review, item_id, data.body, data.video_key, data.time_s)
     except ReviewError as exc:
         raise _error(exc) from exc
     await db.commit()
     await db.refresh(event)
-    return await service.event_response(event)
+    return await service.event_response(event, review)
 
 
 @router.post(PREFIX + "/{review_id}/items/{item_id}/decision", response_model=ItemResponse)

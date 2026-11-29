@@ -7,6 +7,7 @@ export const KIND_TEXT: Record<ItemKind, { one: string; many: string; letter: st
   finding: { one: 'Constat', many: 'Constats', letter: 'C' },
   suggestion: { one: 'Suggestion', many: 'Suggestions', letter: 'S' },
   question: { one: 'Question', many: 'Questions ouvertes', letter: 'Q' },
+  note: { one: 'Note', many: 'Notes', letter: 'N' },
 }
 
 export const SEVERITY_TEXT: Record<Severity, string> = {
@@ -92,4 +93,41 @@ export const WARNING_TEXT: Record<string, string> = {
 
 export function warningText(msg: string): string {
   return WARNING_TEXT[msg] ?? msg
+}
+
+/** "0:03,1" from seconds (tenths), for video times. */
+export function formatTime(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds)) return '—'
+  const tenths = Math.round(seconds * 10)
+  const m = Math.floor(tenths / 600)
+  const s = (tenths % 600) / 10
+  return `${m}:${s.toFixed(1).padStart(4, '0').replace('.', ',')}`
+}
+
+/** "41,3 N", "3,2 mm": a simulation reading with its unit; "—" when absent. */
+export function formatValue(value: number | null | undefined, unit: string, digits = 1): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return `${value.toLocaleString('fr-FR', { maximumFractionDigits: digits })} ${unit}`
+}
+
+/** The scenarios of `sim.py`, in the order they are shown. */
+export const SCENARIO_ORDER = ['porter', 'balancer_avant', 'balancer_vertical', 'lacher', 'plier']
+
+export const SCENARIO_TEXT: Record<string, string> = {
+  porter: 'Porter',
+  balancer_avant: 'Balancer vers l’avant',
+  balancer_vertical: 'Balancer verticalement',
+  lacher: 'Lâcher',
+  plier: 'Plier',
+}
+
+export const SIM_EVENT_TEXT: Record<string, string> = {
+  peak: 'Pic',
+  release: 'Relâche',
+  lost: 'Charge perdue',
+  fold: 'Pliage',
+}
+
+export function scenarioText(scenario: string | null | undefined, fallback: string): string {
+  return (scenario && SCENARIO_TEXT[scenario]) || fallback
 }

@@ -1,11 +1,11 @@
 /**
- * Preflight visual reviews (spec 012), mirroring `backend/app/schemas/preflight_review.py`.
+ * Preflight visual reviews (specs 012 and 013), mirroring `backend/app/schemas/preflight_review.py`.
  */
 
 export type Vector3 = [number, number, number]
 export type PartKind = 'unit' | 'part'
 export type Placement = 'assembly' | 'standalone'
-export type ItemKind = 'finding' | 'suggestion' | 'question'
+export type ItemKind = 'finding' | 'suggestion' | 'question' | 'note'
 export type Severity = 'blocking' | 'high' | 'medium' | 'low' | 'info'
 export type ItemStatus = 'open' | 'accepted' | 'rejected'
 
@@ -76,6 +76,55 @@ export interface ReviewAnchor {
   object_name: string | null
   layer: number | null
   label: string | null
+  /** A moment of a simulation video (spec 013). */
+  video_key?: string | null
+  time_s?: number | null
+}
+
+/** One FEA row of `fea.json`, as the simulation wrote it. */
+export interface FeaRow {
+  name: string
+  force_n?: number | null
+  von_mises_mpa_p995?: number | null
+  allowable_mpa?: number | null
+  margin?: number | null
+  max_disp_mm?: number | null
+}
+
+/** A timed event of a scenario: a peak, a release, a lost payload, a fold. */
+export interface SimEvent {
+  t: number
+  kind: string
+  label?: string | null
+  pivot?: string | null
+  value_n?: number | null
+}
+
+export interface SimResults {
+  grip_peak_n?: number | null
+  pivot_peak_n?: Record<string, number>
+  payloads?: Record<string, { drift_mm?: number | null; lost?: boolean | null }>
+  fold_distance_mm?: number | null
+}
+
+/** A rendered simulation scenario (spec 013). */
+export interface ReviewVideo {
+  id: string
+  key: string
+  label: string
+  variant: string | null
+  variant_label: string | null
+  scenario: string | null
+  sort_order: number
+  original_filename: string | null
+  file_size: number
+  has_poster: boolean
+  duration_s: number | null
+  fps: number | null
+  camera: Record<string, unknown> | null
+  results: SimResults
+  events: SimEvent[]
+  fea: FeaRow[]
 }
 
 export interface ReviewEvent {
@@ -88,6 +137,8 @@ export interface ReviewEvent {
   author: PersonRef | null
   source: 'app' | 'agent'
   created_at: string
+  video_key?: string | null
+  time_s?: number | null
 }
 
 export interface ReviewItem {
@@ -129,15 +180,23 @@ export interface ReviewSummary {
 
 export interface ReviewDetail extends ReviewSummary {
   report_md: string | null
-  counts_by_kind: Record<ItemKind, StatusCounts>
+  sim_report_md?: string | null
+  counts_by_kind: Partial<Record<ItemKind, StatusCounts>>
   parts: ReviewPart[]
   slice_files: ReviewSliceFile[]
+  videos?: ReviewVideo[]
   items: ReviewItem[]
 }
 
 export interface ReviewList {
   items: ReviewSummary[]
   total: number
+}
+
+/** Where a reply or a note was made in a video. */
+export interface VideoMoment {
+  video_key: string
+  time_s: number
 }
 
 export interface DecisionInput {
