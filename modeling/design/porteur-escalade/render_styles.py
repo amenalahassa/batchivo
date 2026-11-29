@@ -25,7 +25,8 @@ STYLES = {
     "D_sommet": ("D · Sommet", "montants en pics, silhouette de montagne",
                  {"cadre": "#f1f1ee", "bras": "#2f6b4a", "modules": "#e4e6e1"}),
 }
-B_COLS = {"cadre": "#3b3f45", "bras": "#f07a1a", "modules": "#5b6068", "sangle": "#d8cfb8"}
+B_COLS = {"cadre": "#3b3f45", "bras": "#f07a1a", "modules": "#5b6068", "sangle": "#d8cfb8",
+          "obj_bag": "#f3efe6", "obj_bottle": "#4f9ad6", "obj_phone": "#1c1c1e", "obj_earbuds": "#fafafa"}
 MOTIFS = {
     "M_topo": ("1 · Courbes de niveau", "fentes qui suivent les lignes d'un sommet", B_COLS),
     "M_crete": ("2 · Crête", "silhouettes de sommets (celles de D), en rangées", B_COLS),
@@ -36,7 +37,8 @@ STYLES.update(MOTIFS)
 VIEWS = {"iso": ((420, -560, 420), (0, 0, 75)), "dessus": ((60, -120, 700), (0, 0, 75)),
          "detail": ((330, -330, 260), (95, -80, 125)), "face": ((260, -620, 260), (-20, -110, 55)),
          "genou": ((150, -95, 90), (81, -8, 12)),
-         "sangle": ((620, -380, 330), (0, 0, 140))}
+         "sangle": ((620, -380, 330), (0, 0, 140)),
+         "contexte": ((640, -200, 330), (0, 15, 90))}
 
 
 def mesh(shape, tol=0.15):
@@ -46,7 +48,7 @@ def mesh(shape, tol=0.15):
     return pv.PolyData(pts, faces).compute_normals(feature_angle=35)
 
 
-def render(style, view, out, size=(900, 700)):
+def render(style, view, out, size=(900, 700), zoom=None):
     _, _, cols = STYLES[style]
     pl = pv.Plotter(off_screen=True, window_size=size)
     pl.set_background("#ffffff")
@@ -65,7 +67,7 @@ def render(style, view, out, size=(900, 700)):
         pl.camera.zoom(2.6)
     else:
         pl.reset_camera()
-        pl.camera.zoom(1.15)
+        pl.camera.zoom(zoom or 1.15)
     pl.enable_anti_aliasing("ssaa")
     pl.screenshot(str(out))
     pl.close()
@@ -100,7 +102,7 @@ def board(out, styles=None, views=("iso", "dessus", "detail"), title=None):
             ax.set_xticks([]), ax.set_yticks([])
             for sp in ax.spines.values():
                 sp.set_visible(False)
-            ax.set_title({"iso": "vue 3/4", "dessus": "dessus (plateau)", "detail": "détail montant", "face": "face avant (module)", "genou": "genou (clip)", "sangle": "sangle en Y"}[v], fontsize=10)
+            ax.set_title({"iso": "vue 3/4", "dessus": "dessus (plateau)", "detail": "détail montant", "face": "face avant (module)", "genou": "genou (clip)", "sangle": "sangle en Y", "contexte": "en situation"}[v], fontsize=10)
         axs[r][0].set_ylabel(f"{name}\n{desc}", fontsize=13, rotation=0, ha="right", va="center", labelpad=10)
     fig.suptitle(title or "Porteur pliable escalade v4 : propositions de style (géométrie fonctionnelle identique)",
                  fontsize=15)
