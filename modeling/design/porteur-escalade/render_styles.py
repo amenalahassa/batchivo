@@ -25,8 +25,16 @@ STYLES = {
     "D_sommet": ("D · Sommet", "montants en pics, silhouette de montagne",
                  {"cadre": "#f1f1ee", "bras": "#2f6b4a", "modules": "#e4e6e1"}),
 }
+B_COLS = {"cadre": "#3b3f45", "bras": "#f07a1a", "modules": "#5b6068"}
+MOTIFS = {
+    "M_topo": ("1 · Courbes de niveau", "fentes qui suivent les lignes d'un sommet", B_COLS),
+    "M_crete": ("2 · Crête", "silhouettes de sommets (celles de D), en rangées", B_COLS),
+    "M_prises": ("3 · Prises", "formes de prises posées comme sur un pan", B_COLS),
+    "M_mousqueton": ("4 · Mousqueton", "contours de mousquetons, doigt marqué", B_COLS),
+}
+STYLES.update(MOTIFS)
 VIEWS = {"iso": ((420, -560, 420), (0, 0, 75)), "dessus": ((60, -120, 700), (0, 0, 75)),
-         "detail": ((330, -330, 260), (95, -80, 125))}
+         "detail": ((330, -330, 260), (95, -80, 125)), "face": ((260, -620, 260), (-20, -110, 55))}
 
 
 def mesh(shape, tol=0.15):
@@ -49,6 +57,8 @@ def render(style, view, out, size=(900, 700)):
     pl.camera_position = [pos, focal, (0, 0, 1)]
     if view == "detail":
         pl.camera.zoom(1.6)
+    elif view == "face":
+        pl.camera.zoom(1.9)
     else:
         pl.reset_camera()
         pl.camera.zoom(1.15)
@@ -60,7 +70,7 @@ def render(style, view, out, size=(900, 700)):
 def main():
     DST.mkdir(parents=True, exist_ok=True)
     only = [a for a in sys.argv[1:] if not a.startswith("--")] or list(STYLES)
-    if "--board" in sys.argv:
+    if "--board" in sys.argv or "--motif-board" in sys.argv:
         return
     for st in only:
         for v in VIEWS:
@@ -72,22 +82,23 @@ if __name__ == "__main__":
     main()
 
 
-def board(out):
+def board(out, styles=None, views=("iso", "dessus", "detail"), title=None):
     """Planche : une ligne par style (iso, dessus, détail), titre et description."""
     import matplotlib.image as mpimg
     import matplotlib.pyplot as plt
 
-    fig, axs = plt.subplots(len(STYLES), 3, figsize=(15, 4.2 * len(STYLES)))
-    for r, (st, (title, desc, cols)) in enumerate(STYLES.items()):
-        for c, v in enumerate(VIEWS):
+    styles = styles or {k: v for k, v in STYLES.items() if k not in MOTIFS}
+    fig, axs = plt.subplots(len(styles), len(views), figsize=(5 * len(views), 4.2 * len(styles)))
+    for r, (st, (name, desc, cols)) in enumerate(styles.items()):
+        for c, v in enumerate(views):
             ax = axs[r][c]
             ax.imshow(mpimg.imread(DST / f"{st}_{v}.png"))
             ax.set_xticks([]), ax.set_yticks([])
             for sp in ax.spines.values():
                 sp.set_visible(False)
-            ax.set_title({"iso": "vue 3/4", "dessus": "dessus", "detail": "détail montant"}[v], fontsize=10)
-        axs[r][0].set_ylabel(f"{title}\n{desc}", fontsize=13, rotation=0, ha="right", va="center", labelpad=10)
-    fig.suptitle("Porteur pliable escalade v4 : propositions de style (géométrie fonctionnelle identique)",
+            ax.set_title({"iso": "vue 3/4", "dessus": "dessus (plateau)", "detail": "détail montant", "face": "face avant (module)"}[v], fontsize=10)
+        axs[r][0].set_ylabel(f"{name}\n{desc}", fontsize=13, rotation=0, ha="right", va="center", labelpad=10)
+    fig.suptitle(title or "Porteur pliable escalade v4 : propositions de style (géométrie fonctionnelle identique)",
                  fontsize=15)
     fig.tight_layout()
     fig.savefig(out, dpi=90)
@@ -95,3 +106,6 @@ def board(out):
 
 if __name__ == "__main__" and "--board" in sys.argv:
     board(DST.parent / "styles_v4.png")
+if __name__ == "__main__" and "--motif-board" in sys.argv:
+    board(DST.parent / "motifs_v4.png", MOTIFS, ("iso", "face", "dessus"),
+          "Style retenu (formes A, couleurs B) : motifs d'ajours escalade à choisir")

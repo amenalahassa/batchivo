@@ -33,6 +33,7 @@ from build123d import (  # noqa: E402
     extrude,
     fillet,
 )
+import porteur_escalade_v4_geom as G  # noqa: E402
 from porteur_escalade_v4_geom import (  # noqa: E402
     ARMS,
     FACE_OF,
@@ -127,8 +128,8 @@ def gourde():
     return SOLIDS["module_gourde"] + bridge - Pos(0, yb, p["floor"]["value"] + h / 2) * Cylinder(rb_in, h)
 
 
-KIND = {"face": "face", "bras": "maillon", "plateau": "plateau du sac", "module_tel": "module téléphone",
-        "module_ecouteurs": "module écouteurs", "module_gourde": "module gourde",
+KIND = {"face": "face", "bras": "maillon", "plateau": "plateau du sac",
+        "module_avant": "module téléphone et écouteurs", "module_gourde": "module gourde",
         "boucle": "boucle de sangle"}
 
 
@@ -221,7 +222,9 @@ def module_truss(m, n):
     """Rangée de triangles alternés ajourés dans la paroi extérieure des poches."""
     if n == "module_gourde":
         return m
-    o = {"module_tel": mod["phone"], "module_ecouteurs": mod["earbuds"]}[n]
+    o = {"module_avant": mod["phone"]}.get(n)
+    if o is None:
+        return m
     fl_ = p["floor"]["value"]
     wall_h = fl_ + p["wall_height_ratio"]["value"] * o["height"]
     bb = m.bounding_box()
@@ -271,7 +274,9 @@ def mountain(m, n):
     """Silhouette de montagne ajourée dans la paroi extérieure des poches (pas dans la plaque)."""
     if n == "module_gourde":
         return m
-    o = {"module_tel": mod["phone"], "module_ecouteurs": mod["earbuds"]}[n]
+    o = {"module_avant": mod["phone"]}.get(n)
+    if o is None:
+        return m
     fl_ = p["floor"]["value"]
     wall_h = fl_ + p["wall_height_ratio"]["value"] * o["height"]
     bb = m.bounding_box()
@@ -283,12 +288,181 @@ def mountain(m, n):
     return m - cut
 
 
+# =================================================================================================
+# Motifs d'ajours « escalade » (style retenu : formes A, couleurs B ; motif à choisir)
+# Chaque générateur rend des polygones (u, v) qui remplissent un rectangle W × H centré en 0.
+# =================================================================================================
+import math  # noqa: E402
+import random  # noqa: E402
+
+
+def _arc_slot(curve, t0, t1, width, n=24):
+    """Fente de largeur `width` le long d'une courbe paramétrée (u(t), v(t)), t ∈ [t0, t1]."""
+    pts = [curve(t0 + (t1 - t0) * k / n) for k in range(n + 1)]
+    left, right = [], []
+    for k, (u, v) in enumerate(pts):
+        a, b = pts[max(k - 1, 0)], pts[min(k + 1, n)]
+        du, dv = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(du, dv) or 1.0
+        nu, nv = -dv / L * width / 2, du / L * width / 2
+        left.append((u + nu, v + nv))
+        right.append((u - nu, v - nv))
+    return left + right[::-1]
+
+
+def motif_topo(W, H):
+    """Courbes de niveau d'un sommet : fentes coupées de ponts pour que rien ne se détache."""
+    out = []
+    cx, cy = W * 0.12, -H * 0.05
+    rmax = 0.5 * min(W, H) * 0.95
+    for k in range(1, 6):
+        r0 = rmax * k / 5.4
+
+        def c(t, r0=r0, k=k):
+            r = r0 * (1 + 0.13 * math.sin(3 * t + k * 0.5) + 0.06 * math.sin(5 * t + 1.3))
+            return (cx + r * math.cos(t) * W / min(W, H), cy + r * math.sin(t) * H / min(W, H) * 0.95)
+        gap = 0.45 if k > 1 else 0.9
+        for j in range(3):
+            t0 = j * 2 * math.pi / 3 + gap / 2 + k * 0.4
+            out.append(_arc_slot(c, t0, t0 + 2 * math.pi / 3 - gap, 2.4, 40))
+    return [o for o in out if all(abs(u) < W / 2 - 1 and abs(v) < H / 2 - 1 for u, v in o)]
+
+
+def _peak(x, base, h):
+    return [(x - base / 2, 0), (x - base * 0.18, h * 0.75), (x - base * 0.05, h * 0.5),
+            (x + base * 0.15, h), (x + base / 2, 0)]
+
+
+def motif_crete(W, H):
+    """Ligne de crête : silhouettes de sommets de tailles variées, en rangées."""
+    out, rows = [], max(1, int(H // 34))
+    rh = H / rows
+    for r in range(rows):
+        x, k = -W / 2 + 3, 0
+        while True:
+            base = (22, 30, 18, 26)[(k + r) % 4] * min(1.0, rh / 34)
+            if x + base > W / 2 - 3:
+                break
+            h = base * (0.75 if k % 2 else 0.95)
+            y0 = -H / 2 + r * rh + (rh - h) / 2
+            out.append([(u, v + y0) for u, v in _peak(x + base / 2, base, h)])
+            x += base + 3.5
+            k += 1
+    return out
+
+
+def motif_prises(W, H, seed=7):
+    """Prises d'escalade : formes douces et irrégulières, posées comme sur un pan."""
+    rnd = random.Random(seed)
+    out, step = [], 19.0
+    nx, ny = max(1, int(W // step)), max(1, int(H // step))
+    for i in range(nx):
+        for j in range(ny):
+            r0 = rnd.uniform(4.0, 6.5)
+            cx = -W / 2 + step * (i + 0.5) + rnd.uniform(-2.5, 2.5) + (W - nx * step) / 2
+            cy = -H / 2 + step * (j + 0.5) + rnd.uniform(-2.5, 2.5) + (H - ny * step) / 2
+            a, b, p1, p2 = rnd.uniform(0.15, 0.3), rnd.uniform(0.05, 0.15), rnd.uniform(0, 6), rnd.uniform(0, 6)
+            ang = rnd.uniform(0, math.pi)
+            pts = []
+            for k in range(28):
+                t = 2 * math.pi * k / 28
+                r = r0 * (1 + a * math.sin(2 * t + p1) + b * math.sin(3 * t + p2))
+                u, v = r * math.cos(t) * 1.25, r * math.sin(t) * 0.85
+                pts.append((cx + u * math.cos(ang) - v * math.sin(ang), cy + u * math.sin(ang) + v * math.cos(ang)))
+            out.append(pts)
+    return out
+
+
+def motif_mousqueton(W, H):
+    """Mousquetons en D : contour en fente, doigt (ouverture) marqué par une coupure."""
+    out = []
+    h = min(H - 6, 34.0)
+    w_ = h * 0.62
+    cols = max(1, int((W - 4) // (w_ + 5)))
+    x0 = -(cols - 1) * (w_ + 5) / 2
+
+    def d_shape(t, xc):
+        # super-ellipse asymétrique : dos droit à gauche, ventre large à droite
+        c, s_ = math.cos(t), math.sin(t)
+        u = (abs(c) ** 0.55) * math.copysign(1, c) * w_ / 2 * (1.15 if c > 0 else 0.85)
+        v = (abs(s_) ** 0.8) * math.copysign(1, s_) * h / 2 * (1 - 0.12 * max(c, 0))
+        return (xc + u, v)
+    for k in range(cols):
+        xc = x0 + k * (w_ + 5)
+        tilt = 1 if k % 2 else -1
+        pts = _arc_slot(lambda t, xc=xc: d_shape(t, xc), 0.35, 2 * math.pi - 0.35, 2.2, 60)
+        out.append([(u, v * 1.0 + tilt * 0.0) for u, v in pts])
+        gate = _arc_slot(lambda t, xc=xc: d_shape(t, xc), -0.2, 0.2, 2.2, 6)
+        out.append(gate)
+    return out
+
+
+MOTIFS = {"topo": motif_topo, "crete": motif_crete, "prises": motif_prises, "mousqueton": motif_mousqueton}
+
+
+def _cutters(polys, place, depth):
+    tools = []
+    for pts in polys:
+        try:
+            tools.append(place * extrude(Polygon(*pts, align=None), amount=depth, both=True))
+        except Exception:  # noqa: BLE001 — polygone dégénéré : on le saute
+            pass
+    return tools
+
+
+def cut_each(shape, tools):
+    """Retire les outils un par un ; un outil qui casse le solide (vide, invalide, morcelé) est sauté."""
+    vol = shape.volume
+    for tl in tools:
+        try:
+            out = shape - tl
+        except Exception:  # noqa: BLE001
+            continue
+        sols = out.solids()
+        if len(sols) == 1 and out.is_valid and 0.5 * vol < out.volume < shape.volume:
+            shape = sols[0]
+    return shape
+
+
+def cut_tray(t, motif):
+    bb = t.bounding_box()
+    W, H = 2 * (G.tx - 14), 2 * (G.ty - 14)
+    tools = _cutters(MOTIFS[motif](W, H), Pos(0, 0, (G.tray_z0 + G.tray_z1) / 2), G.fl)
+    return cut_each(t, tools)
+
+
+def cut_module(m, n, motif):
+    """Ajours dans la paroi extérieure : poche du téléphone et étage haut des écouteurs."""
+    if n != "module_avant":
+        return m
+    fl_, rr = G.fl, G.ratio
+    y = -(G.plate1 + G.ph_iy + w / 2)
+    zones = [(G.x_ph0 + w + 5, G.x_ph0 + G.ph_ix + w - 5, fl_ + 5, fl_ + rr * mod["phone"]["height"] - 5, y)]
+    yb = -(G.plate1 + G.bd_iy + w / 2)
+    zt = G.z_bd2 + rr * mod["earbuds"]["height"]
+    zones.append((G.x_bd0 + w + 4, G.x_bd0 + G.bd_ix + w - 4, G.z_bd2 + 3, zt - 3, yb))
+    tools = []
+    for x0, x1, z0, z1, yy in zones:
+        W, H = x1 - x0, z1 - z0
+        if W < 10 or H < 10:
+            continue
+        place = Pos((x0 + x1) / 2, yy, (z0 + z1) / 2) * Rot(90, 0, 0)
+        tools += _cutters(MOTIFS[motif](W, H), place, w + 1)
+    return cut_each(m, tools)
+
+
+def motif_style(motif):
+    return {"post": post_round, "tray": lambda t: cut_tray(tray_round(t), motif),
+            "module": lambda m, n: cut_module(module_round(m, n), n, motif)}
+
+
 STYLES = {
     "A_prise": {"post": post_round, "tray": tray_round, "module": module_round},
     "B_alpin": {"post": post_chamfer, "tray": tray_truss, "module": module_truss},
     "C_mousqueton": {"extras": carabiners},
     "D_sommet": {"post": post_peak, "module": mountain},
 }
+MOTIF_STYLES = {f"M_{k}": motif_style(k) for k in MOTIFS}
 COLOR_GROUP = {"face": "cadre", "bras": "bras", "plateau": "cadre", "module": "modules",
                "boucle": "bras"}
 
@@ -325,7 +499,9 @@ def main():
     if "--styles" in sys.argv:
         sd = OUT / "styles"
         sd.mkdir(exist_ok=True)
-        for st in STYLES:
+        todo = MOTIF_STYLES if "--motifs" in sys.argv else STYLES
+        STYLES.update(MOTIF_STYLES)
+        for st in todo:
             groups = {}
             for shape, label in build(st):
                 groups.setdefault(group_of(label), []).append(shape)

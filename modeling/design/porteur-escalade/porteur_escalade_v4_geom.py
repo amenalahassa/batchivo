@@ -146,9 +146,14 @@ if cheek:
 
 
 # modules : plaque arrière + crochets dans les fentes haute et basse + poche
-def hooks(part, f, xs):
+def hooks(part, f, xs, top=True):
     for x in xs:
         z = z_top + web_mid
+        if not top:
+            k0, k1 = ys(f, Yw_in + cl, Yw_out + cl)
+            block(part, R(x - hook_len / 2, k0, x + hook_len / 2, k1), web_mid - hook_h / 2,
+                  web_mid + hook_h / 2)
+            continue
         t0, t1 = ys(f, Yw_in - 2 * w, Yw_out + cl)
         block(part, R(x - hook_len / 2, t0, x + hook_len / 2, t1), z - hook_h / 2, z + hook_h / 2)
         l0, l1 = ys(f, Yw_in - 2 * w, Yw_in - cl)
@@ -177,17 +182,43 @@ def pocket(part, f, x0, ix, iy, wall_h, xs):
     return (x0 + w + cl, ys(f, plate1 + cl, plate1 + iy - cl))
 
 
-# téléphone et écouteurs devant (f = −1), gourde derrière (f = +1) ; les fentes sont les mêmes
+def tower(part, f, x0, ix, iy, ih, lip, xs):
+    """Tour à deux étages contre la face f : un boîtier par étage. L'étage bas s'ouvre en façade
+    au-dessus d'une lèvre ; le dos ne monte qu'au haut de la tour (ergots bas seulement)."""
+    x1 = x0 + ix + 2 * w
+    z_mid = fl + ih                       # dessous du plancher intermédiaire
+    z_up = z_mid + fl                     # fond de l'étage haut
+    top = z_up + ratio * buds["height"]
+    b0, b1 = ys(f, plate0, plate1)
+    block(part, R(x0, b0, x1, b1), 0, top)
+    y0, y1 = ys(f, plate1, plate1 + iy + w)
+    block(part, R(x0, y0, x1, y1), 0, fl)
+    block(part, R(x0, y0, x1, y1), z_mid, z_up)
+    block(part, R(x0, y0, x0 + w, y1), fl, top)
+    block(part, R(x1 - w, y0, x1, y1), fl, top)
+    o0, o1 = ys(f, plate1 + iy, plate1 + iy + w)
+    block(part, R(x0, o0, x1, o1), fl, fl + lip)            # lèvre de l'étage bas
+    block(part, R(x0, o0, x1, o1), z_up, top)               # façade de l'étage haut
+    hooks(part, f, xs, top=False)
+    return x0 + w + cl, ys(f, plate1 + cl, plate1 + iy - cl), z_up
+
+
+# module avant (téléphone + écouteurs, une seule pièce, choix utilisateur 2026-11-29) : poche du
+# téléphone à gauche ; à droite, tour des écouteurs à deux étages. Gourde derrière (f = +1).
 ph_ix, ph_iy = phone["footprint"][1] + 2 * cl, phone["footprint"][0] + 2 * cl
 bd_ix, bd_iy = buds["footprint"][1] + 2 * cl, buds["footprint"][0] + 2 * cl
+lip = v4["earbud_lip"]["value"]
+bd_ih = buds["height"] + lip + 2 * cl     # le boîtier passe au-dessus de la lèvre puis descend
 x_ph0 = -Xb + w
-xph, yph = pocket("module_tel", -1, x_ph0, ph_ix, ph_iy, fl + ratio * phone["height"],
+xph, yph = pocket("module_avant", -1, x_ph0, ph_ix, ph_iy, fl + ratio * phone["height"],
                   [x for x in slot_x if x < 0])
-x_bd0 = x_ph0 + ph_ix + 2 * w + p["module_gap"]["value"]
-xbd, ybd = pocket("module_ecouteurs", -1, x_bd0, bd_ix, bd_iy, fl + ratio * buds["height"],
-                  [x for x in slot_x if x > x_bd0 + hook_len / 2])
+x_bd0 = x_ph0 + ph_ix + w                 # paroi partagée avec la poche du téléphone
+xbd, ybd, z_bd2 = tower("module_avant", -1, x_bd0, bd_ix, bd_iy, bd_ih, lip,
+                        [x for x in slot_x if x > 0])
 OBJS["phone"] = [(R(xph, yph[0], xph + phone["footprint"][1], yph[1]), fl, fl + phone["height"])]
-OBJS["earbuds"] = [(R(xbd, ybd[0], xbd + buds["footprint"][1], ybd[1]), fl, fl + buds["height"])]
+OBJS["earbuds_1"] = [(R(xbd, ybd[0], xbd + buds["footprint"][1], ybd[1]), fl, fl + buds["height"])]
+OBJS["earbuds_2"] = [(R(xbd, ybd[0], xbd + buds["footprint"][1], ybd[1]), z_bd2,
+                      z_bd2 + buds["height"])]
 
 rb_in = bottle["footprint"][0] / 2 + cl
 rb_out = rb_in + w
@@ -199,7 +230,7 @@ hooks("module_gourde", 1, [x for x in slot_x if abs(x) + hook_len / 2 <= rb_out]
 OBJS["bottle"] = [(C(0, yb, bottle["footprint"][0] / 2), fl, fl + bottle["height"])]
 OBJS["bag"] = [(C(0, 0, bag["footprint"][0] / 2), bag_z0, bag_z1)]
 
-MODULES = ("module_tel", "module_ecouteurs", "module_gourde")
+MODULES = ("module_avant", "module_gourde")
 POSTS = [n for n in PARTS if n.startswith("montant")]
 
 
@@ -254,7 +285,7 @@ def plan(blocks):
 y_front = (yph[0] + yph[1]) / 2
 fp_, fo_ = section("Y", 0.0, POSTS)
 fa_, fao_ = section("Y", y_front, POSTS)
-cp_, co_ = section("X", 0.0, POSTS + ["module_ecouteurs"])
+cp_, co_ = section("X", 0.0, POSTS + ["module_avant"])
 VIEWS = {
     "face": {"axes": ("X", "Z"), "parts": fp_, "objects": fo_},
     "face_avant": {"axes": ("X", "Z"), "parts": fa_, "objects": fao_},
@@ -296,16 +327,15 @@ FOLDED = {
 
 SERVES = {
     "R1": ["plateau", "barre_haut_av", "barre_haut_ar", "bras_haut_g", "bras_haut_d"],
-    "R2": ["module_tel"],
+    "R2": ["module_avant"],
     "R3": ["module_gourde"],
-    "R4": ["module_ecouteurs"],
+    "R4": ["module_avant"],
     "R5": ["bras_bas_g", "bras_bas_d", "bras_haut_g", "bras_haut_d",
            "barre_bas_av", "barre_bas_ar", "barre_haut_av", "barre_haut_ar"],
     "R6": ["barre_haut_ar"],
     "R7": ["plateau"],
     "R8": ["barre_bas_av", "barre_bas_ar", "barre_haut_av", "barre_haut_ar"],
-    "I1": ["plateau", "barre_haut_av", "barre_haut_ar", "module_tel", "module_ecouteurs",
-           "module_gourde"],
+    "I1": ["plateau", "barre_haut_av", "barre_haut_ar", "module_avant", "module_gourde"],
     "I2": ["barre_haut_ar"],
 }
 HANDLE = "barre_haut_ar"
@@ -324,7 +354,8 @@ for n, (s, z0, z1) in ARMS.items():
 JOINTS["face_arriere"] = {"kind": "slide", "parts": [n for n, f in FACE_OF.items() if f > 0],
                           "direction": (0, -1, 0), "travel": round(2 * (Yw_out - Yfold), 1)}
 
-masses = {"bag": bag["mass"], "bottle": bottle["mass"], "phone": phone["mass"], "earbuds": buds["mass"]}
+masses = {"bag": bag["mass"], "bottle": bottle["mass"], "phone": phone["mass"],
+          "earbuds_1": buds["mass"], "earbuds_2": buds["mass"]}
 M = sum(masses.values())
 cg = tuple(sum(masses[k] * VIEWS["dessus"]["objects"][k].center().__getattribute__(a) for k in masses) / M
            for a in ("X", "Y"))
@@ -340,6 +371,8 @@ OPEN_ITEMS = [
     "(gourde pleine) ; largeur de sangle ?",
     "modules : crochet en haut dans la fente de la barre haute, ergot en bas dans la fente basse ; "
     "verrouillage contre l'arrachement à éprouver",
+    f"module avant : étage bas des écouteurs ouvert en façade au-dessus d'une lèvre de {lip:.0f} mm ; "
+    f"le boîtier y a {bd_ih - buds['height']:.1f} mm de jeu vertical (passage de la lèvre) : cale souple ?",
     "plié : plateau et modules retirés ; les deux U se ferment l'un contre l'autre",
 ]
 
