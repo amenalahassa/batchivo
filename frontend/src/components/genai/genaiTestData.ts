@@ -1,5 +1,10 @@
 /** Builders for the generative AI component tests (spec 008). */
-import type { CapabilitiesResponse, GenAIAsset, GenerationJob } from '@/types/genai'
+import type {
+  CapabilitiesResponse,
+  GenAIAsset,
+  GenerationJob,
+  LibraryItem,
+} from '@/types/genai'
 
 export function anAsset(overrides: Partial<GenAIAsset> = {}): GenAIAsset {
   const id = overrides.id ?? 'asset-1'
@@ -96,5 +101,23 @@ export function capabilities(connected = true): CapabilitiesResponse {
         shows_real_item: true,
       },
     ],
+  }
+}
+
+export function aLibraryItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
+  return {
+    id: 'lib-1',
+    name: 'Phone',
+    description: 'black smartphone',
+    tags: ['object'],
+    asset: anAsset({ id: 'photo-1' }),
+    cutout: anAsset({ id: 'cut-1' }),
+    ai_generated: true,
+    shows_real_item: false,
+    source_job_id: 'job-1',
+    source_capability: 'concept_image',
+    created_at: '2026-11-29T10:00:00Z',
+    updated_at: '2026-11-29T10:00:00Z',
+    ...overrides,
   }
 }

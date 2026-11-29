@@ -212,3 +212,127 @@ async def test_the_confirmation_is_described_by_the_job_flag(mcp_client):
     assert "shows_real_item=false" in adopt
     assert "from a sketch" in adopt
     assert "shows_real_item" in tools["get_generation_job"].description
+
+
+# ============================================
+# Object library (spec 016)
+# ============================================
+
+ITEM = "77777777-7777-4777-8777-777777777777"
+CUTOUT = "99999999-9999-4999-8999-999999999999"
+
+
+async def test_library_tools_scopes(mcp_client):
+    read_only = await _tool_names(mcp_client, ["read"])
+    assert "list_library_objects" in read_only
+    assert "add_library_object" not in read_only
+    assert "add_library_object" in await _tool_names(mcp_client, ["genai"])
+
+
+async def test_list_library_objects_sends_the_filters(mock_api, mcp_client):
+    route = mock_api.get("/genai/library").respond(
+        200, json={"items": [{"id": ITEM, "name": "Phone"}], "total": 1}
+    )
+    async with mcp_client(["read"]) as client:
+        result = await client.call_tool(
+            "list_library_objects", {"q": "phone", "tag": "prop", "limit": 10}
+        )
+    assert result_json(result)["total"] == 1
+    params = route.calls.last.request.url.params
+    assert (params["q"], params["tag"], params["limit"], params["skip"]) == (
+        "phone",
+        "prop",
+        "10",
+        "0",
+    )
+
+
+async def test_add_library_object_by_ids(mock_api, mcp_client):
+    route = mock_api.post("/genai/library").respond(201, json={"id": ITEM, "name": "Phone"})
+    async with mcp_client(["genai"]) as client:
+        result = await client.call_tool(
+            "add_library_object",
+            {
+                "name": "Phone",
+                "asset_id": ASSET,
+                "cutout_asset_id": CUTOUT,
+                "tags": ["object", "phone"],
+            },
+        )
+    assert result_json(result)["id"] == ITEM
+    assert json.loads(route.calls.last.request.content) == {
+        "asset_id": ASSET,
+        "name": "Phone",
+        "tags": ["object", "phone"],
+        "cutout_asset_id": CUTOUT,
+        "ai_generated": False,
+    }
+
+
+async def test_add_library_object_uploads_files_first(mock_api, mcp_client, tmp_path):
+    photo = tmp_path / "bottle.png"
+    photo.write_bytes(PNG)
+    cut = tmp_path / "bottle_cut.png"
+    cut.write_bytes(PNG)
+    uploads = mock_api.post("/genai/uploads")
+    uploads.side_effect = [
+        httpx.Response(201, json={"id": ASSET}),
+        httpx.Response(201, json={"id": CUTOUT}),
+    ]
+    added = mock_api.post("/genai/library").respond(201, json={"id": ITEM})
+    async with mcp_client(["genai"]) as client:
+        result = await client.call_tool(
+            "add_library_object",
+            {
+                "name": "Bottle",
+                "file_path": str(photo),
+                "cutout_file_path": str(cut),
+                "ai_generated": True,
+            },
+        )
+    assert result_json(result)["id"] == ITEM
+    assert uploads.call_count == 2
+    sent = json.loads(added.calls.last.request.content)
+    assert (sent["asset_id"], sent["cutout_asset_id"], sent["ai_generated"]) == (
+        ASSET,
+        CUTOUT,
+        True,
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"name": "Phone"},
+        {"name": "Phone", "asset_id": ASSET, "file_path": "x.png"},
+        {"name": "Phone", "asset_id": ASSET, "cutout_asset_id": CUTOUT, "cutout_file_path": "c"},
+    ],
+)
+async def test_add_library_object_needs_exactly_one_picture(mock_api, mcp_client, args):
+    async with mcp_client(["genai"]) as client:
+        result = await client.call_tool("add_library_object", args)
+    assert "asset id or a file path" in result_error(result)
+
+
+async def test_add_library_object_missing_file(mock_api, mcp_client, tmp_path):
+    async with mcp_client(["genai"]) as client:
+        result = await client.call_tool(
+            "add_library_object", {"name": "Phone", "file_path": str(tmp_path / "none.png")}
+        )
+    assert "No file at" in result_error(result)
+
+
+async def test_add_library_object_duplicate_reaches_the_agent(mock_api, mcp_client):
+    mock_api.post("/genai/library").respond(
+        409,
+        json={
+            "detail": {
+                "code": "already_in_library",
+                "message": f"This picture is already in the library as {ITEM}",
+            }
+        },
+    )
+    async with mcp_client(["genai"]) as client:
+        result = await client.call_tool("add_library_object", {"name": "Phone", "asset_id": ASSET})
+    error = result_error(result)
+    assert "already_in_library" in error and ITEM in error

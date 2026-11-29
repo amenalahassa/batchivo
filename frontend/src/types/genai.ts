@@ -81,6 +81,52 @@ export interface GenAIAsset {
   created_at: string
 }
 
+/** An object of the shop's library: a named reference picture and its cut-out (spec 016). */
+export interface LibraryItem {
+  id: string
+  name: string
+  description: string | null
+  tags: string[]
+  asset: GenAIAsset
+  cutout: GenAIAsset | null
+  ai_generated: boolean
+  shows_real_item: boolean
+  source_job_id: string | null
+  source_capability: Capability | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LibraryItemList {
+  items: LibraryItem[]
+  total: number
+}
+
+export interface LibraryItemCreate {
+  asset_id: string
+  name: string
+  description?: string | null
+  tags?: string[]
+  cutout_asset_id?: string | null
+  /** For an upload: it is AI-made, so it never shows the real item. */
+  ai_generated?: boolean
+}
+
+export interface LibraryItemUpdate {
+  name?: string
+  description?: string | null
+  tags?: string[]
+  /** `null` removes the cut-out. */
+  cutout_asset_id?: string | null
+}
+
+export interface LibraryListParams {
+  q?: string
+  tag?: string
+  skip?: number
+  limit?: number
+}
+
 export interface GenerationJob {
   id: string
   capability: Capability

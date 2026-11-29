@@ -169,6 +169,53 @@ class PlatformGenaiUpdate(BaseModel):
     platform_token_allowed: bool
 
 
+class LibraryItemCreate(BaseModel):
+    """Add a stored picture (a generation result or an upload) to the object library (016)."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    asset_id: uuid.UUID
+    name: str = Field(..., min_length=1, max_length=120)
+    description: Optional[str] = Field(None, max_length=2000)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+    cutout_asset_id: Optional[uuid.UUID] = None
+    #: For an upload: the operator says it is AI-made (it then never shows the real item).
+    ai_generated: bool = False
+
+
+class LibraryItemUpdate(BaseModel):
+    """Change an object; an explicit ``cutout_asset_id: null`` removes the cut-out."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    description: Optional[str] = Field(None, max_length=2000)
+    tags: Optional[list[str]] = Field(None, max_length=20)
+    cutout_asset_id: Optional[uuid.UUID] = None
+
+
+class LibraryItemResponse(BaseModel):
+    """An object of the library with both pictures and its provenance."""
+
+    id: uuid.UUID
+    name: str
+    description: Optional[str] = None
+    tags: list[str] = Field(default_factory=list)
+    asset: GenAIAssetResponse
+    cutout: Optional[GenAIAssetResponse] = None
+    ai_generated: bool
+    shows_real_item: bool
+    source_job_id: Optional[uuid.UUID] = None
+    source_capability: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class LibraryItemList(BaseModel):
+    items: list[LibraryItemResponse]
+    total: int
+
+
 __all__ = [
     "AdoptRequest",
     "AdoptResponse",
@@ -181,6 +228,10 @@ __all__ = [
     "GenerationJobList",
     "GenerationJobResponse",
     "JobTarget",
+    "LibraryItemCreate",
+    "LibraryItemList",
+    "LibraryItemResponse",
+    "LibraryItemUpdate",
     "Money",
     "PlatformGenaiSettings",
     "PlatformGenaiUpdate",

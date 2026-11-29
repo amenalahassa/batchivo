@@ -12,6 +12,8 @@ import type {
   GenerationJob,
   GenerationJobCreate,
   JobListParams,
+  LibraryItemCreate,
+  LibraryListParams,
   ReplicateSettingsUpdate,
 } from '@/types/genai'
 
@@ -25,6 +27,7 @@ export const genaiKeys = {
   job: (jobId: string) => ['genai', 'job', jobId] as const,
   estimate: (req: GenerationJobCreate | null) => ['genai', 'estimate', req] as const,
   blob: (path: string | null | undefined) => ['genai', 'blob', path] as const,
+  library: (params: LibraryListParams) => ['genai', 'library', params] as const,
 }
 
 /** The `{code, message}` of a refused request, or a generic one. */
@@ -197,6 +200,31 @@ export function useAdoptAsset() {
 
 export function useUploadInput() {
   return useMutation({ mutationFn: (file: File) => genaiApi.upload(file) })
+}
+
+// ---------------------------------------------------------------------- object library (016)
+
+/** The shop's object library, searched by words or filtered by one tag. */
+export function useLibrary(params: LibraryListParams, enabled = true) {
+  const query = useQuery({
+    queryKey: genaiKeys.library(params),
+    queryFn: () => genaiApi.listLibrary(params),
+    enabled,
+  })
+  return {
+    items: query.data?.items ?? [],
+    total: query.data?.total ?? 0,
+    isLoading: query.isLoading,
+    error: query.error,
+  }
+}
+
+export function useAddToLibrary() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: LibraryItemCreate) => genaiApi.addToLibrary(data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['genai', 'library'] }),
+  })
 }
 
 /** A request's estimated cost, refreshed 400 ms after the request stops changing. */

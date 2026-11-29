@@ -12,6 +12,11 @@ import type {
   GenerationJobCreate,
   GenerationJobList,
   JobListParams,
+  LibraryItem,
+  LibraryItemCreate,
+  LibraryItemList,
+  LibraryItemUpdate,
+  LibraryListParams,
   PlatformGenaiSettings,
   ReplicateConnectionTest,
   ReplicateSettings,
@@ -48,6 +53,18 @@ export const genaiApi = {
 
   adopt: (assetId: string, data: AdoptRequest) =>
     apiClient.post<AdoptResponse>(`${BASE}/assets/${assetId}/adopt`, data),
+
+  listLibrary: (params: LibraryListParams = {}) =>
+    apiClient.get<LibraryItemList>(`${BASE}/library`, { params }),
+
+  getLibraryItem: (itemId: string) => apiClient.get<LibraryItem>(`${BASE}/library/${itemId}`),
+
+  addToLibrary: (data: LibraryItemCreate) => apiClient.post<LibraryItem>(`${BASE}/library`, data),
+
+  updateLibraryItem: (itemId: string, data: LibraryItemUpdate) =>
+    apiClient.patch<LibraryItem>(`${BASE}/library/${itemId}`, data),
+
+  removeLibraryItem: (itemId: string) => apiClient.delete<void>(`${BASE}/library/${itemId}`),
 
   /** Path of a stored file; fetch it with `getBlob` (files are never public). */
   assetFilePath: (assetId: string, variant: 'full' | 'thumb' = 'full') =>

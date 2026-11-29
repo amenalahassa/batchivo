@@ -95,6 +95,13 @@ class NotFound(GenAIError):
     http_status = 404
 
 
+class AlreadyInLibrary(GenAIError):
+    """The picture is already an object of the library (feature 016)."""
+
+    code = "already_in_library"
+    http_status = 409
+
+
 class QueueUnavailable(GenAIError):
     """The job could not be handed to a worker."""
 
@@ -104,6 +111,7 @@ class QueueUnavailable(GenAIError):
 
 __all__ = [
     "AlreadyAdopted",
+    "AlreadyInLibrary",
     "BudgetExceeded",
     "ConcurrencyLimit",
     "GenAIError",

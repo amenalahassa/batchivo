@@ -1,4 +1,6 @@
-"""Generative AI tools: capabilities, estimate, jobs, outputs and adoption (spec 008 over 010).
+"""Generative AI tools: capabilities, estimate, jobs, outputs, adoption and the object library.
+
+Specs 008 and 016 over 010.
 
 Every tool forwards to the 008 API, which does the work and the checks: the
 budget and concurrency limits, the tenant's own Replicate token, the role, and
@@ -36,8 +38,15 @@ async def call_api_json(operation: Any) -> dict[str, Any]:
     """An API call whose JSON the tool reads itself; a failure becomes a tool error."""
     try:
         return await operation
-    except (BatchivoApiError, BatchivoUnreachable) as exc:
+    except (BatchivoApiError, BatchivoUnreachable, FileNotFoundError) as exc:
         raise ToolError(str(exc)) from None
+
+
+def _one_of(what: str, asset_id: Optional[str], file_path: Optional[str], required: bool) -> None:
+    if asset_id and file_path:
+        raise ToolError(f"Give the {what} as an asset id or a file path, not both.")
+    if required and not (asset_id or file_path):
+        raise ToolError(f"Give the {what} as an asset id or a file path.")
 
 
 def build_tools(client: BatchivoClient) -> list[ToolSpec]:
@@ -132,6 +141,46 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         )
         return await call_api(client.post(f"/genai/assets/{asset_id}/adopt", json=body))
 
+    async def _asset_id(asset_id: Optional[str], file_path: Optional[str]) -> Optional[str]:
+        if file_path:
+            uploaded = await call_api_json(client.upload("/genai/uploads", "file", file_path))
+            return str(uploaded["id"])
+        return asset_id
+
+    async def list_library_objects(
+        q: Optional[str] = None,
+        tag: Optional[str] = None,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> Any:
+        params = {"q": q, "tag": tag, "skip": skip, "limit": limit}
+        return await call_api(client.get("/genai/library", params=params))
+
+    async def add_library_object(
+        name: str,
+        asset_id: Optional[str] = None,
+        file_path: Optional[str] = None,
+        description: Optional[str] = None,
+        tags: Optional[list[str]] = None,
+        cutout_asset_id: Optional[str] = None,
+        cutout_file_path: Optional[str] = None,
+        ai_generated: bool = False,
+    ) -> Any:
+        _one_of("picture", asset_id, file_path, required=True)
+        _one_of("cut-out", cutout_asset_id, cutout_file_path, required=False)
+        body = with_extra(
+            {
+                "asset_id": await _asset_id(asset_id, file_path),
+                "name": name,
+                "description": description,
+                "tags": tags,
+                "cutout_asset_id": await _asset_id(cutout_asset_id, cutout_file_path),
+                "ai_generated": ai_generated,
+            },
+            None,
+        )
+        return await call_api(client.post("/genai/library", json=body))
+
     return [
         read_tool(
             "list_generation_capabilities",
@@ -194,6 +243,26 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "a result made from one or from a sketch) needs confirm_not_real_item=true, after "
             "telling the operator it does not show the real item.",
             adopt_generation_output,
+            scope="genai",
+        ),
+        read_tool(
+            "list_library_objects",
+            "List the shop's object library: named reference pictures (a phone, a bottle...) "
+            "with tags, their cut-out (background removed) and provenance (ai_generated, "
+            "shows_real_item, source job). Search words in name, description and tags with q, "
+            "or filter by one tag. Use an object as a generation input with "
+            "{'type': 'asset', 'id': <asset.id or cutout.id>} in input_assets.",
+            list_library_objects,
+        ),
+        write_tool(
+            "add_library_object",
+            "Add a picture to the shop's object library with a name, description and tags: "
+            "either an existing generation output or upload (asset_id) or a local image file "
+            "(file_path, uploaded first). Optionally link its cut-out the same way "
+            "(cutout_asset_id or cutout_file_path). For an uploaded file made by AI, set "
+            "ai_generated=true: it is then marked as not showing a real item. Refused when "
+            "the picture is already in the library.",
+            add_library_object,
             scope="genai",
         ),
     ]

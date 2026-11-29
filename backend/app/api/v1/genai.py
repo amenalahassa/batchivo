@@ -40,6 +40,10 @@ from app.schemas.genai import (
     GenerationJobList,
     GenerationJobResponse,
     JobTarget,
+    LibraryItemCreate,
+    LibraryItemList,
+    LibraryItemResponse,
+    LibraryItemUpdate,
     PriceInfo,
     UserRef,
 )
@@ -47,6 +51,7 @@ from app.services.genai import catalog
 from app.services.genai.adoption import AdoptionService, AdoptTarget
 from app.services.genai.capabilities import Capability
 from app.services.genai.errors import GenAIError, InputInvalid
+from app.services.genai.library import LibraryEntry, LibraryService
 from app.services.genai.service import GenAIService, JobRequest
 from app.services.genai.webhooks import handle_replicate_webhook
 
@@ -364,6 +369,107 @@ async def adopt_asset(
     )
 
 
+# ----------------------------------------------------------------------- object library (016)
+
+
+def library_response(entry: LibraryEntry) -> LibraryItemResponse:
+    item = entry.item
+    return LibraryItemResponse(
+        id=item.id,
+        name=item.name,
+        description=item.description,
+        tags=list(item.tags or []),
+        asset=asset_response(item.asset),
+        cutout=asset_response(item.cutout) if item.cutout else None,
+        ai_generated=entry.ai_generated,
+        shows_real_item=entry.shows_real_item,
+        source_job_id=entry.source_job_id,
+        source_capability=entry.source_capability,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+    )
+
+
+@router.get("/library", response_model=LibraryItemList)
+async def list_library_items(
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    db: TenantDB,
+    q: Optional[str] = Query(None, max_length=200),
+    tag: Optional[str] = Query(None, max_length=40),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+) -> LibraryItemList:
+    """The shop's object library, newest first, searched by words or filtered by a tag."""
+    entries, total = await LibraryService(db, tenant, user).search(
+        q=q, tag=tag, skip=skip, limit=limit
+    )
+    return LibraryItemList(items=[library_response(e) for e in entries], total=total)
+
+
+@router.post("/library", response_model=LibraryItemResponse, status_code=status.HTTP_201_CREATED)
+async def create_library_item(
+    data: LibraryItemCreate,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> LibraryItemResponse:
+    """Add a generation result or an upload to the object library."""
+    try:
+        entry = await LibraryService(db, tenant, user).create(**data.model_dump())
+    except GenAIError as exc:
+        raise _http(exc) from exc
+    return library_response(entry)
+
+
+@router.get("/library/{item_id}", response_model=LibraryItemResponse)
+async def get_library_item(
+    item_id: uuid.UUID, user: CurrentUser, tenant: CurrentTenant, db: TenantDB
+) -> LibraryItemResponse:
+    """One object of the library with its pictures and provenance."""
+    try:
+        entry = await LibraryService(db, tenant, user).get(item_id)
+    except GenAIError as exc:
+        raise _http(exc) from exc
+    return library_response(entry)
+
+
+@router.patch("/library/{item_id}", response_model=LibraryItemResponse)
+async def update_library_item(
+    item_id: uuid.UUID,
+    data: LibraryItemUpdate,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> LibraryItemResponse:
+    """Rename, describe, retag an object, or change or remove its cut-out."""
+    try:
+        entry = await LibraryService(db, tenant, user).update(
+            item_id, data.model_dump(exclude_unset=True)
+        )
+    except GenAIError as exc:
+        raise _http(exc) from exc
+    return library_response(entry)
+
+
+@router.delete("/library/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_library_item(
+    item_id: uuid.UUID,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> Response:
+    """Take an object out of the library; its pictures stay."""
+    try:
+        await LibraryService(db, tenant, user).delete(item_id)
+    except GenAIError as exc:
+        raise _http(exc) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 # ----------------------------------------------------------------------- webhook
 
 
@@ -391,4 +497,4 @@ async def replicate_webhook(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-__all__ = ["asset_response", "job_response", "router", "webhook_router"]
+__all__ = ["asset_response", "job_response", "library_response", "router", "webhook_router"]

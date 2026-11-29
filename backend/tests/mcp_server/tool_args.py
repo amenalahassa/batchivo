@@ -17,6 +17,8 @@ EXTRA_ARGUMENTS: dict[str, dict[str, Any]] = {
     "start_design_brief": {"idea_id": PLACEHOLDER_ID},
     # Spec 014: the codes themselves or a codes.yaml path.
     "update_preflight_review_codes": {"codes": {"model": {"code": "AB"}}},
+    # Spec 016: the picture as an asset id or a file path.
+    "add_library_object": {"asset_id": PLACEHOLDER_ID},
 }
 
 

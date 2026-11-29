@@ -48,7 +48,9 @@ import { AdoptConfirmDialog } from './AdoptConfirmDialog'
 import { AIBadge } from './AIBadge'
 import { GenAIAssetImage } from './GenAIAssetImage'
 import { JobStatusBadge } from './JobStatusBadge'
+import { LibraryPicker, type LibraryPick } from './LibraryPicker'
 import { MeshPreview } from './MeshPreview'
+import { SaveToLibrary } from './SaveToLibrary'
 import { CAPABILITY_LABELS, failureMessage, priceText, refusalMessage, usd } from './genaiText'
 import { useAdoptWithConfirmation } from './useAdoptWithConfirmation'
 
@@ -204,25 +206,35 @@ function GenerateForm({
     })
   }
 
-  const onUpload = async (file: File | undefined) => {
-    if (!file) return
-    const asset = await upload.mutateAsync(file)
+  /** An uploaded or library picture joins the candidates and is selected. */
+  const addCandidate = (asset: GenAIAsset, label: string) => {
     const candidate: InputCandidate = {
       ref: { type: 'asset', id: asset.id },
-      label: asset.original_filename || 'Uploaded image',
+      label,
       preview: (
         <GenAIAssetImage
           path={asset.thumbnail_path ?? asset.file_path}
-          alt="Uploaded image"
+          alt={label}
           className="h-full w-full"
         />
       ),
     }
-    setUploaded((current) => [...current, candidate])
+    const k = key(candidate.ref)
+    setUploaded((current) =>
+      candidates.some((c) => key(c.ref) === k) ? current : [...current, candidate]
+    )
     setSelected((current) =>
-      limit === 1 ? [key(candidate.ref)] : [...current, key(candidate.ref)].slice(0, limit)
+      limit === 1 ? [k] : current.includes(k) ? current : [...current, k].slice(0, limit)
     )
   }
+
+  const onUpload = async (file: File | undefined) => {
+    if (!file) return
+    const asset = await upload.mutateAsync(file)
+    addCandidate(asset, asset.original_filename || 'Uploaded image')
+  }
+
+  const onLibraryPick = ({ asset, label }: LibraryPick) => addCandidate(asset, label)
 
   const start = () => {
     create.mutate(request, { onSuccess: (created) => setJobId(created.id) })
@@ -317,6 +329,7 @@ function GenerateForm({
                   )}
                   Upload
                 </button>
+                <LibraryPicker onPick={onLibraryPick} />
                 <input
                   ref={fileRef}
                   type="file"
@@ -595,6 +608,7 @@ function ResultCard({ output, adoptTarget, showsRealItem, onAdopted }: ResultCar
       {output.kind === 'image' && adoptTarget?.type !== 'product' && (
         <AddToProduct assetId={output.id} />
       )}
+      {output.kind === 'image' && <SaveToLibrary assetId={output.id} />}
       {error && <p className="text-xs text-destructive">{refusalMessage(error)}</p>}
       <AdoptConfirmDialog {...adopt.confirmDialog} />
     </div>

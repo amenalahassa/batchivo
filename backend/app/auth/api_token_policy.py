@@ -99,6 +99,12 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     ("POST", f"{_GENAI}.cancel_job"): "genai",
     ("POST", f"{_GENAI}.upload_input"): "genai",
     ("POST", f"{_GENAI}.adopt_asset"): "genai",
+    # Object library (spec 016): reads `read`; adding or editing an object `genai`, like
+    # an upload. Removing one is a DELETE and stays for signed-in people only.
+    ("GET", f"{_GENAI}.list_library_items"): "read",
+    ("GET", f"{_GENAI}.get_library_item"): "read",
+    ("POST", f"{_GENAI}.create_library_item"): "genai",
+    ("PATCH", f"{_GENAI}.update_library_item"): "genai",
     # Preflight foundations (spec 009): reads `read`, writes `write`. Deleting a
     # design brief has no row: it stays for signed-in people only (FR-028).
     ("GET", f"{_BRIEFS}.get_idea_brief"): "read",

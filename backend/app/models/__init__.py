@@ -17,6 +17,7 @@ from app.models.idea import Idea, IdeaEntry
 
 # Generative AI (feature 008)
 from app.models.generation_job import GenAIAdoption, GenAIAsset, GenerationJob
+from app.models.genai_library import GenAILibraryItem
 
 # Printers and printer-specific configurations
 from app.models.printer import Printer
@@ -177,6 +178,7 @@ __all__ = [
     "GenerationJob",
     "GenAIAsset",
     "GenAIAdoption",
+    "GenAILibraryItem",
     # Preflight foundations
     "DesignBrief",
     "DesignBriefRevision",

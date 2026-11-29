@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { render, screen, waitFor } from '@/test/test-utils'
 
 import { GenerateDialog } from './GenerateDialog'
-import { aJob, anAsset, capabilities } from './genaiTestData'
+import { aJob, aLibraryItem, anAsset, capabilities } from './genaiTestData'
 
 const api = vi.hoisted(() => ({
   capabilities: vi.fn(),
@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   cancelJob: vi.fn(),
   adopt: vi.fn(),
   upload: vi.fn(),
+  listLibrary: vi.fn(),
   getBlob: vi.fn(() => new Promise(() => {})),
 }))
 vi.mock('@/lib/api/genai', () => ({ genaiApi: api }))
@@ -197,6 +198,27 @@ describe('GenerateDialog', () => {
       'aria-pressed',
       'true'
     )
+  })
+
+  it('picks a library object as the input and sends its cut-out (spec 016)', async () => {
+    api.listLibrary.mockResolvedValue({
+      items: [aLibraryItem({ name: 'Phone', cutout: anAsset({ id: 'phone-cut' }) })],
+      total: 1,
+    })
+    api.createJob.mockResolvedValue(aJob({ capability: 'image_edit' }))
+    api.getJob.mockResolvedValue(aJob({ capability: 'image_edit', status: 'running' }))
+    await open({ capability: 'image_edit', defaultInputs: { instruction: 'on a table' } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Library' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Use the cut-out of Phone' }))
+    expect(await screen.findByRole('button', { name: 'Phone (cut-out)' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await waitFor(() => expect(api.createJob).toHaveBeenCalled())
+    expect(api.createJob.mock.calls[0][0].inputs.input_assets).toEqual([
+      { type: 'asset', id: 'phone-cut' },
+    ])
   })
 
   it('lets a concept pick reference images and sends them, one image per run', async () => {

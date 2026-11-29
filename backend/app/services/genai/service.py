@@ -97,6 +97,18 @@ def budget_of(tenant: Tenant) -> Optional[Decimal]:
 _STORED_IMAGE = re.compile(r"/uploads/(products|ideas|generations)/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+")
 
 
+def asset_shows_real_item(asset: GenAIAsset, job_shows_real_item: Optional[bool]) -> bool:
+    """Whether a stored picture shows the real item (FR-030), the one rule for every caller.
+
+    An output follows its job (``job_shows_real_item``; an unknown job does not). An upload
+    carries what its source said when it was imported (a sketch, a generation entry, an AI
+    product image, or an upload declared AI-made in the object library, 016).
+    """
+    if asset.source == "output":
+        return bool(job_shows_real_item)
+    return asset.shows_real_item
+
+
 def _is_stored_image(url: Optional[str]) -> bool:
     return bool(url) and ".." not in url and bool(_STORED_IMAGE.fullmatch(url))
 
@@ -271,7 +283,7 @@ class GenAIService:
             asset = await self.get_asset(ref.id)
             if asset.kind != "image":
                 raise InputInvalid("Only images can be used as inputs")
-            return asset, await self._asset_shows_real_item(asset)
+            return asset, await self.asset_shows_real_item(asset)
         if ref.type == "idea_entry":
             entry = await self.db.scalar(
                 select(IdeaEntry).where(IdeaEntry.id == ref.id, IdeaEntry.tenant_id == tid)
@@ -314,12 +326,11 @@ class GenAIService:
         )
         return bool(real)
 
-    async def _asset_shows_real_item(self, asset: GenAIAsset) -> bool:
-        if asset.source == "output":
-            return await self._job_shows_real_item(asset.job_id)
-        # An upload carries what its source said when it was imported (a sketch, a
-        # generation entry or an AI product image that does not show the real item).
-        return asset.shows_real_item
+    async def asset_shows_real_item(self, asset: GenAIAsset) -> bool:
+        job_real = (
+            await self._job_shows_real_item(asset.job_id) if asset.source == "output" else None
+        )
+        return asset_shows_real_item(asset, job_real)
 
     async def _entry_shows_real_item(self, entry: IdeaEntry) -> bool:
         if entry.kind == "sketch":
