@@ -97,7 +97,7 @@ def label(txt, x, y, size=4.0):
 
 
 frame = [s for n, s in SOLIDS.items()]
-objs3d = list(OBJ_SOLIDS.values())
+objs3d = list(OBJ_SOLIDS.values()) + leg_solids()   # objets et sangle en traits fantômes
 GAP = 70
 
 # FACE (regard vers +Y) ---------------------------------------------------------------------------
@@ -140,6 +140,7 @@ CALLOUTS = [
     ("module_tel", (x_ph0 + 20, -(plate1 + ph_iy + w), fl + 50), "5 module téléphone"),
     ("module_ecouteurs", (x_bd0 + 40, -(plate1 + bd_iy + w), fl + 60), "6 module écouteurs (2 étages)"),
     ("module_gourde", (rb_out, yb, fl + 80), "7 module gourde"),
+    ("anneaux_sangle", (Xb + pw / 2, y_ring, z_ring), "8 patte de sangle en Y, réglable"),
 ]
 cx, cy = X4 + W4 / 2, Y4 + H4 / 2
 for i, (_, pt, txt) in enumerate(CALLOUTS):

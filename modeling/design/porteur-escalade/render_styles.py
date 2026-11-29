@@ -25,7 +25,7 @@ STYLES = {
     "D_sommet": ("D · Sommet", "montants en pics, silhouette de montagne",
                  {"cadre": "#f1f1ee", "bras": "#2f6b4a", "modules": "#e4e6e1"}),
 }
-B_COLS = {"cadre": "#3b3f45", "bras": "#f07a1a", "modules": "#5b6068"}
+B_COLS = {"cadre": "#3b3f45", "bras": "#f07a1a", "modules": "#5b6068", "sangle": "#d8cfb8"}
 MOTIFS = {
     "M_topo": ("1 · Courbes de niveau", "fentes qui suivent les lignes d'un sommet", B_COLS),
     "M_crete": ("2 · Crête", "silhouettes de sommets (celles de D), en rangées", B_COLS),
@@ -35,7 +35,8 @@ MOTIFS = {
 STYLES.update(MOTIFS)
 VIEWS = {"iso": ((420, -560, 420), (0, 0, 75)), "dessus": ((60, -120, 700), (0, 0, 75)),
          "detail": ((330, -330, 260), (95, -80, 125)), "face": ((260, -620, 260), (-20, -110, 55)),
-         "genou": ((150, -95, 90), (81, -8, 12))}
+         "genou": ((150, -95, 90), (81, -8, 12)),
+         "sangle": ((620, -380, 330), (0, 0, 140))}
 
 
 def mesh(shape, tol=0.15):
@@ -99,7 +100,7 @@ def board(out, styles=None, views=("iso", "dessus", "detail"), title=None):
             ax.set_xticks([]), ax.set_yticks([])
             for sp in ax.spines.values():
                 sp.set_visible(False)
-            ax.set_title({"iso": "vue 3/4", "dessus": "dessus (plateau)", "detail": "détail montant", "face": "face avant (module)", "genou": "genou (clip)"}[v], fontsize=10)
+            ax.set_title({"iso": "vue 3/4", "dessus": "dessus (plateau)", "detail": "détail montant", "face": "face avant (module)", "genou": "genou (clip)", "sangle": "sangle en Y"}[v], fontsize=10)
         axs[r][0].set_ylabel(f"{name}\n{desc}", fontsize=13, rotation=0, ha="right", va="center", labelpad=10)
     fig.suptitle(title or "Porteur pliable escalade v4 : propositions de style (géométrie fonctionnelle identique)",
                  fontsize=15)
@@ -114,4 +115,4 @@ if __name__ == "__main__" and "--motif-board" in sys.argv:
           "Style retenu (formes A, couleurs B) : motifs d'ajours escalade à choisir")
 if __name__ == "__main__" and "--final-board" in sys.argv:
     board(DST.parent / "design_v4_final.png", {"M_prises": ("Retenu", "formes A, couleurs B, prises", B_COLS)},
-          ("iso", "face", "genou"), "Porteur v4 : style retenu, module avant fusionné, clip du genou")
+          ("sangle", "face", "genou"), "Porteur v4 : style retenu, sangle en Y, modules, clip du genou")

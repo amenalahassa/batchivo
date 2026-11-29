@@ -102,6 +102,8 @@ def ys(f, a, b):
     return (-b, -a) if f < 0 else (a, b)
 
 
+tab = v4["strap_tab"]
+tab_t, tab_h, tab_hole = tab["thickness"], tab["height"], tab["hole"]
 LEVELS = (("bas", 0.0), ("haut", z_top))
 for f, fn in ((-1, "av"), (1, "ar")):
     for lv, z0 in LEVELS:
@@ -115,6 +117,10 @@ for f, fn in ((-1, "av"), (1, "ar")):
         y0, y1 = ys(f, hI, Yw_out)
         block(f"montant_{sn}_{fn}", R(s * Xb if s > 0 else -Xb - pw, y0,
                                       s * Xb + pw if s > 0 else -Xb, y1), 0, Z_max, f)
+        # oreille d'attache de la patte de sangle, ancrée 4 mm dans la tête du montant
+        xc = s * (Xb + pw / 2)
+        block(f"montant_{sn}_{fn}", R(xc - tab_t / 2, y0, xc + tab_t / 2, y1), Z_max - 4,
+              Z_max + tab_h, f)
 
 # bras à genou : maillon avant + maillon arrière, couche A à gauche, B à droite
 ARMS = {}
@@ -307,7 +313,7 @@ def fold_blocks(t=1.0):
     dxk = math.sqrt(Yp ** 2 - yk ** 2)
     fb = {}
     for n, bl in PARTS.items():
-        if n in MODULES or n == "plateau":
+        if n in MODULES or n in ("plateau", "anneaux_sangle"):
             continue
         if n in ARMS:
             s, z0, z1 = ARMS[n]
@@ -335,14 +341,14 @@ SERVES = {
     "R4": ["module_ecouteurs"],
     "R5": ["bras_bas_g", "bras_bas_d", "bras_haut_g", "bras_haut_d",
            "barre_bas_av", "barre_bas_ar", "barre_haut_av", "barre_haut_ar"],
-    "R6": ["barre_haut_ar"],
+    "R6": ["anneaux_sangle", "montant_g_av", "montant_d_av", "montant_g_ar", "montant_d_ar"],
     "R7": ["plateau"],
     "R8": ["barre_bas_av", "barre_bas_ar", "barre_haut_av", "barre_haut_ar"],
     "I1": ["plateau", "barre_haut_av", "barre_haut_ar", "module_tel", "module_ecouteurs",
            "module_gourde"],
-    "I2": ["barre_haut_ar"],
+    "I2": ["anneaux_sangle"],
 }
-HANDLE = "barre_haut_ar"
+HANDLE = "anneaux_sangle"
 
 JOINTS = {}
 for n, (s, z0, z1) in ARMS.items():
@@ -364,6 +370,74 @@ M = sum(masses.values())
 cg = tuple(sum(masses[k] * VIEWS["dessus"]["objects"][k].center().__getattribute__(a) for k in masses) / M
            for a in ("X", "Y"))
 
+# --- Sangle : patte en Y de chaque côté, anneau au-dessus du CdG suspendu ----------------------
+# Le porteur suspendu s'arrête CdG sous l'anneau. Branche arrière fixe, branche avant réglée par
+# une boucle échelle : pour chaque chargement on calcule la longueur avant qui remet l'anneau à
+# l'aplomb du CdG (cadre compris), et la bascule si on ne la retouche pas après le réglage « plein ».
+rho = v4["frame_density"]["value"] * 1e-6      # kg/mm3
+_fm, _fy, _fz = 0.0, 0.0, 0.0
+for _n, _bl in PARTS.items():
+    for _fp, _z0, _z1 in _bl:
+        _m = _fp.area * (_z1 - _z0) * rho
+        _fm += _m
+        _fy += _m * _fp.center().Y
+        _fz += _m * (_z0 + _z1) / 2
+FRAME_MASS = _fm
+_omass = {"bag": bag["mass"], "bottle": bottle["mass"], "phone": phone["mass"],
+          "earbuds_1": buds["mass"], "earbuds_2": buds["mass"]}
+
+
+def load_cg(keys):
+    m, sy, sz = _fm, _fy, _fz
+    for k in keys:
+        fp, z0, z1 = OBJS[k][0]
+        m += _omass[k]
+        sy += _omass[k] * fp.center().Y
+        sz += _omass[k] * (z0 + z1) / 2
+    return m, sy / m, sz / m
+
+
+LOADS = {"plein": list(_omass), "sans gourde": [k for k in _omass if k != "bottle"],
+         "sac seul": ["bag"], "vide": []}
+y_tab = (hI + Yw_out) / 2
+z_eye = Z_max + tab_h / 2
+Lb = v4["bridle_back_leg"]["value"]
+
+
+def apex_for(y_a):
+    """Anneau à l'aplomb de y_a avec la branche arrière tendue : (y, z, longueur avant)."""
+    z_a = z_eye + math.sqrt(Lb ** 2 - (y_tab - y_a) ** 2)
+    return y_a, z_a, math.hypot(y_a + y_tab, z_a - z_eye)
+
+
+BRIDLE = {}
+_, cy_full, cz_full = load_cg(LOADS["plein"])
+y_ring, z_ring, Lf_full = apex_for(cy_full)
+for _k, _keys in LOADS.items():
+    _m, _cy, _cz = load_cg(_keys)
+    BRIDLE[_k] = {"masse": round(_m, 3), "cdg_y": round(_cy, 1),
+                  "branche_avant": round(apex_for(_cy)[2]),
+                  "bascule_sans_reglage": round(math.degrees(math.atan2(y_ring - _cy, z_ring - _cz)), 1)}
+for s in (-1, 1):
+    xc = s * (Xb + pw / 2)
+    block("anneaux_sangle", R(xc - 2, y_ring - 12.5, xc + 2, y_ring + 12.5), z_ring - 2, z_ring + 2)
+VIEWS["dessus"]["parts"]["anneaux_sangle"] = plan(PARTS["anneaux_sangle"])   # vue de dessus
+
+
+def leg_solids():
+    """Branches de sangle (non imprimées) : rubans de 25 × 1 mm, pour les vues."""
+    from build123d import Box as _Box
+
+    out = []
+    for s in (-1, 1):
+        xc = s * (Xb + pw / 2)
+        for yt in (-y_tab, y_tab):
+            L = math.hypot(y_ring - yt, z_ring - z_eye)
+            ang = math.degrees(math.atan2(z_ring - z_eye, y_ring - yt))
+            out.append(Pos(xc, (yt + y_ring) / 2, (z_eye + z_ring) / 2) * Rot(ang, 0, 0) * _Box(1, L, 25))
+    return out
+
+
 OPEN_ITEMS = [
     "ÉCART ACCEPTÉ (utilisateur, 2026-11-29) : pas de joues ; l'étage haut (barres et bras) tient "
     f"le sac de {z_top - tray_z1:.0f} à {top_ratio * bag['height']:.0f} mm, au-dessus de son centre de "
@@ -371,15 +445,17 @@ OPEN_ITEMS = [
     "partent de la moitié basse : il signale face:bag (bras) ; côté barres, 0,8",
     "genou : verrou par clip (choix utilisateur 2026-11-29) ; butée gardée en option pour une autre "
     "version ; maillons superposés (deux demi-épaisseurs) pour plier à plat",
-    f"sangle 25 mm (choix utilisateur) : accrochée aux bouts de la barre haute arrière, le porteur "
-    "bascule de 33° (plein) à 56° (sans gourde) ; proposé : 4 attaches en haut des montants + patte "
-    "en Y réglable de chaque côté (à valider)",
+    "sangle 25 mm, 4 attaches en haut des montants + patte en Y réglable de chaque côté (choix "
+    "utilisateur 2026-11-29) ; quincaillerie : anneau D, boucle échelle, 2 mini-mousquetons par côté",
     "modules : crochet en haut dans la fente de la barre haute, ergot en bas dans la fente basse ; "
     "verrouillage contre l'arrachement à éprouver",
     "module écouteurs : une seule paire de fentes sous lui (x = 60) : crochet haut + ergot bas ; "
     "jeu de rotation à éprouver",
     f"module écouteurs : deux étages identiques ; le boîtier entre au-dessus de la façade de l'étage bas "
     f"avec {bd_pass:.1f} mm de marge sous l'étage haut",
+    f"sangle : branche arrière {Lb:.0f} mm fixe ; branche avant {BRIDLE['plein']['branche_avant']} mm "
+    f"(plein) à {BRIDLE['sans gourde']['branche_avant']} mm (sans gourde), réglée à la boucle échelle ; "
+    f"sans réglage, bascule de {BRIDLE['sans gourde']['bascule_sans_reglage']}° sans gourde",
     "plié : plateau et modules retirés ; les deux U se ferment l'un contre l'autre",
 ]
 

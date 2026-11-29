@@ -88,7 +88,12 @@ def face(f, post=None):
     if post is not None:
         for s in (-1, 1):
             shapes.append(post(s, f))
+            fp, z0, z1 = PARTS[f"montant_{'g' if s < 0 else 'd'}_{fn}"][-1]   # oreille de sangle
+            shapes.append(Pos(0, 0, z0) * extrude(fp, amount=z1 - z0))
     shape = fuse(shapes)
+    for s in (-1, 1):                       # œil de l'oreille, axe X, pour le mousqueton
+        shape = shape - Pos(s * (Xb + pw / 2), f * G.y_tab, G.z_eye) * Rot(0, 90, 0) * Cylinder(
+            G.tab_hole / 2, pw + 4)
     for z0 in (0.0, z_top):
         for s in (-1, 1):
             shape = shape - bore(s * Xp, f * Yp, z0, z0 + H_ch)
@@ -535,6 +540,7 @@ def main():
             groups = {}
             for shape, label in build(st):
                 groups.setdefault(group_of(label), []).append(shape)
+            groups["sangle"] = G.leg_solids() + [SOLIDS["anneaux_sangle"]]   # non imprimé
             for g, shapes in groups.items():
                 export_step(Compound(children=shapes), str(sd / f"{st}_{g}.step"))
             print("style", st, {g: len(v) for g, v in groups.items()})
