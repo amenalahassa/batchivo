@@ -35,11 +35,30 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
      réutilise jamais un code retiré.
 4. Exécute, produis un aperçu et exporte le STEP (`<slug>.step`) et un STL de contrôle.
 5. Vérifie visuellement l'aperçu avec l'utilisateur ; corrige.
-6. Projet Onshape/FreeCAD au lieu d'un script : réécris les variables via onshape-mcp ou
+6. **Style, sur visuels** (quand le croquis est fonctionnel mais « basique ») : propose 3 ou 4
+   styles qui ne touchent pas aux cotes (formes des montants, congés, couleurs des bobines,
+   ajours), chacun en **planche de rendus couleur** de la vraie géométrie (pyvista hors écran,
+   une couleur par groupe de pièces, 3 vues : 3/4, dessus, détail). Un style est un dictionnaire
+   de paramètres dans le script, pas une copie du modèle. Fais choisir, combiner ou rejeter, puis
+   pour les motifs (ajours) une seconde planche sur le style retenu. Les options écartées restent
+   dans le script pour une autre version. Suis la boucle question → visuel → validation de
+   `concept`.
+7. **Tests de validation du modèle** à chaque révision, avant de rendre la main :
+   - relance `scripts/check_sketch.py --reqs <reqs> <script>` : K1–K8 doivent passer, ou leur
+     écart être accepté par écrit ; un échec révèle souvent un vrai défaut (bras qui ne se plie
+     pas à plat, porteur qui bascule) plus qu'une erreur de contrôle ;
+   - pour chaque élément porteur ajouté (oreille, attache, clip), un calcul à la main de la
+     charge et de la contrainte (×4 en sécurité) contre le matériau de `kb/materials.yaml`, noté
+     dans `plan.md` ; le chemin de charge complet reste à `simulate` ;
+   - `codes.py assign --previous codes.yaml` après toute retouche : une pièce retouchée garde son
+     code ;
+   - chaque correction du contrôle ou de l'outillage reçoit son test (`scripts/test_*.py`).
+8. Projet Onshape/FreeCAD au lieu d'un script : réécris les variables via onshape-mcp ou
    freecad-mcp, puis exporte le STEP.
-7. Mode Batchivo : ajoute le STEP comme **nouvelle version** du modèle, avec la note « générée par
+9. Mode Batchivo : ajoute le STEP comme **nouvelle version** du modèle, avec la note « générée par
    /preflight design depuis params.yaml ».
 
 ## Sortie
 
-Chemin du script et du STEP, aperçu, prochaine commande (`check`).
+Chemin du script et du STEP, aperçu, planches de style, résultat des tests de validation,
+prochaine commande (`check`).

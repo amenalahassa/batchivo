@@ -48,7 +48,8 @@ def mesh(shape, tol=0.15):
     return pv.PolyData(pts, faces).compute_normals(feature_angle=35)
 
 
-def render(style, view, out, size=(900, 700), zoom=None):
+def render(style, view, out, size=(900, 700), zoom=None, hide=()):
+    """hide : groupes chargés (même emprise, donc même caméra) mais invisibles."""
     _, _, cols = STYLES[style]
     pl = pv.Plotter(off_screen=True, window_size=size)
     pl.set_background("#ffffff")
@@ -56,7 +57,7 @@ def render(style, view, out, size=(900, 700), zoom=None):
         f = SRC / f"{style}_{g}.step"
         if f.exists():
             pl.add_mesh(mesh(import_step(str(f))), color=c, smooth_shading=True, specular=0.25,
-                        ambient=0.25, diffuse=0.8)
+                        ambient=0.25, diffuse=0.8, opacity=0.0 if g in hide else 1.0)
     pos, focal = VIEWS[view]
     pl.camera_position = [pos, focal, (0, 0, 1)]
     if view == "detail":
@@ -73,8 +74,70 @@ def render(style, view, out, size=(900, 700), zoom=None):
     pl.close()
 
 
+OBJ_NAMES = {"obj_bag": ["bag"], "obj_bottle": ["bottle"], "obj_phone": ["phone"],
+             "obj_earbuds": ["earbuds_1", "earbuds_2"]}
+
+
+def _camera(pl, view, zoom):
+    pos, focal = VIEWS[view]
+    pl.camera_position = [pos, focal, (0, 0, 1)]
+    pl.reset_camera()
+    pl.camera.zoom(zoom or 1.15)
+
+
+def object_masks(style, view, out_dir, size=(900, 700), zoom=None):
+    """Pour chaque objet porté : silhouette entière (<nom>_full.png) et partie visible derrière
+    le cadre (<nom>_vis.png), dans la caméra de render(style, view). Sert à composer des photos
+    d'objets sur le rendu (scripts/compose_objects.py du skill preflight)."""
+    from PIL import Image
+
+    _, _, cols = STYLES[style]
+    meshes = {g: mesh(import_step(str(SRC / f"{style}_{g}.step"))) for g in cols
+              if (SRC / f"{style}_{g}.step").exists()}
+    inst = {}
+    for g, names in OBJ_NAMES.items():
+        if g in meshes:
+            solids = import_step(str(SRC / f"{style}_{g}.step")).solids()
+            for n, s in zip(names, solids):
+                inst[n] = mesh(s)
+    palette = {n: ((37 * (i + 1)) % 256, (91 * (i + 1)) % 256, 200 - 30 * i)
+               for i, n in enumerate(inst)}
+
+    def shot(items):
+        pl = pv.Plotter(off_screen=True, window_size=size)
+        pl.set_background("#000000")
+        for m in meshes.values():  # même emprise que render() : même caméra
+            pl.add_mesh(m, color="#000000", lighting=False, opacity=0.0)
+        for m, c in items:
+            pl.add_mesh(m, color=[v / 255 for v in c], lighting=False)
+        _camera(pl, view, zoom)
+        img = pl.screenshot(None, return_img=True)
+        pl.close()
+        return img
+
+    frame = [(m, (0, 0, 0)) for g, m in meshes.items() if g not in OBJ_NAMES]
+    scene = shot(frame + [(m, palette[n]) for n, m in inst.items()])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for n, m in inst.items():
+        full = shot([(m, (255, 255, 255))]).max(axis=2) > 127
+        vis = (np.abs(scene.astype(int) - palette[n]).sum(axis=2) < 6) & full
+        Image.fromarray((full * 255).astype(np.uint8)).save(out_dir / f"{n}_full.png")
+        Image.fromarray((vis * 255).astype(np.uint8)).save(out_dir / f"{n}_vis.png")
+        print(n, "pixels visibles", int(vis.sum()), "/", int(full.sum()))
+
+
 def main():
     DST.mkdir(parents=True, exist_ok=True)
+    if "--masks" in sys.argv:  # render_styles.py --masks M_prises iso 1350x1050
+        st, v, wh, *z = [a for a in sys.argv[1:] if not a.startswith("--")]
+        size = tuple(int(x) for x in wh.split("x"))
+        zoom = float(z[0]) if z else None
+        render(st, v, DST / f"{st}_{v}_objets_{wh}.png", size=size, zoom=zoom)
+        # Fond de composition : le même rendu sans les volumes de substitution, pour qu'aucun
+        # bout de volume ne dépasse autour d'une photo d'objet plus étroite que lui.
+        render(st, v, DST / f"{st}_{v}_vide_{wh}.png", size=size, zoom=zoom, hide=OBJ_NAMES)
+        object_masks(st, v, DST / f"masques_{st}_{v}_{wh}", size=size, zoom=zoom)
+        return
     only = [a for a in sys.argv[1:] if not a.startswith("--")] or list(STYLES)
     if any(a.endswith("board") for a in sys.argv):
         return

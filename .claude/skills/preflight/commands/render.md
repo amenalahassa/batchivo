@@ -20,7 +20,14 @@ montre pas le produit réel.
 2. Rendus Blender : importe le STEP/STL final, matériau et couleur du filament retenu, éclairage
    studio, fond neutre ; une vue cotée avec les dimensions hors-tout.
 3. Retouches IA : **uniquement à la demande de l'utilisateur** (payant), en indiquant le coût
-   estimé si Batchivo le donne.
+   estimé si Batchivo le donne. Suis [`kb/images-ia.md`](../kb/images-ia.md) :
+   - toujours partir d'un rendu, jamais du texte seul ;
+   - mets les objets portés dans le rendu (volumes de substitution à leur place), sinon le modèle
+     les place lui-même, et mal ;
+   - pour des objets réalistes : bibliothèque d'objets détourés (`preflight/work/assets_objets/`),
+     composition locale avec `scripts/compose_objects.py` sur le rendu sans volumes, puis un seul
+     `image_edit` d'harmonisation ;
+   - compare le résultat au rendu : pièce, couleurs et emplacements doivent rester ceux du modèle.
 4. Chaque image garde son origine (`photo`, `render`, `ai`) ; mode Batchivo : adopte-la comme
    image produit avec cette origine.
 

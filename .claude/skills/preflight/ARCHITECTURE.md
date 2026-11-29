@@ -185,7 +185,9 @@ preflight/
 ├── kb/                          # base de connaissances = données, pas de code (versionnée en git)
 │   ├── rules/*.yaml
 │   ├── materials/*.yaml
-│   └── regulations/*.yaml
+│   ├── regulations/*.yaml
+│   └── images-ia.md             # prompts précis, photo guidée, composition, coûts
+├── work/assets_objets/          # bibliothèque d'objets détourés (asset_id Batchivo), partagée
 └── work/<model-id>/             # copie de travail, synchronisée avec Batchivo
     ├── intent.yaml, risk.md, plan.md, params.yaml
     ├── images/

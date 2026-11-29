@@ -93,7 +93,7 @@ Outils MCP `batchivo` à utiliser (préfixe `mcp__batchivo__`) :
 | Dossier de conception (intent, risk, plan, params, étapes) | `get_design_brief`, `update_design_brief` (champs `intent_yaml`, `risk_md`, `triage`, `plan_md`, `params_yaml`, `steps`), `list_design_brief_revisions` |
 | Idée → modèle | `convert_idea` |
 | Croquis 2D (`sketch`) | `upload_idea_image` + `add_idea_entry` pour rattacher le PNG validé |
-| Images IA (`concept`, `intent`, `render`) | `list_generation_capabilities`, `estimate_generation`, `upload_generation_input`, `start_generation`, `get_generation_job`, `get_generation_output`, `adopt_generation_output` (scope `genai` ; coût annoncé et accord avant chaque lancement) |
+| Images IA (`concept`, `intent`, `render`) | `list_generation_capabilities`, `estimate_generation`, `upload_generation_input`, `start_generation`, `get_generation_job`, `get_generation_output`, `adopt_generation_output` (scope `genai` ; coût annoncé et accord avant chaque lancement ; méthode et coûts dans `kb/images-ia.md`) |
 | Alertes de `check` | `add_typed_note` (source `preflight`, `rule_id`, gravité), `list_typed_notes`, `dismiss_note` (justification obligatoire) |
 | Jeux (`plan`, `learn`) | `lookup_calibration`, `list_calibrations`, `record_calibration` (avec `provenance`) |
 | Essais (`test`, `learn`) | `record_test_result`, `update_test_result`, `upload_test_result_photo`, `list_test_results` |
