@@ -136,7 +136,7 @@ export function placeLabelFor(review: ReviewDetail) {
   return (anchor: ReviewAnchor): string => {
     if (anchor.part_key) {
       const part = parts.get(anchor.part_key)
-      return part ? part.label : anchor.part_key
+      return part ? (part.code ? `${part.code} · ${part.label}` : part.label) : anchor.part_key
     }
     if (anchor.video_key) {
       const video = review.videos?.find((v) => v.key === anchor.video_key)

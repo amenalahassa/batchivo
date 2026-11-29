@@ -72,11 +72,33 @@ The videos are H.264 MP4 files (up to 200 MB each) that `sim.py render` writes
 to `<out>/videos/<scenario>.mp4`, each with a `<scenario>.json` of its results
 and events. The variant's FEA table is read from `<out>/fea.json`.
 
+## Names and codes
+
+Preflight gives the model, each sub-model, each printed piece and each CAD body
+a stable name and code (its `codes.yaml`): `PSV3` the model, `PSV3-S2` a
+sub-model, `PSV3-P03` a piece, `PSV3-P03.2` a body of that piece,
+`PSV3-P03.2:col` a named zone on it, `PSV3-T01` a test coupon. When a review
+carries them:
+
+- the parts are listed by sub-model, each with its code; hovering a part in 3D
+  shows its code and name, and **Codes** labels every part;
+- an item placed on a part shows the code before the part's name; a plate lists
+  the codes of the pieces it prints (when the sliced object is named after the
+  part's key or code);
+- a code written in an item, a reply or a note becomes a link. Clicking it, or
+  typing a code in the field under the counts, lights the parts it names (a
+  body or a zone lights its piece, a sub-model all its pieces) and keeps only
+  the items placed on them or citing the code; **tout afficher** clears it.
+
+Write codes as they are, in capitals (`PSV3-P03.2:col`): the agent reads your
+replies as typed and finds the piece the same way.
+
 ## For the agent (MCP)
 
 | Tool | Does |
 |------|------|
-| `publish_preflight_review` | Publishes a whole review from a manifest (parts and meshes, sliced files, items and anchors). |
+| `publish_preflight_review` | Publishes a whole review from a manifest (parts and meshes, sliced files, items and anchors), with its codes from `codes_path` or `codes`. |
+| `update_preflight_review_codes` | Sets the codes of an existing review from the Preflight `codes.yaml` (`codes_path`, or its content as `codes`). `review_part_keys` maps the review's part keys to piece codes. Running it again with the same file changes nothing. |
 | `upload_preflight_review_part`, `upload_preflight_review_slice`, `add_preflight_review_items` | Add to an existing review. Anchors: `{part_key, position}`, `{plate_key, object_name, layer}`, `{video_key, time_s, label}`. |
 | `upload_preflight_review_video` | Adds a scenario video. The tool reads its results and events from the `.json` beside it, and the FEA table from `../fea.json`. |
 | `reply_preflight_review_item` | Replies in an item's thread (marked *agent*), optionally at a video time. |

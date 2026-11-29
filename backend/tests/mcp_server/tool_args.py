@@ -15,6 +15,8 @@ EXTRA_ARGUMENTS: dict[str, dict[str, Any]] = {
     # Spec 009: exactly one owner id is needed to build the path.
     "get_design_brief": {"brief_id": PLACEHOLDER_ID},
     "start_design_brief": {"idea_id": PLACEHOLDER_ID},
+    # Spec 014: the codes themselves or a codes.yaml path.
+    "update_preflight_review_codes": {"codes": {"model": {"code": "AB"}}},
 }
 
 

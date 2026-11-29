@@ -3,7 +3,8 @@
 A review is one Preflight analysis of a design: its meshes (print units or
 parts), its sliced files and their plates, and its items (findings,
 suggestions, open questions, operator notes) anchored on parts, plates and
-simulation videos (spec 013). Every reply and
+simulation videos (spec 013). Model, sub-models, pieces and bodies carry the
+names and stable codes of Preflight's nomenclature (spec 014), e.g. PSV3-P03.2. Every reply and
 decision on an item is an immutable event; the item's ``status`` is the latest
 decision, written in the same transaction by the service.
 
@@ -28,6 +29,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -77,6 +79,10 @@ class PreflightReview(Base, UUIDMixin, TimestampMixin):
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     report_md: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     sim_report_md: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Nomenclature (spec 014): the model's code and name, its sub-models [{code, name}].
+    model_code: Mapped[Optional[str]] = mapped_column(String(6), nullable=True)
+    model_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    submodels: Mapped[list] = mapped_column(_JSON, nullable=False, default=list)
     created_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -129,11 +135,24 @@ class PreflightReviewPart(Base, UUIDMixin, TimestampMixin):
     file_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     original_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Nomenclature (spec 014): PSV3-P03 (piece) or PSV3-T01 (test coupon), its name,
+    # its sub-model's code and its CAD bodies [{code, name, solid_index, centroid_mm}].
+    code: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    name: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    submodel_code: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    bodies: Mapped[list] = mapped_column(_JSON, nullable=False, default=list)
 
     review: Mapped[PreflightReview] = relationship(back_populates="parts")
 
     __table_args__ = (
         UniqueConstraint("review_id", "key", name="uq_preflight_review_parts_key"),
+        Index(
+            "uq_preflight_review_parts_code",
+            "review_id",
+            "code",
+            unique=True,
+            postgresql_where=text("code IS NOT NULL"),
+        ),
         CheckConstraint(f"kind IN ({_in(PART_KINDS)})", name="ck_preflight_review_parts_kind"),
         CheckConstraint(
             f"placement IN ({_in(PART_PLACEMENTS)})", name="ck_preflight_review_parts_placement"

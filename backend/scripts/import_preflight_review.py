@@ -1,9 +1,11 @@
-"""Import a Preflight review from a manifest into a Batchivo shop (specs 012, 013).
+"""Import a Preflight review from a manifest into a Batchivo shop (specs 012, 013, 014).
 
 Same code as the MCP tool `publish_preflight_review`: create the review with its
 parts, upload each mesh and sliced file, each simulation video (``videos``, with
 the scenario JSON beside it and the variant's ``fea.json``; ``sim_report_path``
-for ``sim/sim.md``), then add the items. The token is read from
+for ``sim/sim.md``), then add the items. With ``codes_path`` (the Preflight
+``codes.yaml``) or ``codes`` in the manifest, the model, sub-models, pieces and
+bodies get their codes right after creation, before the items. The token is read from
 ``--token`` or the ``BATCHIVO_API_TOKEN`` environment variable (never printed).
 
 Usage (from backend/):

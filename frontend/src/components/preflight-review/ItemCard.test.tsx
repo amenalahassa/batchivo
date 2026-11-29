@@ -116,4 +116,26 @@ describe('ItemCard', () => {
     await userEvent.click(screen.getByRole('button', { name: /à 0:02,0/ }))
     expect(onSeek).toHaveBeenCalledWith('v', 2)
   })
+
+  it('links the codes in its body and thread, and cites the title codes (spec 014)', async () => {
+    const onCode = vi.fn()
+    const resolveCode = (code: string) =>
+      code.startsWith('PSV3-P01') ? { code, title: 'PSV3-P01 · Cadre', partKeys: ['unit_00'] } : null
+    setup({
+      item: anItem({
+        title: 'Col de PSV3-P01.2 trop fin',
+        body: 'Voir PSV3-P01.2:col et PSV3-P77.',
+        events: [anEvent({ body: 'Corrigé sur PSV3-P01' })],
+      }),
+      resolveCode,
+      onCode,
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Code PSV3-P01.2:col : PSV3-P01 · Cadre' }))
+    expect(onCode).toHaveBeenCalledWith('PSV3-P01.2:col')
+    expect(screen.getByText('PSV3-P77').tagName).toBe('CODE')
+    await userEvent.click(screen.getByRole('button', { name: 'Code PSV3-P01 : PSV3-P01 · Cadre' }))
+    expect(onCode).toHaveBeenLastCalledWith('PSV3-P01')
+    expect(screen.getByText('Cite')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Code PSV3-P01.2 : PSV3-P01 · Cadre' })).toBeInTheDocument()
+  })
 })

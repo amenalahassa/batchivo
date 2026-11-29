@@ -13,10 +13,16 @@ items); `publish_review` is the same code for the import script.
 A simulation video (spec 013) is the mp4 that ``sim.py render`` writes in
 ``<out>/videos/<scenario>.mp4``; its results and timed events are read from
 ``<scenario>.json`` beside it, and the variant's FEA table from ``<out>/fea.json``.
+
+Names and codes (spec 014) come from Preflight's ``codes.yaml``: the model, its
+sub-models, each piece and body (PSV3, PSV3-S2, PSV3-P03, PSV3-P03.2), mapped to
+the review's parts by ``review_part_keys``.
 """
 
 import json
 from pathlib import Path
+
+import yaml
 from typing import Any, Literal, Optional
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -42,6 +48,15 @@ def _local(base_dir: Optional[str], file_path: str) -> str:
 
 def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_codes(path: str) -> dict[str, Any]:
+    """The content of a codes.yaml (or .json) file, as a dict."""
+    text = Path(path).expanduser().read_text(encoding="utf-8")
+    data = json.loads(text) if path.lower().endswith(".json") else yaml.safe_load(text)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} does not hold a mapping of codes")
+    return data
 
 
 def video_upload(video: dict[str, Any], base_dir: Optional[str] = None) -> tuple[str, dict, dict]:
@@ -94,6 +109,9 @@ async def publish_review(
     slices = list(manifest.get("slice_files") or [])
     items = list(manifest.get("items") or [])
     videos = list(manifest.get("videos") or [])
+    codes = manifest.get("codes")
+    if codes is None and manifest.get("codes_path"):
+        codes = read_codes(_local(base_dir, manifest["codes_path"]))
     body = {
         k: manifest.get(k)
         for k in (
@@ -119,6 +137,8 @@ async def publish_review(
 
     review = await step("create review", client.post(BASE, json=with_extra(body, None)))
     review_id = review["id"]
+    if codes is not None:
+        await step("set codes", client.put(f"{BASE}/{review_id}/codes", json=codes))
     meshes = 0
     for part in parts:
         if part.get("file_path"):
@@ -169,6 +189,7 @@ async def publish_review(
         "slice_files": len(slices),
         "plates": plates,
         "videos": len(videos),
+        "codes": codes is not None,
         "items": len(added),
     }
 
@@ -191,8 +212,12 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         videos: Optional[list[dict[str, Any]]] = None,
         sim_report_md: Optional[str] = None,
         sim_report_path: Optional[str] = None,
+        codes: Optional[dict[str, Any]] = None,
+        codes_path: Optional[str] = None,
     ) -> Any:
         manifest = {
+            "codes": codes,
+            "codes_path": codes_path,
             "videos": videos,
             "sim_report_md": sim_report_md,
             "sim_report_path": sim_report_path,
@@ -209,8 +234,22 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         }
         try:
             return await call_api(publish_review(client, manifest, base_dir))
-        except OSError as exc:
+        except (OSError, ValueError, yaml.YAMLError) as exc:
             raise ToolError(f"A local file could not be read: {exc}") from None
+
+    async def update_preflight_review_codes(
+        review_id: str,
+        codes: Optional[dict[str, Any]] = None,
+        codes_path: Optional[str] = None,
+    ) -> Any:
+        if (codes is None) == (codes_path is None):
+            raise ToolError("Give either codes (the content of codes.yaml) or codes_path")
+        if codes is None:
+            try:
+                codes = read_codes(codes_path or "")
+            except (OSError, ValueError, yaml.YAMLError) as exc:
+                raise ToolError(f"The codes file could not be read: {exc}") from None
+        return await call_api(client.put(f"{BASE}/{review_id}/codes", json=codes))
 
     async def upload_preflight_review_part(review_id: str, part_key: str, file_path: str) -> Any:
         return await call_api(
@@ -313,9 +352,22 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "'<slice key>#<N>', object_name, layer} or {video_key, time_s, label}]}], "
             "simulation videos [{key, label, variant, variant_label, scenario, file (.mp4), "
             "json (default <file>.json), fea (default ../fea.json), poster}] and "
-            "sim_report_path (sim/sim.md). Relative file paths are read from base_dir. Returns "
-            "the review id and counts.",
+            "sim_report_path (sim/sim.md), and names and codes: codes (content of Preflight's "
+            "codes.yaml) or codes_path (codes.yaml), applied to the parts its "
+            "review_part_keys names. Relative file paths are read from base_dir. Returns the "
+            "review id and counts.",
             publish_preflight_review,
+        ),
+        write_tool(
+            "update_preflight_review_codes",
+            "Set Preflight's names and codes on a review from codes.yaml (codes_path, YAML or "
+            "JSON) or its content (codes): model {code, name}, submodels [{code, name, pieces}], "
+            "pieces and tests [{code, name, submodel, bodies [{code, name, solid_index}]}] and "
+            "review_part_keys {part key: code}. Codes look like PSV3, PSV3-S2, PSV3-P03, "
+            "PSV3-P03.2 (and zones PSV3-P03.2:col in text). Applying the same file again "
+            "changes nothing. Cite codes in item titles, bodies and replies: the app links them "
+            "to their pieces.",
+            update_preflight_review_codes,
         ),
         write_tool(
             "upload_preflight_review_part",

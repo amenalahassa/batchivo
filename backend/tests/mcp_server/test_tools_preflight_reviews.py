@@ -82,6 +82,7 @@ async def test_publish_runs_every_step(mock_api, mcp_client, tmp_path):
         "slice_files": 1,
         "plates": 2,
         "videos": 0,
+        "codes": False,
         "items": 1,
     }
     body = json.loads(create.calls[0].request.content)
@@ -315,3 +316,86 @@ async def test_reply_at_a_video_time(mock_api, mcp_client):
         "video_key": "as_modelled.porter",
         "time_s": 2.5,
     }
+
+
+# ============================================ names and codes (spec 014)
+
+CODES_YAML = """
+model:
+  code: PSV3
+  name: Porte-sac
+submodels:
+- code: PSV3-S1
+  name: Étage du bas
+  pieces: [PSV3-P01]
+pieces:
+- code: PSV3-P01
+  name: Étage du bas
+  bodies:
+  - code: PSV3-P01.1
+    name: plateau-sac
+review_part_keys:
+  unit_00: PSV3-P01
+"""
+
+
+async def test_update_codes_from_a_yaml_file(mock_api, mcp_client, tmp_path):
+    (tmp_path / "codes.yaml").write_text(CODES_YAML, encoding="utf-8")
+    route = mock_api.put(f"{BASE}/{REVIEW}/codes").respond(200, json={"model_code": "PSV3"})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "update_preflight_review_codes",
+            {"review_id": REVIEW, "codes_path": str(tmp_path / "codes.yaml")},
+        )
+    assert result_json(result)["model_code"] == "PSV3"
+    sent = json.loads(route.calls[0].request.content)
+    assert sent["review_part_keys"] == {"unit_00": "PSV3-P01"}
+    assert sent["pieces"][0]["bodies"][0]["name"] == "plateau-sac"
+
+
+async def test_update_codes_inline_and_bad_arguments(mock_api, mcp_client, tmp_path):
+    route = mock_api.put(f"{BASE}/{REVIEW}/codes").respond(200, json={})
+    codes = {"model": {"code": "AB"}, "review_part_keys": {}}
+    async with mcp_client(["write"]) as client:
+        await client.call_tool(
+            "update_preflight_review_codes", {"review_id": REVIEW, "codes": codes}
+        )
+        neither = await client.call_tool("update_preflight_review_codes", {"review_id": REVIEW})
+        missing = await client.call_tool(
+            "update_preflight_review_codes",
+            {"review_id": REVIEW, "codes_path": str(tmp_path / "none.yaml")},
+        )
+    assert json.loads(route.calls[0].request.content) == codes
+    assert "either codes" in result_error(neither)
+    assert "could not be read" in result_error(missing)
+
+
+async def test_publish_sets_codes_before_items(mock_api, mcp_client, tmp_path):
+    (tmp_path / "codes.yaml").write_text(CODES_YAML, encoding="utf-8")
+    order = []
+    mock_api.post(BASE).mock(
+        side_effect=lambda r: (
+            order.append("create") or __import__("httpx").Response(201, json={"id": REVIEW})
+        )
+    )
+    mock_api.put(f"{BASE}/{REVIEW}/codes").mock(
+        side_effect=lambda r: order.append("codes") or __import__("httpx").Response(200, json={})
+    )
+    mock_api.post(f"{BASE}/{REVIEW}/items").mock(
+        side_effect=lambda r: (
+            order.append("items") or __import__("httpx").Response(201, json=[{"id": ITEM}])
+        )
+    )
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "publish_preflight_review",
+            {
+                "title": "x",
+                "base_dir": str(tmp_path),
+                "codes_path": "codes.yaml",
+                "parts": [{"key": "unit_00", "label": "U"}],
+                "items": [{"kind": "finding", "number": 1, "title": "Col de PSV3-P01.1"}],
+            },
+        )
+    assert result_json(result)["codes"] is True
+    assert order == ["create", "codes", "items"]

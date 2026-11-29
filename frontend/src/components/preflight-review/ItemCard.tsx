@@ -7,11 +7,15 @@
  * accept / reject / reopen actions. Each decision is kept in the history.
  * While a simulation video is open (spec 013), a reply can be pinned at its
  * current time, and a reply made at a time shows a chip that seeks there.
+ * Codes (spec 014) in the title, body and replies link to the pieces they name.
  */
 import { useState } from 'react'
 import { Bot, Check, MapPin, RotateCcw, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+
+import { CodeText } from './CodeText'
+import { CODE_IN_TEXT, type ResolvedCode } from './reviewCodes'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { ItemStatus, ReviewItem, VideoMoment } from '@/types/preflightReview'
@@ -41,6 +45,9 @@ export interface ItemCardProps {
   onReply: (item: ReviewItem, body: string, at?: VideoMoment) => Promise<unknown>
   /** The open video and its current time, to pin a reply there (spec 013). */
   videoMoment?: VideoMoment | null
+  /** Resolve a Preflight code (spec 014) and focus it; codes link only when both are given. */
+  resolveCode?: (code: string) => ResolvedCode | null
+  onCode?: (code: string) => void
   /** Seek a video to a reply's time. */
   onSeek?: (videoKey: string, time: number) => void
   onDecide: (item: ReviewItem, status: ItemStatus, reason?: string) => Promise<unknown>
@@ -68,7 +75,17 @@ export function ItemNumber({ item }: { item: ReviewItem }) {
   )
 }
 
-function Thread({ item, onSeek }: { item: ReviewItem; onSeek?: ItemCardProps['onSeek'] }) {
+function Thread({
+  item,
+  onSeek,
+  resolveCode,
+  onCode,
+}: {
+  item: ReviewItem
+  onSeek?: ItemCardProps['onSeek']
+  resolveCode?: ItemCardProps['resolveCode']
+  onCode?: ItemCardProps['onCode']
+}) {
   if (item.events.length === 0) {
     return <p className="text-xs text-muted-foreground">Pas encore de réponse.</p>
   }
@@ -96,7 +113,11 @@ function Thread({ item, onSeek }: { item: ReviewItem; onSeek?: ItemCardProps['on
               </button>
             )}
           </p>
-          {event.body && <p className="mt-1 whitespace-pre-wrap">{event.body}</p>}
+          {event.body && (
+            <p className="mt-1 whitespace-pre-wrap">
+              <CodeText text={event.body} resolve={resolveCode} onCode={onCode} />
+            </p>
+          )}
         </li>
       ))}
     </ol>
@@ -112,6 +133,8 @@ export function ItemCard({
   busy = false,
   videoMoment = null,
   onSeek,
+  resolveCode,
+  onCode,
   onSelect,
   onReply,
   onDecide,
@@ -133,6 +156,8 @@ export function ItemCard({
   }
 
   const places = [...new Set(item.anchors.map(placeLabel))]
+  // The title sits in the select button, where links cannot: its codes are linked below.
+  const titleCodes = [...new Set([...item.title.matchAll(CODE_IN_TEXT)].map((m) => m[0]))]
 
   return (
     <article
@@ -151,7 +176,9 @@ export function ItemCard({
       >
         <ItemNumber item={item} />
         <span className="flex-1">
-          <span className="font-medium">{item.title}</span>
+          <span className="font-medium">
+            <CodeText text={item.title} resolve={resolveCode} />
+          </span>
           <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {item.severity && <span>{SEVERITY_TEXT[item.severity]}</span>}
             {places.length > 0 && (
@@ -171,7 +198,17 @@ export function ItemCard({
 
       {selected && (
         <div className="mt-3 space-y-3 border-t pt-3">
-          {item.body && <p className="whitespace-pre-wrap">{item.body}</p>}
+          {titleCodes.length > 0 && onCode && (
+            <p className="flex flex-wrap items-center gap-1 text-xs">
+              <span className="text-muted-foreground">Cite</span>
+              <CodeText text={titleCodes.join(' ')} resolve={resolveCode} onCode={onCode} />
+            </p>
+          )}
+          {item.body && (
+            <p className="whitespace-pre-wrap">
+              <CodeText text={item.body} resolve={resolveCode} onCode={onCode} />
+            </p>
+          )}
           {(item.measured_value || item.rule_ids.length > 0) && (
             <dl className="grid grid-cols-[auto,1fr] gap-x-2 gap-y-1 text-xs">
               {item.measured_value && (
@@ -213,7 +250,7 @@ export function ItemCard({
             </p>
           )}
 
-          <Thread item={item} onSeek={onSeek} />
+          <Thread item={item} onSeek={onSeek} resolveCode={resolveCode} onCode={onCode} />
 
           {canWrite && (
             <div className="space-y-2">

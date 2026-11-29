@@ -29,7 +29,10 @@ export function ReviewsList({ ideaId, modelId }: { ideaId?: string; modelId?: st
             params={{ reviewId: r.id }}
             className="block rounded-lg border bg-card p-3 hover:border-primary"
           >
-            <span className="block font-medium">{r.title}</span>
+            <span className="block font-medium">
+              {r.model_code && <span className="mr-1 rounded bg-muted px-1 font-mono text-xs">{r.model_code}</span>}
+              {r.title}
+            </span>
             {r.source_label && <span className="block text-xs text-muted-foreground">{r.source_label}</span>}
             <span className="mt-1 block text-xs">
               {r.counts.open} ouvert(s) · {r.counts.accepted} validé(s) · {r.counts.rejected} rejeté(s) ·{' '}

@@ -20,6 +20,11 @@ EventKind = Literal["comment", "decision"]
 EventSource = Literal["app", "agent"]
 
 KEY_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
+# Preflight nomenclature (spec 014, .claude/skills/preflight/kb/nomenclature.md).
+MODEL_CODE_PATTERN = r"^[A-Z0-9]{2,6}$"
+SUBMODEL_CODE_PATTERN = r"^[A-Z0-9]{2,6}-S\d{1,3}$"
+PIECE_CODE_PATTERN = r"^[A-Z0-9]{2,6}-[PT]\d{2,3}$"
+BODY_CODE_PATTERN = r"^[A-Z0-9]{2,6}-[PT]\d{2,3}\.\d{1,3}$"
 PLATE_KEY_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}#\d{1,3}$"
 
 
@@ -34,6 +39,30 @@ def _vector(value: Optional[list[float]]) -> Optional[list[float]]:
 # ----------------------------------------------------------------- input
 
 
+class BodyIn(BaseModel):
+    """A CAD body of a piece (PSV3-P03.2), as codes.yaml lists it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    code: str = Field(..., pattern=BODY_CODE_PATTERN)
+    name: str = Field(..., min_length=1, max_length=300)
+    solid_index: Optional[int] = Field(None, ge=0)
+    centroid_mm: Optional[list[float]] = None
+
+    @field_validator("centroid_mm")
+    @classmethod
+    def _centroid(cls, value: Optional[list[float]]) -> Optional[list[float]]:
+        return _vector(value)
+
+
+class SubmodelIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    code: str = Field(..., pattern=SUBMODEL_CODE_PATTERN)
+    name: str = Field(..., min_length=1, max_length=200)
+    pieces: list[str] = Field(default_factory=list, max_length=500)
+
+
 class PartIn(BaseModel):
     """A mesh of the review, before its file is uploaded."""
 
@@ -44,6 +73,10 @@ class PartIn(BaseModel):
     members: list[str] = Field(default_factory=list, max_length=500)
     figures: dict = Field(default_factory=dict)
     sort_order: int = 0
+    code: Optional[str] = Field(None, pattern=PIECE_CODE_PATTERN)
+    name: Optional[str] = Field(None, max_length=300)
+    submodel_code: Optional[str] = Field(None, pattern=SUBMODEL_CODE_PATTERN)
+    bodies: list[BodyIn] = Field(default_factory=list, max_length=500)
 
 
 class PartsIn(BaseModel):
@@ -60,6 +93,9 @@ class ReviewCreate(BaseModel):
     summary: Optional[str] = Field(None, max_length=20_000)
     report_md: Optional[str] = Field(None, max_length=500_000)
     sim_report_md: Optional[str] = Field(None, max_length=500_000)
+    model_code: Optional[str] = Field(None, pattern=MODEL_CODE_PATTERN)
+    model_name: Optional[str] = Field(None, max_length=200)
+    submodels: list[SubmodelIn] = Field(default_factory=list, max_length=100)
     parts: list[PartIn] = Field(default_factory=list, max_length=500)
 
 
@@ -71,6 +107,53 @@ class ReviewUpdate(BaseModel):
     summary: Optional[str] = Field(None, max_length=20_000)
     report_md: Optional[str] = Field(None, max_length=500_000)
     sim_report_md: Optional[str] = Field(None, max_length=500_000)
+
+
+class CodedModelIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    code: str = Field(..., pattern=MODEL_CODE_PATTERN)
+    name: Optional[str] = Field(None, max_length=200)
+
+
+class PieceIn(BaseModel):
+    """A printed piece or a test coupon of codes.yaml."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    code: str = Field(..., pattern=PIECE_CODE_PATTERN)
+    name: str = Field(..., min_length=1, max_length=300)
+    submodel: Optional[str] = Field(None, pattern=SUBMODEL_CODE_PATTERN)
+    bodies: list[BodyIn] = Field(default_factory=list, max_length=500)
+
+
+class CodesIn(BaseModel):
+    """The content of Preflight's ``codes.yaml`` (spec 014); unknown keys are ignored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    model: CodedModelIn
+    submodels: list[SubmodelIn] = Field(default_factory=list, max_length=100)
+    pieces: list[PieceIn] = Field(default_factory=list, max_length=500)
+    tests: list[PieceIn] = Field(default_factory=list, max_length=200)
+    review_part_keys: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _one_model(self) -> "CodesIn":
+        prefix = self.model.code + "-"
+        codes = [s.code for s in self.submodels] + [p.code for p in self.pieces + self.tests]
+        codes += [b.code for p in self.pieces + self.tests for b in p.bodies]
+        stray = [
+            c for c in codes + list(self.review_part_keys.values()) if not c.startswith(prefix)
+        ]
+        if stray:
+            raise ValueError(f"codes must start with the model code {prefix}: {stray[:5]}")
+        seen: set[str] = set()
+        for code in codes:
+            if code in seen:
+                raise ValueError(f"code {code} is given twice")
+            seen.add(code)
+        return self
 
 
 def _time(seconds: Optional[float]) -> Optional[float]:
@@ -219,6 +302,15 @@ class PartResponse(BaseModel):
     has_file: bool
     original_filename: Optional[str]
     file_size: Optional[int]
+    code: Optional[str] = None
+    name: Optional[str] = None
+    submodel_code: Optional[str] = None
+    bodies: list[dict] = Field(default_factory=list)
+
+
+class SubmodelResponse(BaseModel):
+    code: str
+    name: str
 
 
 class PlateResponse(BaseModel):
@@ -332,6 +424,8 @@ class ReviewSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     counts: StatusCounts
+    model_code: Optional[str] = None
+    model_name: Optional[str] = None
 
 
 class ReviewList(BaseModel):
@@ -342,6 +436,7 @@ class ReviewList(BaseModel):
 class ReviewDetail(ReviewSummary):
     report_md: Optional[str]
     sim_report_md: Optional[str] = None
+    submodels: list[SubmodelResponse] = Field(default_factory=list)
     counts_by_kind: dict[str, StatusCounts]
     parts: list[PartResponse]
     slice_files: list[SliceFileResponse]

@@ -12,6 +12,7 @@ import { usePlateImage } from '@/hooks/usePreflightReviews'
 import { cn } from '@/lib/utils'
 import type { ReviewDetail, ReviewItem, ReviewPlate } from '@/types/preflightReview'
 
+import { objectPart } from './reviewCodes'
 import { countOn, itemTouchesPlate } from './reviewLogic'
 import { formatDuration, formatGrams, warningText } from './reviewText'
 
@@ -95,7 +96,19 @@ export function PlateList({
                       {plate.support_used == null ? 'Supports : ?' : plate.support_used ? 'Avec supports' : 'Sans supports'}
                       {plate.layer_count != null && ` · ${plate.layer_count} couches`}
                     </span>
-                    <span className="block text-muted-foreground">{plate.objects.length} objet(s)</span>
+                    <span className="block text-muted-foreground">
+                      {plate.objects.length} objet(s)
+                      {(() => {
+                        const coded = [
+                          ...new Set(
+                            plate.objects.map((o) => objectPart(review, o.name)?.code).filter(Boolean)
+                          ),
+                        ]
+                        return coded.length > 0 ? (
+                          <span className="font-mono text-foreground"> · {coded.join(', ')}</span>
+                        ) : null
+                      })()}
+                    </span>
                     {[...new Set(plate.warnings.map((w) => w.msg))].map((msg) => (
                       <span key={msg} className="block text-amber-700 dark:text-amber-400">
                         ⚠ {warningText(msg)}

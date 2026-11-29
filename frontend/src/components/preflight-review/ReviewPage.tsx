@@ -5,7 +5,8 @@
  *
  * One selection drives both views: choosing an item highlights its parts,
  * opens a plate it sits on, opens its video at its moment, and expands its
- * thread.
+ * thread. A Preflight code (spec 014), clicked in a text or typed in the code
+ * field, shows the pieces it names and narrows the list to them.
  */
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
@@ -35,6 +36,14 @@ import {
 import type { SeekRequest } from './ReviewVideoPlayer'
 import { SimulationView } from './SimulationView'
 import { STATUS_TEXT, formatWhen } from './reviewText'
+import {
+  type ResolvedCode,
+  allCodes,
+  groupBySubmodel,
+  partCodeLabel,
+  resolveCode as resolveReviewCode,
+  textCites,
+} from './reviewCodes'
 import { PlateList, SliceView } from './SliceView'
 
 // three.js stays in the viewer's lazy chunk (spec 004, FR-024).
@@ -84,6 +93,8 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
   const [videoKey, setVideoKey] = useState<string | null>(null)
   const [seek, setSeek] = useState<SeekRequest | null>(null)
   const [videoTime, setVideoTime] = useState(0)
+  const [codeFocus, setCodeFocus] = useState<ResolvedCode | null>(null)
+  const [codeQuery, setCodeQuery] = useState('')
 
   const placeLabel = useMemo(() => (review ? placeLabelFor(review) : () => ''), [review])
 
@@ -133,7 +144,21 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
     if (time != null) setSeek({ videoKey: key, time, nonce: Date.now() })
   }
 
+  const resolveCode = (code: string) => resolveReviewCode(review, code)
+  const focusCode = (code: string) => {
+    const resolved = resolveCode(code)
+    if (!resolved) return false
+    setCodeFocus(resolved)
+    setPartKey(null)
+    setSelectedId(null)
+    const inAssembly = resolved.partKeys.some((k) => partsByKey.get(k)?.placement === 'assembly')
+    setStandalone(inAssembly ? null : resolved.partKeys[0])
+    setTab('model')
+    return true
+  }
+
   const selectPart = (key: string) => {
+    setCodeFocus(null)
     const next = key === partKey ? null : key
     setPartKey(next)
     if (next && selected && !itemTouchesPart(selected, next)) setSelectedId(null)
@@ -155,6 +180,8 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
   }
   const cardProps = {
     onSeek,
+    resolveCode,
+    onCode: focusCode,
     canWrite,
     placeLabel,
     onReply,
@@ -167,7 +194,16 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
     onStatusChange: setStatusFilter,
   }
 
-  const partItems = partKey ? items.filter((i) => itemTouchesPart(i, partKey)) : items
+  const citesFocus = (i: ReviewItem) =>
+    codeFocus !== null &&
+    (codeFocus.partKeys.some((k) => itemTouchesPart(i, k)) ||
+      [i.title, i.body, ...i.events.map((e) => e.body)].some((t) => textCites(t, codeFocus.code)))
+  const partItems = codeFocus
+    ? items.filter(citesFocus)
+    : partKey
+      ? items.filter((i) => itemTouchesPart(i, partKey))
+      : items
+  const codes = allCodes(review)
   const plateItems = plateKey ? items.filter((i) => itemTouchesPlate(i, plateKey)) : items
   const plateRef = findPlate(review, plateKey)
   const highlightedPlates = new Set(plateKeysOf(selected))
@@ -192,6 +228,40 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
         {review.source_label && <p className="text-sm text-muted-foreground">{review.source_label}</p>}
         {review.summary && <p className="text-sm">{review.summary}</p>}
         <Totals review={review} />
+        {codes.length > 0 && (
+          <form
+            className="flex flex-wrap items-center gap-2 text-sm"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (focusCode(codeQuery.trim().toUpperCase().replace(/:(.*)$/, (m) => m.toLowerCase())))
+                setCodeQuery('')
+            }}
+          >
+            {review.model_code && (
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs" title={review.model_name ?? ''}>
+                {review.model_code}
+              </span>
+            )}
+            <input
+              aria-label="Aller au code"
+              list="review-codes"
+              placeholder="Code, ex. PSV3-P03"
+              value={codeQuery}
+              onChange={(e) => setCodeQuery(e.target.value)}
+              className="h-8 w-48 rounded border bg-background px-2 font-mono text-xs"
+            />
+            <datalist id="review-codes">
+              {codes.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </datalist>
+            <Button size="sm" variant="outline" type="submit" disabled={!codeQuery.trim()}>
+              Afficher
+            </Button>
+          </form>
+        )}
         <p className="text-xs text-muted-foreground">
           Publiée le {formatWhen(review.created_at)}
           {review.created_by && ` par ${review.created_by.name}`}
@@ -224,7 +294,7 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                     variant={standalone === p.key ? 'default' : 'outline'}
                     onClick={() => setStandalone(p.key)}
                   >
-                    {p.label}
+                    {partCodeLabel(p)}
                   </Button>
                 ))}
               </div>
@@ -238,42 +308,78 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                     items={items}
                     selectedItem={selected}
                     selectedPartKey={partKey}
+                    highlightKeys={codeFocus?.partKeys}
                     onSelectPart={selectPart}
                     onSelectItem={selectItem}
                   />
                 </Suspense>
               </div>
-              <ul className="flex flex-wrap gap-1" aria-label="Unités d’impression">
-                {shownParts.map((p) => {
-                  const open = countOn(items, (i) => i.status === 'open' && itemTouchesPart(i, p.key))
-                  return (
-                    <li key={p.key}>
-                      <button
-                        type="button"
-                        aria-pressed={partKey === p.key}
-                        onClick={() => selectPart(p.key)}
-                        title={p.members.join(', ')}
-                        className={cn(
-                          'rounded-full border px-2 py-0.5 text-xs',
-                          partKey === p.key ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
-                          selected && itemTouchesPart(selected, p.key) && partKey !== p.key && 'border-amber-500'
-                        )}
-                      >
-                        {p.label}
-                        {open > 0 && <span className="ml-1 font-semibold">· {open}</span>}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
+              <div className="space-y-2" aria-label="Unités d’impression" role="group">
+                {groupBySubmodel(review, shownParts).map((group) => (
+                  <div key={group.code ?? 'rest'} className="space-y-1">
+                    {group.name && (
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {group.code ? (
+                          <button
+                            type="button"
+                            className="font-mono hover:underline"
+                            onClick={() => focusCode(group.code as string)}
+                          >
+                            {group.code}
+                          </button>
+                        ) : null}
+                        {group.code ? ' · ' : ''}
+                        {group.name}
+                      </p>
+                    )}
+                    <ul className="flex flex-wrap gap-1" aria-label={group.name || 'Unités d’impression'}>
+                      {group.parts.map((p) => {
+                        const open = countOn(items, (i) => i.status === 'open' && itemTouchesPart(i, p.key))
+                        const lit =
+                          (selected && itemTouchesPart(selected, p.key)) || codeFocus?.partKeys.includes(p.key)
+                        return (
+                          <li key={p.key}>
+                            <button
+                              type="button"
+                              aria-pressed={partKey === p.key}
+                              onClick={() => selectPart(p.key)}
+                              title={[p.name, p.members.join(', ')].filter(Boolean).join(' — ')}
+                              className={cn(
+                                'rounded-full border px-2 py-0.5 text-xs',
+                                partKey === p.key
+                                  ? 'border-primary bg-primary text-primary-foreground'
+                                  : 'hover:bg-muted',
+                                lit && partKey !== p.key && 'border-amber-500'
+                              )}
+                            >
+                              {p.code && <span className="mr-1 font-mono font-semibold">{p.code}</span>}
+                              {p.label}
+                              {open > 0 && <span className="ml-1 font-semibold">· {open}</span>}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="space-y-4">
               <ItemsPanel
                 {...cardProps}
                 items={partItems}
                 kinds={['finding']}
-                scopeLabel={partKey ? (partsByKey.get(partKey)?.label ?? partKey) : null}
-                onClearScope={() => setPartKey(null)}
+                scopeLabel={
+                  codeFocus
+                    ? codeFocus.title
+                    : partKey
+                      ? partCodeLabel(partsByKey.get(partKey) ?? { code: null, label: partKey })
+                      : null
+                }
+                onClearScope={() => {
+                  setPartKey(null)
+                  setCodeFocus(null)
+                }}
               />
               <div className="rounded-lg border p-3">
                 <h2 className="mb-2 text-base font-semibold">Corrections suggérées</h2>

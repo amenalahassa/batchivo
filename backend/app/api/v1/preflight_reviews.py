@@ -27,6 +27,7 @@ from app.auth.api_tokens import token_context
 from app.auth.dependencies import CurrentTenant, CurrentUser, RequireMember, TenantDB
 from app.schemas.preflight_review import (
     KEY_PATTERN,
+    CodesIn,
     DecisionIn,
     EventResponse,
     FeedbackList,
@@ -292,6 +293,27 @@ async def get_plate_image(
     except ReviewError as exc:
         raise _error(exc) from exc
     return Response(content=content, media_type="image/png", headers=PRIVATE)
+
+
+@router.put(PREFIX + "/{review_id}/codes", response_model=ReviewDetail)
+async def set_review_codes(
+    review_id: UUID,
+    data: CodesIn,
+    request: Request,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> ReviewDetail:
+    """Set Preflight's names and codes (the content of codes.yaml) on a review (spec 014)."""
+    service = _service(request, db, tenant, user)
+    try:
+        review = await service.get(review_id)
+        await service.apply_codes(review, data)
+    except ReviewError as exc:
+        raise _error(exc) from exc
+    await db.commit()
+    return await service.detail(review_id)
 
 
 def _json_field(raw: Optional[str], name: str, kind: type, limit: int = 1_000_000):

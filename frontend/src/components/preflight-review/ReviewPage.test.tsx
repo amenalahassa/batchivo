@@ -7,7 +7,7 @@ import type { ReviewItem } from '@/types/preflightReview'
 
 import { ReviewPage } from './ReviewPage'
 import { ReviewsList } from './ReviewsList'
-import { aReview, aVideo, anAnchor, anItem } from './reviewTestData'
+import { aPart, aReview, aVideo, anAnchor, anItem } from './reviewTestData'
 
 const roles = vi.hoisted(() => ({ canWrite: true, canCreateProduct: false }))
 vi.mock('@/components/ideas/useIdeaRoles', () => ({
@@ -16,9 +16,17 @@ vi.mock('@/components/ideas/useIdeaRoles', () => ({
 
 // The canvases need WebGL: stand-ins report what they were given.
 vi.mock('@/components/viewer/ReviewAssemblyView', () => ({
-  default: ({ parts, selectedItem }: { parts: { key: string }[]; selectedItem: ReviewItem | null }) => (
+  default: ({
+    parts,
+    selectedItem,
+    highlightKeys,
+  }: {
+    parts: { key: string }[]
+    selectedItem: ReviewItem | null
+    highlightKeys?: string[]
+  }) => (
     <div data-testid="assembly">
-      {parts.map((p) => p.key).join(',')}|{selectedItem?.number ?? ''}
+      {parts.map((p) => p.key).join(',')}|{selectedItem?.number ?? ''}|{(highlightKeys ?? []).join(',')}
     </div>
   ),
 }))
@@ -54,13 +62,13 @@ describe('ReviewPage', () => {
     render(<ReviewPage reviewId="r1" />)
     expect(await screen.findByRole('heading', { name: 'Porte-sac v3' })).toBeInTheDocument()
     expect(screen.getByText('Trois points à revoir.')).toBeInTheDocument()
-    expect(await screen.findByTestId('assembly')).toHaveTextContent('unit_00|')
+    expect(await screen.findByTestId('assembly')).toHaveTextContent('unit_00||')
   })
 
   it('opens the standalone part when a suggestion sits only there', async () => {
     render(<ReviewPage reviewId="r1" />)
     await userEvent.click(await screen.findByRole('button', { name: /Ajouter un second longeron/ }))
-    expect(screen.getByTestId('assembly')).toHaveTextContent('joint_pair|7')
+    expect(screen.getByTestId('assembly')).toHaveTextContent('joint_pair|7|')
   })
 
   it('narrows the list to a part', async () => {
@@ -180,6 +188,62 @@ describe('ReviewPage, simulation (spec 013)', () => {
     render(<ReviewPage reviewId="r1" />)
     await userEvent.click(await screen.findByRole('tab', { name: 'Rapport' }))
     expect(screen.getByRole('region', { name: 'Rapport de simulation' })).toHaveTextContent('charge perdue')
+  })
+})
+
+describe('ReviewPage, codes (spec 014)', () => {
+  const codedReview = () =>
+    aReview({
+      model_code: 'PSV3',
+      model_name: 'Porte-sac v3',
+      submodels: [{ code: 'PSV3-S1', name: 'Châssis' }],
+      parts: [
+        aPart({ code: 'PSV3-P01', name: 'Cadre', submodel_code: 'PSV3-S1' }),
+        aPart({ id: 'p3', key: 'unit_01', label: 'Bras', code: 'PSV3-P02', submodel_code: 'PSV3-S1' }),
+        aPart({ id: 'p2', key: 'joint_pair', label: 'Paire d’articulations', placement: 'standalone', code: 'PSV3-T01' }),
+      ],
+      items: [
+        ...aReview().items,
+        anItem({
+          id: 'i5',
+          number: 5,
+          title: 'Bras trop souple',
+          body: 'Renforcer PSV3-P02.',
+          anchors: [],
+        }),
+      ],
+    })
+
+  beforeEach(() => api.get.mockResolvedValue(codedReview()))
+
+  it('groups the parts by sub-model with their codes', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    const chassis = await screen.findByRole('list', { name: 'Châssis' })
+    expect(within(chassis).getByRole('button', { name: /PSV3-P01\s*Cadre/ })).toBeInTheDocument()
+    expect(within(chassis).getByRole('button', { name: /PSV3-P02\s*Bras/ })).toBeInTheDocument()
+    const toolbar = screen.getByRole('toolbar', { name: 'Pièces' })
+    expect(within(toolbar).getByRole('button', { name: /PSV3-T01 · Paire/ })).toBeInTheDocument()
+  })
+
+  it('a code link highlights its part and narrows the list to the items citing it', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Bras trop souple/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Code PSV3-P02 : PSV3-P02 · Bras' }))
+    expect(screen.getByTestId('assembly')).toHaveTextContent('||unit_01')
+    expect(screen.getByText(/Sur : PSV3-P02 · Bras/)).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Constat C5' })).toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: 'Constat C3' })).not.toBeInTheDocument()
+  })
+
+  it('the code field opens the standalone coupon, and a sub-model lights all its parts', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.type(await screen.findByLabelText('Aller au code'), 'psv3-t01')
+    await userEvent.click(screen.getByRole('button', { name: 'Afficher' }))
+    expect(screen.getByTestId('assembly')).toHaveTextContent('joint_pair||joint_pair')
+    expect(screen.getByRole('article', { name: 'Suggestion S7' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Assemblage' }))
+    await userEvent.click(screen.getByRole('button', { name: 'PSV3-S1' }))
+    expect(screen.getByTestId('assembly')).toHaveTextContent('unit_00,unit_01||unit_00,unit_01')
   })
 })
 

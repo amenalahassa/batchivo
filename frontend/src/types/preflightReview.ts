@@ -26,6 +26,23 @@ export interface ReviewPart {
   has_file: boolean
   original_filename: string | null
   file_size: number | null
+  /** Preflight nomenclature (spec 014): PSV3-P03 or PSV3-T01, its name, sub-model, bodies. */
+  code?: string | null
+  name?: string | null
+  submodel_code?: string | null
+  bodies?: CodedBody[]
+}
+
+export interface CodedBody {
+  code: string
+  name: string
+  solid_index?: number | null
+  centroid_mm?: Vector3 | null
+}
+
+export interface Submodel {
+  code: string
+  name: string
 }
 
 export interface PlateObject {
@@ -176,11 +193,14 @@ export interface ReviewSummary {
   created_at: string
   updated_at: string
   counts: StatusCounts
+  model_code?: string | null
+  model_name?: string | null
 }
 
 export interface ReviewDetail extends ReviewSummary {
   report_md: string | null
   sim_report_md?: string | null
+  submodels?: Submodel[]
   counts_by_kind: Partial<Record<ItemKind, StatusCounts>>
   parts: ReviewPart[]
   slice_files: ReviewSliceFile[]

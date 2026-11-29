@@ -13,6 +13,9 @@ Rules:
   (results, timed events, the variant's FEA table), stored as uploaded. An item
   can be anchored at a time of a video, a reply can be made at a time, and an
   operator can add a note (an item of kind ``note``) whose text opens its thread.
+- Codes (spec 014) follow Preflight's nomenclature: the model, its sub-models,
+  each part (piece or test coupon) and its CAD bodies. ``apply_codes`` takes the
+  content of ``codes.yaml`` and sets them on the parts its ``review_part_keys`` names.
 - Files go through ``ImageStorage`` under the ``preflight_reviews`` owner type and
   are served to signed-in users of the shop only.
 """
@@ -48,6 +51,7 @@ from app.schemas.preflight_review import (
     AnchorResponse,
     EventResponse,
     FeedbackEvent,
+    CodesIn,
     ItemIn,
     ItemResponse,
     NoteIn,
@@ -197,12 +201,16 @@ class PreflightReviewService:
             summary=data.summary,
             report_md=data.report_md,
             sim_report_md=data.sim_report_md,
+            model_code=data.model_code,
+            model_name=data.model_name,
+            submodels=[{"code": s.code, "name": s.name} for s in data.submodels],
             created_by_user_id=self.user.id if self.user else None,
         )
         self.db.add(review)
         await self.db.flush()
         if data.parts:
             self._check_new_keys([], [p.key for p in data.parts], "part")
+            self._check_part_codes([], [p.code for p in data.parts if p.code])
             for part in data.parts:
                 self.db.add(self._new_part(review, part))
             await self.db.flush()
@@ -215,6 +223,10 @@ class PreflightReviewService:
             raise ReviewError("A review needs a title")
         await self._owned(Idea, changes.get("idea_id"), "Idea")
         await self._owned(Model, changes.get("model_id"), "Model")
+        if "submodels" in changes:
+            changes["submodels"] = [
+                {"code": s["code"], "name": s["name"]} for s in changes["submodels"] or []
+            ]
         for name, value in changes.items():
             setattr(review, name, value.strip() if name == "title" else value)
         await self.db.flush()
@@ -269,7 +281,51 @@ class PreflightReviewService:
             members=list(part.members),
             figures=dict(part.figures),
             sort_order=part.sort_order,
+            code=part.code,
+            name=part.name,
+            submodel_code=part.submodel_code,
+            bodies=[b.model_dump(exclude_none=True) for b in part.bodies],
         )
+
+    @staticmethod
+    def _check_part_codes(existing: Iterable[str], new: list[str]) -> None:
+        taken = set(existing)
+        for code in new:
+            if code in taken:
+                raise ReviewError(f"Code {code} is already given to another part of this review")
+            taken.add(code)
+
+    async def apply_codes(self, review: PreflightReview, codes: CodesIn) -> None:
+        """Set the nomenclature of ``codes.yaml`` on the review and the parts it names."""
+        parts = {p.key: p for p in review.parts}
+        unknown = [k for k in codes.review_part_keys if k not in parts]
+        if unknown:
+            raise ReviewError(f"review_part_keys names parts this review does not have: {unknown}")
+        pieces = {p.code: p for p in codes.pieces + codes.tests}
+        missing = [c for c in codes.review_part_keys.values() if c not in pieces]
+        if missing:
+            raise ReviewError(f"review_part_keys maps to codes with no piece or test: {missing}")
+        self._check_part_codes([], list(codes.review_part_keys.values()))
+        member_of = {code: s.code for s in codes.submodels for code in s.pieces}
+        named = set(codes.review_part_keys)
+        # Parts this file does not name keep their codes, unless one now goes elsewhere.
+        kept = [p.code for k, p in parts.items() if k not in named and p.code]
+        self._check_part_codes(kept, list(codes.review_part_keys.values()))
+        review.model_code = codes.model.code
+        review.model_name = codes.model.name
+        review.submodels = [{"code": s.code, "name": s.name} for s in codes.submodels]
+        # Clear first, so swapping two codes does not trip the unique index.
+        for key in named:
+            parts[key].code = None
+        await self.db.flush()
+        for key, code in codes.review_part_keys.items():
+            piece = pieces[code]
+            part = parts[key]
+            part.code = code
+            part.name = piece.name
+            part.submodel_code = piece.submodel or member_of.get(code)
+            part.bodies = [b.model_dump(exclude_none=True) for b in piece.bodies]
+        await self.db.flush()
 
     @staticmethod
     def _check_new_keys(existing: Iterable[str], new: list[str], label: str) -> None:
@@ -281,6 +337,9 @@ class PreflightReviewService:
 
     async def add_parts(self, review: PreflightReview, parts: list[PartIn]) -> list:
         self._check_new_keys([p.key for p in review.parts], [p.key for p in parts], "part")
+        self._check_part_codes(
+            [p.code for p in review.parts if p.code], [p.code for p in parts if p.code]
+        )
         rows = [self._new_part(review, part) for part in parts]
         self.db.add_all(rows)
         await self.db.flush()
@@ -771,6 +830,10 @@ class PreflightReviewService:
             has_file=bool(part.file_url),
             original_filename=part.original_filename,
             file_size=part.file_size,
+            code=part.code,
+            name=part.name,
+            submodel_code=part.submodel_code,
+            bodies=list(part.bodies or []),
         )
 
     @staticmethod
@@ -899,6 +962,8 @@ class PreflightReviewService:
             created_at=review.created_at,
             updated_at=review.updated_at,
             counts=counts[review.id]["all"] if review.id in counts else StatusCounts(),
+            model_code=review.model_code,
+            model_name=review.model_name,
         )
 
     async def detail(self, review_id: uuid.UUID) -> ReviewDetail:
@@ -917,6 +982,7 @@ class PreflightReviewService:
             **summary.model_dump(),
             report_md=review.report_md,
             sim_report_md=review.sim_report_md,
+            submodels=list(review.submodels or []),
             counts_by_kind={
                 kind: by_kind.get(kind, StatusCounts())
                 for kind in ("finding", "suggestion", "question", "note")

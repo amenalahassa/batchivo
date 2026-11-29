@@ -9,7 +9,7 @@
  * three.js stays in the viewer's lazy chunk; the review page loads it with
  * `React.lazy`.
  */
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { Html } from '@react-three/drei'
 import { useQueries } from '@tanstack/react-query'
@@ -21,6 +21,7 @@ import {
   worstSeverityOnPart,
 } from '@/components/preflight-review/reviewLogic'
 import { SEVERITY_CLASS, SEVERITY_COLOR, itemLabel } from '@/components/preflight-review/reviewText'
+import { partCodeLabel } from '@/components/preflight-review/reviewCodes'
 import { reviewMeshQuery } from '@/hooks/usePreflightReviews'
 import { cn } from '@/lib/utils'
 import { meshBounds, type MeshData } from '@/lib/viewer/mesh'
@@ -37,6 +38,8 @@ export interface AssemblyViewProps {
   items: ReviewItem[]
   selectedItem: ReviewItem | null
   selectedPartKey: string | null
+  /** Parts a focused code names (spec 014), lit when no item is selected. */
+  highlightKeys?: string[]
   onSelectPart: (key: string) => void
   onSelectItem: (item: ReviewItem) => void
 }
@@ -50,11 +53,13 @@ function PartMesh({
   color,
   opacity,
   onClick,
+  onHover,
 }: {
   mesh: MeshData
   color: string
   opacity: number
   onClick: () => void
+  onHover?: (on: boolean) => void
 }) {
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry()
@@ -70,6 +75,11 @@ function PartMesh({
         event.stopPropagation()
         onClick()
       }}
+      onPointerOver={(event) => {
+        event.stopPropagation()
+        onHover?.(true)
+      }}
+      onPointerOut={() => onHover?.(false)}
     >
       <meshStandardMaterial
         color={color}
@@ -117,6 +127,7 @@ export function AssemblyView({
   items,
   selectedItem,
   selectedPartKey,
+  highlightKeys,
   onSelectPart,
   onSelectItem,
 }: AssemblyViewProps) {
@@ -138,7 +149,18 @@ export function AssemblyView({
     [loaded.map((l) => l.part.key).join('|')]
   )
 
-  const highlighted = new Set(selectedItem ? partKeysOf(selectedItem) : selectedPartKey ? [selectedPartKey] : [])
+  const [hovered, setHovered] = useState<string | null>(null)
+  const [showCodes, setShowCodes] = useState(false)
+  const highlighted = new Set(
+    selectedItem
+      ? partKeysOf(selectedItem)
+      : highlightKeys && highlightKeys.length > 0
+        ? highlightKeys
+        : selectedPartKey
+          ? [selectedPartKey]
+          : []
+  )
+  const hoveredPart = parts.find((p) => p.key === hovered) ?? null
   const drawnKeys = new Set(loaded.map((l) => l.part.key))
   const pins = pointAnchors(items, drawnKeys)
 
@@ -181,6 +203,7 @@ export function AssemblyView({
               color={color}
               opacity={opacity}
               onClick={() => onSelectPart(part.key)}
+              onHover={(on) => setHovered((current) => (on ? part.key : current === part.key ? null : current))}
             />
           )
         })}
@@ -193,7 +216,37 @@ export function AssemblyView({
             <ReviewPin item={item} selected={item.id === selectedItem?.id} onSelect={onSelectItem} />
           </Html>
         ))}
+        {showCodes &&
+          loaded.map(({ part, result }) => {
+            const b = meshBounds(result.mesh)
+            return (
+              <Html
+                key={`code-${part.key}`}
+                position={[(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.max[2]]}
+                zIndexRange={[9, 5]}
+              >
+                <span className="pointer-events-none -translate-x-1/2 whitespace-nowrap rounded bg-background/85 px-1 font-mono text-[10px] shadow">
+                  {part.code ?? part.label}
+                </span>
+              </Html>
+            )
+          })}
       </ViewerCanvas>
+      <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex items-end justify-between gap-2">
+        <span className="rounded bg-background/85 px-2 py-1 text-xs shadow" aria-live="polite">
+          {hoveredPart ? partCodeLabel(hoveredPart) : ''}
+        </span>
+        {parts.some((p) => p.code) && (
+          <button
+            type="button"
+            aria-pressed={showCodes}
+            onClick={() => setShowCodes((v) => !v)}
+            className="pointer-events-auto rounded border bg-background/85 px-2 py-1 text-xs shadow hover:bg-background"
+          >
+            Codes
+          </button>
+        )}
+      </div>
       {(pending > 0 || failed > 0) && (
         <p className="absolute left-2 top-2 rounded bg-background/80 px-2 py-1 text-xs" role="status">
           {pending > 0 && `Chargement : ${pending} pièce(s)… `}
