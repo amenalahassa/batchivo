@@ -12,6 +12,7 @@
 import { useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { Html } from '@react-three/drei'
+import type { ThreeEvent } from '@react-three/fiber'
 import { useQueries } from '@tanstack/react-query'
 
 import {
@@ -25,8 +26,9 @@ import { partCodeLabel } from '@/components/preflight-review/reviewCodes'
 import { reviewMeshQuery } from '@/hooks/usePreflightReviews'
 import { cn } from '@/lib/utils'
 import { meshBounds, type MeshData } from '@/lib/viewer/mesh'
-import type { ReviewItem, ReviewPart, Severity } from '@/types/preflightReview'
+import type { ReviewItem, ReviewPart, Severity, Vector3 } from '@/types/preflightReview'
 
+import { localPick } from './pick'
 import { ViewerCanvas } from './ViewerCanvas'
 
 const BASE_COLOR = '#cbd5e1'
@@ -40,6 +42,10 @@ export interface AssemblyViewProps {
   selectedPartKey: string | null
   /** Parts a focused code names (spec 014), lit when no item is selected. */
   highlightKeys?: string[]
+  /** Comment mode (spec 015): a click on a part reports the point instead of selecting it. */
+  onPickPoint?: (partKey: string, position: Vector3, normal: Vector3) => void
+  /** Where the comment being written will sit. */
+  draftPoint?: Vector3 | null
   onSelectPart: (key: string) => void
   onSelectItem: (item: ReviewItem) => void
 }
@@ -58,7 +64,7 @@ function PartMesh({
   mesh: MeshData
   color: string
   opacity: number
-  onClick: () => void
+  onClick: (event: ThreeEvent<MouseEvent>) => void
   onHover?: (on: boolean) => void
 }) {
   const geometry = useMemo(() => {
@@ -73,7 +79,7 @@ function PartMesh({
       geometry={geometry}
       onClick={(event) => {
         event.stopPropagation()
-        onClick()
+        onClick(event)
       }}
       onPointerOver={(event) => {
         event.stopPropagation()
@@ -128,6 +134,8 @@ export function AssemblyView({
   selectedItem,
   selectedPartKey,
   highlightKeys,
+  onPickPoint,
+  draftPoint,
   onSelectPart,
   onSelectItem,
 }: AssemblyViewProps) {
@@ -202,7 +210,11 @@ export function AssemblyView({
               mesh={result.mesh}
               color={color}
               opacity={opacity}
-              onClick={() => onSelectPart(part.key)}
+              onClick={(event) => {
+                if (!onPickPoint) return onSelectPart(part.key)
+                const pick = localPick(event)
+                onPickPoint(part.key, pick.position, pick.normal)
+              }}
               onHover={(on) => setHovered((current) => (on ? part.key : current === part.key ? null : current))}
             />
           )
@@ -216,6 +228,14 @@ export function AssemblyView({
             <ReviewPin item={item} selected={item.id === selectedItem?.id} onSelect={onSelectItem} />
           </Html>
         ))}
+        {draftPoint && (
+          <Html position={draftPoint} zIndexRange={[50, 40]}>
+            <span
+              aria-hidden
+              className="block h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow"
+            />
+          </Html>
+        )}
         {showCodes &&
           loaded.map(({ part, result }) => {
             const b = meshBounds(result.mesh)

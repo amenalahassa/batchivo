@@ -28,12 +28,16 @@ BODY_CODE_PATTERN = r"^[A-Z0-9]{2,6}-[PT]\d{2,3}\.\d{1,3}$"
 PLATE_KEY_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}#\d{1,3}$"
 
 
-def _vector(value: Optional[list[float]]) -> Optional[list[float]]:
+def _vector(value: Optional[list[float]], sizes: tuple[int, ...] = (3,)) -> Optional[list[float]]:
     if value is None:
         return None
-    if len(value) != 3 or not all(math.isfinite(v) for v in value):
+    if len(value) not in sizes or not all(math.isfinite(v) for v in value):
         raise ValueError("must be three finite numbers [x, y, z] in mm")
     return [float(v) for v in value]
+
+
+# A Preflight code as an anchor carries it: model, sub-model, piece, test, body, zone (015).
+ANCHOR_CODE_PATTERN = r"^[A-Z0-9]{2,6}(-(S\d{1,3}|[PT]\d{2,3})(\.\d{1,3})?(:[a-z0-9-]{1,40})?)?$"
 
 
 # ----------------------------------------------------------------- input
@@ -165,7 +169,9 @@ def _time(seconds: Optional[float]) -> Optional[float]:
 
 
 class AnchorIn(BaseModel):
-    """Where an item sits: a part (a point), a plate (an object, a layer) or a video (a time)."""
+    """Where an item sits: a part (a point), a plate (an object, a layer), a video (a time) or a
+    sketch of the review's idea (a point in [0, 1] of the image), with an optional Preflight code.
+    A code alone is an anchor too: on the piece holding it, or on nothing for a sub-model."""
 
     part_key: Optional[str] = Field(None, pattern=KEY_PATTERN)
     plate_key: Optional[str] = Field(None, pattern=PLATE_KEY_PATTERN)
@@ -176,8 +182,19 @@ class AnchorIn(BaseModel):
     object_name: Optional[str] = Field(None, min_length=1, max_length=255)
     layer: Optional[int] = Field(None, ge=1)
     label: Optional[str] = Field(None, max_length=200)
+    code: Optional[str] = Field(None, pattern=ANCHOR_CODE_PATTERN, max_length=40)
+    sketch_entry_id: Optional[UUID] = None
 
-    @field_validator("position", "normal")
+    @field_validator("position")
+    @classmethod
+    def _positions(cls, value: Optional[list[float]]) -> Optional[list[float]]:
+        if value is not None and len(value) == 2:
+            if not all(math.isfinite(v) and 0 <= v <= 1 for v in value):
+                raise ValueError("a point on a sketch is two numbers [x, y] between 0 and 1")
+            return [float(v) for v in value]
+        return _vector(value)
+
+    @field_validator("normal")
     @classmethod
     def _vectors(cls, value: Optional[list[float]]) -> Optional[list[float]]:
         return _vector(value)
@@ -189,9 +206,24 @@ class AnchorIn(BaseModel):
 
     @model_validator(mode="after")
     def _one_target(self) -> "AnchorIn":
-        targets = [k for k in (self.part_key, self.plate_key, self.video_key) if k is not None]
-        if len(targets) != 1:
-            raise ValueError("an anchor names exactly one of part_key, plate_key or video_key")
+        targets = [
+            k
+            for k in (self.part_key, self.plate_key, self.video_key, self.sketch_entry_id)
+            if k is not None
+        ]
+        if len(targets) > 1 or (not targets and not self.code):
+            raise ValueError(
+                "an anchor names exactly one of part_key, plate_key, video_key or "
+                "sketch_entry_id, or only a code"
+            )
+        if not targets and (self.position or self.normal or self.object_name or self.layer):
+            raise ValueError("an anchor holding only a code has no point, object or layer")
+        if self.sketch_entry_id and (self.normal or self.object_name or self.layer):
+            raise ValueError("a sketch anchor has a point [x, y] and a label only")
+        if self.sketch_entry_id and self.position and len(self.position) != 2:
+            raise ValueError("a point on a sketch is two numbers [x, y] between 0 and 1")
+        if self.part_key and self.position and len(self.position) != 3:
+            raise ValueError("a point on a part is three numbers [x, y, z] in mm")
         if self.time_s is not None and not self.video_key:
             raise ValueError("time_s belongs to a video anchor")
         if self.video_key and (self.position or self.normal or self.object_name or self.layer):
@@ -352,6 +384,21 @@ class AnchorResponse(BaseModel):
     label: Optional[str]
     video_key: Optional[str] = None
     time_s: Optional[float] = None
+    code: Optional[str] = None
+    sketch_entry_id: Optional[UUID] = None
+
+
+class SketchResponse(BaseModel):
+    """A sketch of the review's idea (an idea entry of kind ``sketch``), to comment on (015)."""
+
+    id: UUID
+    idea_id: UUID
+    iteration: int
+    label: str
+    caption: Optional[str]
+    created_at: datetime
+    image_path: str
+    thumbnail_path: Optional[str]
 
 
 class VideoResponse(BaseModel):
@@ -441,6 +488,7 @@ class ReviewDetail(ReviewSummary):
     parts: list[PartResponse]
     slice_files: list[SliceFileResponse]
     videos: list[VideoResponse] = Field(default_factory=list)
+    sketches: list[SketchResponse] = Field(default_factory=list)
     items: list[ItemResponse]
 
 
@@ -451,8 +499,32 @@ class FeedbackEvent(EventResponse):
     item_number: int
     item_title: str
     item_status: ItemStatus
+    item_anchors: list[AnchorResponse] = Field(default_factory=list)
 
 
 class FeedbackList(BaseModel):
     review_id: UUID
     items: list[FeedbackEvent]
+
+
+class VocabularyPiece(BaseModel):
+    """A coded piece or test piece of the model, with its bodies."""
+
+    code: str
+    name: Optional[str]
+    label: str
+    part_key: str
+    submodel_code: Optional[str]
+    bodies: list[dict]
+
+
+class ModelVocabulary(BaseModel):
+    """How the model's parts are named (015): its codes, from its most recent coded review."""
+
+    model_id: UUID
+    review_id: UUID
+    review_title: str
+    model_code: str
+    model_name: Optional[str]
+    submodels: list[SubmodelResponse]
+    pieces: list[VocabularyPiece]

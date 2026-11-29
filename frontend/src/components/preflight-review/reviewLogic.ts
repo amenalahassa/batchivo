@@ -16,6 +16,7 @@ import type {
 } from '@/types/preflightReview'
 
 import { SCENARIO_ORDER, formatTime, scenarioText } from './reviewText'
+import { resolveCode } from './reviewCodes'
 
 const SEVERITY_RANK: Record<Severity, number> = { blocking: 0, high: 1, medium: 2, low: 3, info: 4 }
 
@@ -134,6 +135,19 @@ export function answeredFindings(items: ReviewItem[], suggestion: ReviewItem): R
 export function placeLabelFor(review: ReviewDetail) {
   const parts = new Map(review.parts.map((p) => [p.key, p]))
   return (anchor: ReviewAnchor): string => {
+    if (anchor.sketch_entry_id) {
+      const sketch = review.sketches?.find((s) => s.id === anchor.sketch_entry_id)
+      const name = sketch ? `Croquis « ${sketch.label} »` : 'Croquis'
+      return anchor.code ? `${name} · ${anchor.code}` : name
+    }
+    if (anchor.code && anchor.part_key) {
+      const part = parts.get(anchor.part_key)
+      const resolved = resolveCode(review, anchor.code)
+      if (part && anchor.code !== part.code) return resolved?.title ?? anchor.code
+    }
+    if (!anchor.part_key && !anchor.plate_key && !anchor.video_key && anchor.code) {
+      return resolveCode(review, anchor.code)?.title ?? anchor.code
+    }
     if (anchor.part_key) {
       const part = parts.get(anchor.part_key)
       return part ? (part.code ? `${part.code} · ${part.label}` : part.label) : anchor.part_key
@@ -145,9 +159,29 @@ export function placeLabelFor(review: ReviewDetail) {
     }
     const ref = findPlate(review, anchor.plate_key)
     const base = ref ? `${ref.file.label}, plaque ${ref.plate.plate_index}` : (anchor.plate_key ?? '')
-    const detail = [anchor.object_name, anchor.layer ? `couche ${anchor.layer}` : null].filter(Boolean)
+    const detail = [anchor.object_name, anchor.layer ? `couche ${anchor.layer}` : null, anchor.code].filter(
+      Boolean
+    )
     return detail.length ? `${base} (${detail.join(', ')})` : base
   }
+}
+
+// ------------------------------------------------------------ sketches (015)
+
+export function itemTouchesSketch(item: ReviewItem, sketchId: string): boolean {
+  return item.anchors.some((a) => a.sketch_entry_id === sketchId)
+}
+
+/** Points of items on a sketch, [x, y] in 0–1 of the image. */
+export function sketchPins(items: ReviewItem[], sketchId: string): { item: ReviewItem; x: number; y: number }[] {
+  const pins: { item: ReviewItem; x: number; y: number }[] = []
+  for (const item of items) {
+    for (const a of item.anchors) {
+      const p = a.position as number[] | null
+      if (a.sketch_entry_id === sketchId && p && p.length === 2) pins.push({ item, x: p[0], y: p[1] })
+    }
+  }
+  return pins
 }
 
 // ------------------------------------------------------------ simulation (013)

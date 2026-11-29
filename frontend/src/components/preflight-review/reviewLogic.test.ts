@@ -15,12 +15,14 @@ import {
   objectsOnPlate,
   partKeysOf,
   placeLabelFor,
+  itemTouchesSketch,
+  sketchPins,
   plateKeysOf,
   pointAnchors,
   unionBounds,
   worstSeverityOnPart,
 } from './reviewLogic'
-import { aReview, anAnchor, anEvent, anItem } from './reviewTestData'
+import { anAnchor, anEvent, anItem, aReview, aSketch } from './reviewTestData'
 import { eventHeadline, formatDuration, formatGrams, itemLabel, warningText } from './reviewText'
 
 describe('reviewLogic', () => {
@@ -88,6 +90,38 @@ describe('reviewLogic', () => {
     expect(label(anAnchor({ part_key: null, plate_key: '2_cadre_sans#1', object_name: 'plateau', layer: 4 }))).toBe(
       '2 · Cadre — sans supports, plaque 1 (plateau, couche 4)'
     )
+  })
+
+  it('labels comments on a sketch, on a code alone and on a body of a part (spec 015)', () => {
+    const coded = {
+      ...review,
+      model_code: 'PSV3',
+      submodels: [{ code: 'PSV3-S1', name: 'Châssis' }],
+      parts: review.parts.map((p) => (p.key === 'unit_00' ? { ...p, code: 'PSV3-P01', submodel_code: 'PSV3-S1' } : p)),
+      sketches: [aSketch()],
+    }
+    const label = placeLabelFor(coded)
+    const sketch = anAnchor({ part_key: null, sketch_entry_id: 'sk1', code: 'PSV3-P01' })
+    expect(label(sketch)).toBe('Croquis « vue-de-face.png » · PSV3-P01')
+    expect(label(anAnchor({ part_key: null, sketch_entry_id: 'gone' }))).toBe('Croquis')
+    expect(label(anAnchor({ part_key: null, code: 'PSV3-S1' }))).toBe('PSV3-S1 · Châssis')
+    expect(label(anAnchor({ code: 'PSV3-P01.2:col' }))).toBe('PSV3-P01.2 (zone col) — PSV3-P01 · Cadre')
+    expect(label(anAnchor({ code: 'PSV3-P01' }))).toBe('PSV3-P01 · Cadre')
+    expect(
+      label(anAnchor({ part_key: null, plate_key: '2_cadre_sans#1', object_name: 'plateau', code: 'PSV3-P01' }))
+    ).toBe('2 · Cadre — sans supports, plaque 1 (plateau, PSV3-P01)')
+  })
+
+  it('finds the pins of a sketch (spec 015)', () => {
+    const note = anItem({
+      anchors: [
+        anAnchor({ part_key: null, sketch_entry_id: 'sk1', position: [0.2, 0.4] as never }),
+        anAnchor({ part_key: null, sketch_entry_id: 'sk1', position: null }),
+        anAnchor({ part_key: null, sketch_entry_id: 'sk2', position: [0.1, 0.1] as never }),
+      ],
+    })
+    expect(itemTouchesSketch(note, 'sk2')).toBe(true)
+    expect(sketchPins([note], 'sk1')).toEqual([{ item: note, x: 0.2, y: 0.4 }])
   })
 })
 

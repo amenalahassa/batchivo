@@ -32,7 +32,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.idea import Idea
+from app.config import get_settings
+from app.models.idea import Idea, IdeaEntry
 from app.models.model import Model
 from app.models.preflight_review import (
     PreflightReview,
@@ -52,6 +53,10 @@ from app.schemas.preflight_review import (
     EventResponse,
     FeedbackEvent,
     CodesIn,
+    ModelVocabulary,
+    SketchResponse,
+    SubmodelResponse,
+    VocabularyPiece,
     ItemIn,
     ItemResponse,
     NoteIn,
@@ -602,7 +607,14 @@ class PreflightReviewService:
                     f"suggestion n° {item.number} answers finding(s) {missing}, "
                     "which this review does not have"
                 )
+            sketches = (
+                await self._sketch_ids(review)
+                if any(a.sketch_entry_id for a in item.anchors)
+                else set()
+            )
             for anchor in item.anchors:
+                self._check_code(review, anchor, parts, f"{item.kind} n° {item.number}")
+                self._check_sketch(anchor, sketches, f"{item.kind} n° {item.number}")
                 self._video_at(
                     review, anchor.video_key, anchor.time_s, f"{item.kind} n° {item.number}"
                 )
@@ -651,15 +663,88 @@ class PreflightReviewService:
         await self.db.flush()
         return rows
 
+    # ------------------------------------------------------------ anchors (015)
+
+    @staticmethod
+    def _code_part(review: PreflightReview, code: str):
+        """What a code names in the review: (known, part). A sub-model or the model names no
+        part; a body or a zone names the piece holding it."""
+        element = code.split(":")[0]
+        if review.model_code and element == review.model_code:
+            return True, None
+        if any(s.get("code") == element for s in review.submodels or []):
+            return True, None
+        for part in review.parts:
+            if part.code == element:
+                return True, part
+        for part in review.parts:
+            if any(b.get("code") == element for b in part.bodies or []):
+                return True, part
+        piece = element.split(".")[0]
+        if piece != element:
+            for part in review.parts:
+                if part.code == piece:
+                    return True, part
+        return False, None
+
+    def _check_code(self, review: PreflightReview, anchor, parts: dict, where: str) -> None:
+        if not anchor.code:
+            return
+        known, part = self._code_part(review, anchor.code)
+        if not known:
+            raise ReviewError(f"{where}: code {anchor.code} is not in this review")
+        if anchor.part_key and (part is None or part.key != anchor.part_key):
+            raise ReviewError(f"{where}: code {anchor.code} is not on part '{anchor.part_key}'")
+
+    @staticmethod
+    def _check_sketch(anchor, sketches: set, where: str) -> None:
+        if anchor.sketch_entry_id and anchor.sketch_entry_id not in sketches:
+            raise ReviewError(
+                f"{where}: sketch {anchor.sketch_entry_id} is not a sketch of this review's idea"
+            )
+
+    async def _sketch_rows(self, review: PreflightReview) -> list[IdeaEntry]:
+        """The sketches of the review's idea, newest iteration first (tenant-scoped)."""
+        if review.idea_id is None:
+            return []
+        rows = await self.db.scalars(
+            select(IdeaEntry)
+            .where(
+                IdeaEntry.tenant_id == self.tenant.id,
+                IdeaEntry.idea_id == review.idea_id,
+                IdeaEntry.kind == "sketch",
+                IdeaEntry.archived_at.is_(None),
+                IdeaEntry.image_url.is_not(None),
+            )
+            .order_by(IdeaEntry.iteration.desc(), IdeaEntry.created_at.desc())
+        )
+        return list(rows.all())
+
+    @staticmethod
+    def _idea_image(entry: IdeaEntry, variant: str) -> str:
+        """The authenticated path an idea image is served from (as the ideas API gives it)."""
+        prefix = get_settings().api_v1_prefix
+        return f"{prefix}/ideas/{entry.idea_id}/entries/{entry.id}/image?variant={variant}"
+
+    async def _sketch_ids(self, review: PreflightReview) -> set:
+        return {e.id for e in await self._sketch_rows(review)}
+
     def _add_anchors(self, review, row, anchors, parts, plates) -> None:
         videos = {v.key: v for v in review.videos}
         for anchor in anchors:
+            part = parts[anchor.part_key] if anchor.part_key else None
+            if (
+                part is None
+                and anchor.code
+                and not (anchor.plate_key or anchor.video_key or anchor.sketch_entry_id)
+            ):
+                part = self._code_part(review, anchor.code)[1]
             self.db.add(
                 PreflightReviewAnchor(
                     tenant_id=self.tenant.id,
                     review_id=review.id,
                     item_id=row.id,
-                    part_id=parts[anchor.part_key].id if anchor.part_key else None,
+                    part_id=part.id if part is not None else None,
                     plate_id=plates[anchor.plate_key].id if anchor.plate_key else None,
                     video_id=videos[anchor.video_key].id if anchor.video_key else None,
                     time_s=anchor.time_s,
@@ -668,6 +753,8 @@ class PreflightReviewService:
                     object_name=anchor.object_name,
                     layer=anchor.layer,
                     label=anchor.label,
+                    code=anchor.code,
+                    sketch_entry_id=anchor.sketch_entry_id,
                 )
             )
 
@@ -675,12 +762,25 @@ class PreflightReviewService:
         """An operator's note: a new item of kind ``note`` whose text opens its thread."""
         parts = {p.key: p for p in review.parts}
         plates = {p.key: p for s in review.slice_files for p in s.plates}
+        sketches = (
+            await self._sketch_ids(review)
+            if any(a.sketch_entry_id for a in note.anchors)
+            else set()
+        )
         for anchor in note.anchors:
+            self._check_code(review, anchor, parts, "note")
+            self._check_sketch(anchor, sketches, "note")
             self._video_at(review, anchor.video_key, anchor.time_s, "note")
             if anchor.part_key and anchor.part_key not in parts:
                 raise ReviewError(f"note: part '{anchor.part_key}' is not in this review")
             if anchor.plate_key and anchor.plate_key not in plates:
                 raise ReviewError(f"note: plate '{anchor.plate_key}' is not in this review")
+            if anchor.plate_key and anchor.object_name:
+                names = {o.get("name") for o in plates[anchor.plate_key].objects}
+                if anchor.object_name not in names:
+                    raise ReviewError(
+                        f"note: plate '{anchor.plate_key}' has no object '{anchor.object_name}'"
+                    )
         number = 1 + max((i.number for i in review.items if i.kind == "note"), default=0)
         first_line = note.body.splitlines()[0].strip()
         title = first_line if len(first_line) <= 120 else first_line[:119] + "…"
@@ -777,6 +877,7 @@ class PreflightReviewService:
         items = {i.id: i for i in review.items}
         people = await self._people(e.author_user_id for e in events)
         videos = {v.id: v.key for v in review.videos}
+        anchors = {i.id: self._anchor_responses(i, review) for i in review.items}
         return [
             FeedbackEvent(
                 **self._event_response(e, people, videos).model_dump(),
@@ -784,6 +885,7 @@ class PreflightReviewService:
                 item_number=items[e.item_id].number,
                 item_title=items[e.item_id].title,
                 item_status=items[e.item_id].status,
+                item_anchors=anchors[e.item_id],
             )
             for e in events
             if e.item_id in items
@@ -865,11 +967,32 @@ class PreflightReviewService:
             ],
         )
 
+    @staticmethod
+    def _anchor_responses(item: PreflightReviewItem, review: PreflightReview) -> list:
+        part_keys = {p.id: p.key for p in review.parts}
+        plate_keys = {p.id: p.key for s in review.slice_files for p in s.plates}
+        video_keys = {v.id: v.key for v in review.videos}
+        return [
+            AnchorResponse(
+                id=a.id,
+                part_key=part_keys.get(a.part_id) if a.part_id else None,
+                plate_key=plate_keys.get(a.plate_id) if a.plate_id else None,
+                position=a.position,
+                normal=a.normal,
+                object_name=a.object_name,
+                layer=a.layer,
+                label=a.label,
+                video_key=video_keys.get(a.video_id) if a.video_id else None,
+                time_s=a.time_s,
+                code=a.code,
+                sketch_entry_id=a.sketch_entry_id,
+            )
+            for a in item.anchors
+        ]
+
     def _item_response(
         self, item: PreflightReviewItem, review: PreflightReview, people: dict
     ) -> ItemResponse:
-        part_keys = {p.id: p.key for p in review.parts}
-        plate_keys = {p.id: p.key for s in review.slice_files for p in s.plates}
         video_keys = {v.id: v.key for v in review.videos}
         return ItemResponse(
             id=item.id,
@@ -885,21 +1008,7 @@ class PreflightReviewService:
             status_at=item.status_at,
             status_by=people.get(item.status_by_user_id),
             sort_order=item.sort_order,
-            anchors=[
-                AnchorResponse(
-                    id=a.id,
-                    part_key=part_keys.get(a.part_id) if a.part_id else None,
-                    plate_key=plate_keys.get(a.plate_id) if a.plate_id else None,
-                    position=a.position,
-                    normal=a.normal,
-                    object_name=a.object_name,
-                    layer=a.layer,
-                    label=a.label,
-                    video_key=video_keys.get(a.video_id) if a.video_id else None,
-                    time_s=a.time_s,
-                )
-                for a in item.anchors
-            ],
+            anchors=self._anchor_responses(item, review),
             events=[
                 self._event_response(e, people, video_keys)
                 for e in sorted(item.events, key=lambda e: (e.created_at, str(e.id)))
@@ -966,6 +1075,47 @@ class PreflightReviewService:
             model_name=review.model_name,
         )
 
+    async def vocabulary(self, model_id: uuid.UUID) -> ModelVocabulary:
+        """The model's codes, from its most recent review that has a model code (015)."""
+        model = await self.db.scalar(
+            select(Model).where(Model.id == model_id, Model.tenant_id == self.tenant.id)
+        )
+        if model is None:
+            raise ReviewError("Model not found", status_code=404)
+        review_id = await self.db.scalar(
+            select(PreflightReview.id)
+            .where(
+                PreflightReview.tenant_id == self.tenant.id,
+                PreflightReview.model_id == model_id,
+                PreflightReview.model_code.is_not(None),
+            )
+            .order_by(PreflightReview.updated_at.desc(), PreflightReview.created_at.desc())
+            .limit(1)
+        )
+        if review_id is None:
+            raise ReviewError("This model has no coded Preflight review yet", status_code=404)
+        review = await self.get(review_id)
+        coded = sorted((p for p in review.parts if p.code), key=lambda p: p.code)
+        return ModelVocabulary(
+            model_id=model_id,
+            review_id=review.id,
+            review_title=review.title,
+            model_code=review.model_code,
+            model_name=review.model_name,
+            submodels=[SubmodelResponse(**s) for s in review.submodels or []],
+            pieces=[
+                VocabularyPiece(
+                    code=p.code,
+                    name=p.name,
+                    label=p.label,
+                    part_key=p.key,
+                    submodel_code=p.submodel_code,
+                    bodies=list(p.bodies or []),
+                )
+                for p in coded
+            ],
+        )
+
     async def detail(self, review_id: uuid.UUID) -> ReviewDetail:
         review = await self.get(review_id)
         counts = await self._counts([review.id])
@@ -998,6 +1148,19 @@ class PreflightReviewService:
             videos=[
                 self.video_response(v)
                 for v in sorted(review.videos, key=lambda v: (v.sort_order, v.key))
+            ],
+            sketches=[
+                SketchResponse(
+                    id=e.id,
+                    idea_id=e.idea_id,
+                    iteration=e.iteration,
+                    label=e.original_filename or f"Croquis (itération {e.iteration})",
+                    caption=e.body,
+                    created_at=e.created_at,
+                    image_path=self._idea_image(e, "full"),
+                    thumbnail_path=self._idea_image(e, "thumb") if e.thumbnail_url else None,
+                )
+                for e in await self._sketch_rows(review)
             ],
             items=[
                 self._item_response(i, review, people)

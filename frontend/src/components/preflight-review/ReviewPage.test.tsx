@@ -7,7 +7,7 @@ import type { ReviewItem } from '@/types/preflightReview'
 
 import { ReviewPage } from './ReviewPage'
 import { ReviewsList } from './ReviewsList'
-import { aPart, aReview, aVideo, anAnchor, anItem } from './reviewTestData'
+import { aPart, aPlate, aReview, aSketch, aSliceFile, aVideo, anAnchor, anItem } from './reviewTestData'
 
 const roles = vi.hoisted(() => ({ canWrite: true, canCreateProduct: false }))
 vi.mock('@/components/ideas/useIdeaRoles', () => ({
@@ -20,13 +20,21 @@ vi.mock('@/components/viewer/ReviewAssemblyView', () => ({
     parts,
     selectedItem,
     highlightKeys,
+    onPickPoint,
   }: {
     parts: { key: string }[]
     selectedItem: ReviewItem | null
     highlightKeys?: string[]
+    onPickPoint?: (key: string, position: number[], normal: number[]) => void
   }) => (
     <div data-testid="assembly">
       {parts.map((p) => p.key).join(',')}|{selectedItem?.number ?? ''}|{(highlightKeys ?? []).join(',')}
+      {onPickPoint &&
+        parts.map((p) => (
+          <button key={p.key} type="button" onClick={() => onPickPoint(p.key, [1, 2, 3], [0, 0, 1])}>
+            Point sur {p.key}
+          </button>
+        ))}
     </div>
   ),
 }))
@@ -44,6 +52,9 @@ const api = vi.hoisted(() => ({
   plateImage: vi.fn(() => new Promise(() => {})),
 }))
 vi.mock('@/lib/api/preflightReviews', () => ({ preflightReviewsApi: api }))
+vi.mock('@/components/ideas/AuthImage', () => ({
+  AuthImage: ({ alt }: { alt: string }) => <span role="img" aria-label={alt} />,
+}))
 
 beforeEach(() => {
   roles.canWrite = true
@@ -192,7 +203,10 @@ describe('ReviewPage, simulation (spec 013)', () => {
     await userEvent.click(screen.getByRole('button', { name: /Plier/ }))
     await userEvent.type(await screen.findByLabelText('Note à ce moment'), 'Le pli coince')
     await userEvent.click(screen.getByRole('button', { name: 'Ajouter une note à 0:00,0' }))
-    expect(api.addNote).toHaveBeenCalledWith('r1', 'Le pli coince', { video_key: 'fixed.plier', time_s: 0 }, undefined)
+    expect(api.addNote).toHaveBeenCalledWith('r1', {
+      body: 'Le pli coince',
+      anchors: [{ video_key: 'fixed.plier', time_s: 0 }],
+    })
   })
 
   it('shows the simulation report under the analysis report', async () => {
@@ -255,6 +269,105 @@ describe('ReviewPage, codes (spec 014)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Assemblage' }))
     await userEvent.click(screen.getByRole('button', { name: 'PSV3-S1' }))
     expect(screen.getByTestId('assembly')).toHaveTextContent('unit_00,unit_01||unit_00,unit_01')
+  })
+})
+
+describe('ReviewPage, comments and vocabulary (spec 015)', () => {
+  const commented = () =>
+    aReview({
+      idea_id: 'idea1',
+      model_code: 'PSV3',
+      model_name: 'Porte-sac v3',
+      submodels: [{ code: 'PSV3-S1', name: 'Châssis' }],
+      parts: [
+        aPart({ code: 'PSV3-P01', name: 'Cadre', submodel_code: 'PSV3-S1', bodies: [{ code: 'PSV3-P01.2', name: 'axe' }] }),
+        aPart({ id: 'p2', key: 'joint_pair', label: 'Paire', placement: 'standalone', code: 'PSV3-T01' }),
+      ],
+      slice_files: [aSliceFile({ plates: [aPlate({ objects: [{ name: 'unit_00.stl', bbox: [0, 0, 1, 1] }] })] })],
+      sketches: [aSketch()],
+      items: [
+        ...aReview().items,
+        anItem({
+          id: 'n4',
+          kind: 'note',
+          number: 4,
+          title: 'Revoir tout le plateau',
+          severity: null,
+          anchors: [],
+        }),
+      ],
+    })
+
+  beforeEach(() => {
+    api.get.mockResolvedValue(commented())
+  })
+
+  it('comments at a point of a piece, with its code filled in', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    expect(await screen.findByRole('article', { name: 'Note N4' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Commenter' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Point sur unit_00' }))
+    expect(screen.getByText('PSV3-P01 · Cadre, au point cliqué')).toBeInTheDocument()
+    expect(screen.getByLabelText('Code de la pièce')).toHaveValue('PSV3-P01')
+    await userEvent.clear(screen.getByLabelText('Code de la pièce'))
+    await userEvent.type(screen.getByLabelText('Code de la pièce'), 'psv3-p01.2:col')
+    await userEvent.type(screen.getByLabelText('Ton commentaire'), 'Trop fin ici')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    expect(api.addNote).toHaveBeenCalledWith('r1', {
+      body: 'Trop fin ici',
+      anchors: [{ part_key: 'unit_00', position: [1, 2, 3], normal: [0, 0, 1], code: 'PSV3-P01.2:col' }],
+    })
+    expect(screen.queryByLabelText('Ton commentaire')).not.toBeInTheDocument()
+  })
+
+  it('comments on a code alone, or on the whole review', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Commenter' }))
+    expect(screen.getByText('toute la revue')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Code de la pièce'), 'PSV3-S1')
+    expect(screen.getByText('PSV3-S1 · Châssis')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Ton commentaire'), 'Tout le châssis')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    expect(api.addNote).toHaveBeenLastCalledWith('r1', { body: 'Tout le châssis', anchors: [{ code: 'PSV3-S1' }] })
+    await userEvent.click(screen.getByRole('button', { name: 'Commenter' }))
+    await userEvent.type(screen.getByLabelText('Ton commentaire'), 'Global')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    expect(api.addNote).toHaveBeenLastCalledWith('r1', { body: 'Global', anchors: [] })
+  })
+
+  it('comments on a plate, an object of it and a layer', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tranchage' }))
+    await userEvent.click(screen.getByRole('button', { name: /Plaque 1/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Commenter cette plaque' }))
+    await userEvent.selectOptions(screen.getByLabelText('Objet de la plaque'), 'unit_00.stl')
+    expect(screen.getByLabelText('Code de la pièce')).toHaveValue('PSV3-P01')
+    await userEvent.type(screen.getByLabelText('Couche'), '40')
+    await userEvent.type(screen.getByLabelText('Ton commentaire'), 'Pont trop long')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    expect(api.addNote).toHaveBeenCalledWith('r1', {
+      body: 'Pont trop long',
+      anchors: [{ plate_key: '2_cadre_sans#1', object_name: 'unit_00.stl', layer: 40, code: 'PSV3-P01' }],
+    })
+  })
+
+  it('shows the sketches and the vocabulary, whose codes focus the model', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Croquis' }))
+    expect(screen.getByRole('img', { name: 'Croquis vue-de-face.png' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Commenter ce croquis' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Vocabulaire' }))
+    const levels = screen.getByRole('table', { name: 'Niveaux de code' })
+    expect(within(levels).getByText('Pièce').closest('tr')).toHaveTextContent('PSV3-P01 = Cadre')
+    await userEvent.click(within(levels).getByRole('button', { name: 'PSV3-P01.2' }))
+    expect(screen.getByTestId('assembly')).toHaveTextContent('||unit_00')
+  })
+
+  it('a viewer reads but cannot comment', async () => {
+    roles.canWrite = false
+    render(<ReviewPage reviewId="r1" />)
+    expect(await screen.findByRole('article', { name: 'Note N4' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Commenter' })).not.toBeInTheDocument()
   })
 })
 

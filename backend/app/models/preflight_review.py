@@ -307,7 +307,9 @@ class PreflightReviewItem(Base, UUIDMixin, TimestampMixin):
 
 
 class PreflightReviewAnchor(Base, UUIDMixin, TimestampMixin):
-    """Where an item sits: a part (at a point), a plate (object, layer) or a video (time)."""
+    """Where an item sits: a part (at a point), a plate (object, layer), a video (time) or a
+    sketch of the review's idea (a point of the image); optionally with a Preflight code (015).
+    An anchor may hold only a code (a sub-model, say)."""
 
     __tablename__ = "preflight_review_anchors"
 
@@ -331,12 +333,18 @@ class PreflightReviewAnchor(Base, UUIDMixin, TimestampMixin):
     object_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     layer: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    sketch_entry_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("idea_entries.id", ondelete="CASCADE"), nullable=True, index=True
+    )
 
     item: Mapped[PreflightReviewItem] = relationship(back_populates="anchors")
 
     __table_args__ = (
         CheckConstraint(
-            "num_nonnulls(part_id, plate_id, video_id) = 1",
+            "num_nonnulls(part_id, plate_id, video_id, sketch_entry_id) = 1 OR "
+            "(num_nonnulls(part_id, plate_id, video_id, sketch_entry_id) = 0 "
+            "AND code IS NOT NULL)",
             name="ck_preflight_review_anchors_target",
         ),
         CheckConstraint(

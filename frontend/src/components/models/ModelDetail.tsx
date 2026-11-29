@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge'
 import { FromIdeaLink } from '@/components/ideas/FromIdeaLink'
 import { DesignBriefPanel } from '@/components/preflight/DesignBriefPanel'
 import { TestResultsPanel } from '@/components/preflight/TestResultsPanel'
+import { ModelVocabularySection } from '@/components/preflight-review/ModelVocabulary'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   AlertDialog,
@@ -440,6 +441,7 @@ export function ModelDetail({ modelId }: ModelDetailProps) {
         </CardContent>
       </Card>
       <TestResultsPanel modelId={modelId} canWrite={canEditProfile} />
+      <ModelVocabularySection modelId={modelId} />
 
       {/* Bill of Materials */}
       <Card>

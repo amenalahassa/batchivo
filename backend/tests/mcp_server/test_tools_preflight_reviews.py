@@ -17,7 +17,12 @@ ITEM = "34343434-3434-4434-8434-343434343434"
 IDEA = "66666666-6666-4666-8666-666666666666"
 BASE = "/preflight-reviews"
 
-READS = {"get_preflight_review", "list_preflight_reviews", "get_preflight_review_feedback"}
+READS = {
+    "get_preflight_review",
+    "list_preflight_reviews",
+    "get_preflight_review_feedback",
+    "get_model_vocabulary",
+}
 WRITES = {
     "publish_preflight_review",
     "upload_preflight_review_part",
@@ -399,3 +404,38 @@ async def test_publish_sets_codes_before_items(mock_api, mcp_client, tmp_path):
         )
     assert result_json(result)["codes"] is True
     assert order == ["create", "codes", "items"]
+
+
+# ============================================ comments and vocabulary (spec 015)
+
+
+async def test_vocabulary_and_anchored_feedback(mock_api, mcp_client):
+    model = "7f1e1c1a-0000-4000-8000-000000000015"
+    vocab = mock_api.get(f"{BASE}/vocabulary").respond(
+        200, json={"model_code": "PSV3", "pieces": [{"code": "PSV3-P03"}]}
+    )
+    anchor = {"code": "PSV3-P03.2:col", "part_key": "unit_02", "sketch_entry_id": None}
+    mock_api.get(f"{BASE}/{REVIEW}/events").respond(
+        200,
+        json={"review_id": REVIEW, "items": [{"item_kind": "note", "item_anchors": [anchor]}]},
+    )
+    async with mcp_client(["read"]) as client:
+        read = await client.call_tool("get_model_vocabulary", {"model_id": model})
+        events = await client.call_tool("get_preflight_review_feedback", {"review_id": REVIEW})
+    assert vocab.calls[0].request.url.params["model_id"] == model
+    assert result_json(read)["pieces"][0]["code"] == "PSV3-P03"
+    assert result_json(events)["items"][0]["item_anchors"] == [anchor]
+
+
+async def test_items_may_sit_on_a_code_or_a_sketch(mock_api, mcp_client):
+    added = mock_api.post(f"{BASE}/{REVIEW}/items").respond(201, json=[])
+    anchors = [{"code": "PSV3-S2"}, {"sketch_entry_id": IDEA, "position": [0.5, 0.5]}]
+    async with mcp_client(["read", "write"]) as client:
+        await client.call_tool(
+            "add_preflight_review_items",
+            {
+                "review_id": REVIEW,
+                "items": [{"kind": "finding", "number": 1, "title": "x", "anchors": anchors}],
+            },
+        )
+    assert json.loads(added.calls[0].request.content)["items"][0]["anchors"] == anchors

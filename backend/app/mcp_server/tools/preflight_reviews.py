@@ -338,6 +338,9 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
     async def get_preflight_review_feedback(review_id: str, since: Optional[str] = None) -> Any:
         return await call_api(client.get(f"{BASE}/{review_id}/events", params={"since": since}))
 
+    async def get_model_vocabulary(model_id: str) -> Any:
+        return await call_api(client.get(f"{BASE}/vocabulary", params={"model_id": model_id}))
+
     return [
         write_tool(
             "publish_preflight_review",
@@ -349,7 +352,8 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "and items [{kind finding|suggestion|question, number, title, body, severity "
             "blocking|high|medium|low|info, rule_ids, measured_value, answers (finding numbers, "
             "suggestions only), anchors [{part_key, position [x,y,z] mm, normal} or {plate_key "
-            "'<slice key>#<N>', object_name, layer} or {video_key, time_s, label}]}], "
+            "'<slice key>#<N>', object_name, layer} or {video_key, time_s, label} or "
+            "{code} alone; any anchor may carry the code it is about]}], "
             "simulation videos [{key, label, variant, variant_label, scenario, file (.mp4), "
             "json (default <file>.json), fea (default ../fea.json), poster}] and "
             "sim_report_path (sim/sim.md), and names and codes: codes (content of Preflight's "
@@ -393,7 +397,10 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "add_preflight_review_items",
             "Add findings, suggestions or open questions to a review, with their anchors on "
             "parts (point), plates (object, layer) and simulation videos (video_key, time_s, "
-            "label). An item can carry several kinds of anchors. Numbers are unique per kind.",
+            "label), sketches of the review's idea (sketch_entry_id, position [x, y] in 0-1) "
+            "or a Preflight code alone ({code: 'PSV3-P03.2:col'}: on the piece holding it). "
+            "Any anchor may also carry the code it is about. An item can carry several kinds "
+            "of anchors. Numbers are unique per kind.",
             add_preflight_review_items,
         ),
         write_tool(
@@ -421,7 +428,18 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "`since` (ISO time) when given. Each names its item (kind, number, title, current "
             "status), the author, the source (app or agent), the status before and after, and "
             "video_key/time_s when made while watching a simulation video. The operator's notes "
-            "(item kind note) appear as their first comment.",
+            "(item kind note: comments on the 3D model, a plate, a sketch or the whole review) "
+            "appear as their first comment; item_anchors says where each item sits: part_key "
+            "and position [x,y,z], plate_key/object_name/layer, sketch_entry_id and position "
+            "[x,y] (0-1), video_key/time_s, and the Preflight code it is about. No anchor means "
+            "the whole review. Resolve codes with codes.yaml before acting.",
             get_preflight_review_feedback,
+        ),
+        read_tool(
+            "get_model_vocabulary",
+            "How a Batchivo model's parts are named: its Preflight model code and name, "
+            "sub-models, and pieces and test pieces (code, name, review part key, sub-model, "
+            "CAD bodies), from the model's most recent review with codes. 404 when none.",
+            get_model_vocabulary,
         ),
     ]

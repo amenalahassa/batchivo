@@ -93,6 +93,33 @@ carries them:
 Write codes as they are, in capitals (`PSV3-P03.2:col`): the agent reads your
 replies as typed and finds the piece the same way.
 
+## Your comments
+
+You can comment wherever you look; a comment is a *note* (N1, N2…) that shows
+with the other items, takes replies, and can be accepted or rejected.
+
+- **Model 3D**: **Commenter**, then click a piece to pin the comment at that
+  point (its code is filled in: change it to a body or a zone, e.g.
+  `PSV3-P03.2:col`), or only type a code, or write nothing else for a comment
+  on the whole review.
+- **Tranchage**: open a plate, **Commenter cette plaque**, optionally choose an
+  object of the plate (its piece's code is filled in when the object is named
+  after it) and a layer.
+- **Croquis**: the sketches of the idea the review belongs to. **Commenter ce
+  croquis**, then click where you mean, or write for the whole sketch.
+
+A code the review does not know is refused, with the reason shown under the
+text. The agent reads each comment with where it sits (piece and point, plate,
+object and layer, sketch and point, code).
+
+## Vocabulaire
+
+The **Vocabulaire** tab explains how this model's parts are named: each level
+(model, sub-model, printed piece, CAD body, zone, test piece) with an example
+from this model, then every code by sub-model. Click a code to see it on the
+model. The model's page (Models → the model) shows the same section, from the
+most recent review of that model that has codes.
+
 ## For the agent (MCP)
 
 | Tool | Does |
@@ -103,7 +130,8 @@ replies as typed and finds the piece the same way.
 | `upload_preflight_review_video` | Adds a scenario video. The tool reads its results and events from the `.json` beside it, and the FEA table from `../fea.json`. |
 | `reply_preflight_review_item` | Replies in an item's thread (marked *agent*), optionally at a video time. |
 | `get_preflight_review`, `list_preflight_reviews` | Read reviews. |
-| `get_preflight_review_feedback` | Reads the replies, notes and decisions made since a given time, with `video_key` and `time_s` when made at a moment of a video. |
+| `get_preflight_review_feedback` | Reads the replies, notes and decisions made since a given time, with `video_key` and `time_s` when made at a moment of a video, and each item's anchors (`item_anchors`: piece and point, plate, object, layer, sketch and point, code). |
+| `get_model_vocabulary` | A model's codes (model, sub-models, pieces and test pieces with their bodies), from its most recent coded review. |
 
 Deciding on an item and deleting a review need a signed-in person: an API
 token cannot do either. The agent proposes; you decide.

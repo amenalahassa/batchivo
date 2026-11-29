@@ -32,6 +32,7 @@ from app.schemas.preflight_review import (
     EventResponse,
     FeedbackList,
     ItemResponse,
+    ModelVocabulary,
     ItemsIn,
     NoteIn,
     PartResponse,
@@ -95,6 +96,17 @@ async def list_reviews(
     service = _service(request, db, tenant, user)
     rows, total = await service.list_reviews(idea_id, model_id, skip, limit)
     return ReviewList(items=await service.summaries(rows), total=total)
+
+
+@router.get(PREFIX + "/vocabulary", response_model=ModelVocabulary)
+async def get_model_vocabulary(
+    model_id: UUID, request: Request, user: CurrentUser, tenant: CurrentTenant, db: TenantDB
+) -> ModelVocabulary:
+    """How a model's parts are named: its codes, from its most recent coded review (015)."""
+    try:
+        return await _service(request, db, tenant, user).vocabulary(model_id)
+    except ReviewError as exc:
+        raise _error(exc) from exc
 
 
 @router.get(PREFIX + "/{review_id}", response_model=ReviewDetail)

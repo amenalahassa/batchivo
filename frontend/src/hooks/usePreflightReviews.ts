@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { preflightReviewsApi } from '@/lib/api/preflightReviews'
 import { parseInWorker } from '@/lib/viewer/parseInWorker'
-import type { DecisionInput, Severity, VideoMoment } from '@/types/preflightReview'
+import type { DecisionInput, NoteInput, VideoMoment } from '@/types/preflightReview'
 
 export const reviewKeys = {
   list: (params: { idea_id?: string; model_id?: string }) => ['preflight-reviews', params] as const,
@@ -19,6 +19,7 @@ export const reviewKeys = {
   plateImage: (reviewId: string, plateId: string) =>
     ['preflight-review-plate-image', reviewId, plateId] as const,
   video: (reviewId: string, key: string) => ['preflight-review-video', reviewId, key] as const,
+  vocabulary: (modelId: string) => ['preflight-model-vocabulary', modelId] as const,
 }
 
 export function usePreflightReviews(params: { idea_id?: string; model_id?: string } = {}) {
@@ -108,14 +109,23 @@ export function usePlateImage(reviewId: string, plateId: string, enabled: boolea
   return { blob: query.data, isError: query.isError }
 }
 
-/** Add a note, e.g. at the current time of a simulation video (spec 013). */
+/** Add a note: on a video moment (spec 013), a piece, a plate, a sketch or the whole review (015). */
 export function useAddNote(reviewId: string) {
   const changed = useReviewChanged(reviewId)
   return useMutation({
-    mutationFn: ({ body, at, severity }: { body: string; at?: VideoMoment; severity?: Severity }) =>
-      preflightReviewsApi.addNote(reviewId, body, at, severity),
+    mutationFn: (note: NoteInput) => preflightReviewsApi.addNote(reviewId, note),
     onSuccess: changed,
   })
+}
+
+/** How a model's parts are named (spec 015); `vocabulary` stays null when it has no coded review. */
+export function useModelVocabulary(modelId: string) {
+  const query = useQuery({
+    queryKey: reviewKeys.vocabulary(modelId),
+    queryFn: () => preflightReviewsApi.vocabulary(modelId),
+    retry: false,
+  })
+  return { vocabulary: query.data ?? null, isLoading: query.isLoading }
 }
 
 /** A simulation video as a blob, fetched with the signed-in client (seekable once loaded). */

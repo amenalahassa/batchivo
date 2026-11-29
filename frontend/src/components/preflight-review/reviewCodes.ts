@@ -7,7 +7,7 @@
  * part, a body or a zone to the part that holds the body, a sub-model to all its
  * parts. No per-body mesh exists yet, so a body highlights its piece.
  */
-import type { ReviewDetail, ReviewPart } from '@/types/preflightReview'
+import type { CodedBody, ReviewDetail, ReviewPart, Submodel } from '@/types/preflightReview'
 
 /** A code in free text (item titles, bodies, replies). */
 export const CODE_IN_TEXT = /\b[A-Z0-9]{2,6}-(?:S\d+|[PT]\d{2,3})(?:\.\d+)?(?::[a-z0-9-]+)?/g
@@ -96,4 +96,84 @@ export function textCites(text: string | null | undefined, code: string): boolea
     if (cited === code || cited.startsWith(`${code}.`) || cited.startsWith(`${code}:`)) return true
   }
   return false
+}
+
+/** Codes are typed in capitals, zones in lower case: "psv3-p03.2:Col" → "PSV3-P03.2:col". */
+export function normalizeCode(raw: string): string {
+  const [element, zone] = raw.trim().split(':')
+  return zone !== undefined ? `${element.toUpperCase()}:${zone.toLowerCase()}` : element.toUpperCase()
+}
+
+// ------------------------------------------------------------ vocabulary (015)
+
+export interface VocabularyPiece {
+  code: string
+  name?: string | null
+  label: string
+  submodel_code?: string | null
+  bodies?: CodedBody[]
+}
+
+export interface VocabularyData {
+  model_code: string
+  model_name?: string | null
+  submodels: Submodel[]
+  pieces: VocabularyPiece[]
+}
+
+interface Level {
+  level: string
+  what: string
+  pattern: string
+  example: { code: string; meaning: string } | null
+}
+
+const pieceName = (p: VocabularyPiece) => p.name || p.label
+
+/** The levels of a code, each with an example from this model when it has one. */
+export function vocabularyLevels(v: VocabularyData): Level[] {
+  const m = v.model_code
+  const printed = v.pieces.find((p) => /-P\d/.test(p.code))
+  const test = v.pieces.find((p) => /-T\d/.test(p.code))
+  const holder = v.pieces.find((p) => (p.bodies ?? []).length > 0)
+  const body = holder?.bodies?.[0]
+  const sub = v.submodels[0]
+  return [
+    {
+      level: 'Modèle',
+      what: 'l’objet entier',
+      pattern: `${m}`,
+      example: { code: m, meaning: v.model_name || 'ce modèle' },
+    },
+    {
+      level: 'Sous-modèle',
+      what: 'un groupe fonctionnel : un étage, un module, un sous-assemblage',
+      pattern: `${m}-S<n>`,
+      example: sub ? { code: sub.code, meaning: sub.name } : null,
+    },
+    {
+      level: 'Pièce',
+      what: 'ce qui sort de l’imprimante d’un seul tenant',
+      pattern: `${m}-P<nn>`,
+      example: printed ? { code: printed.code, meaning: pieceName(printed) } : null,
+    },
+    {
+      level: 'Corps',
+      what: 'un corps CAO dans la pièce (bras, axe, bague…)',
+      pattern: `${m}-P<nn>.<k>`,
+      example: body && holder ? { code: body.code, meaning: `${body.name}, dans ${holder.code}` } : null,
+    },
+    {
+      level: 'Zone',
+      what: 'une partie nommée d’un corps, en minuscules, créée quand on en parle',
+      pattern: '<code>:<nom>',
+      example: body ? { code: `${body.code}:col`, meaning: `le col de ${body.code} (${body.name})` } : null,
+    },
+    {
+      level: 'Éprouvette',
+      what: 'une pièce d’essai, imprimée pour tester un détail',
+      pattern: `${m}-T<nn>`,
+      example: test ? { code: test.code, meaning: pieceName(test) } : null,
+    },
+  ]
 }

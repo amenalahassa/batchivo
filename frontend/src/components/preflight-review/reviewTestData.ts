@@ -6,6 +6,7 @@ import type {
   ReviewItem,
   ReviewPart,
   ReviewPlate,
+  ReviewSketch,
   ReviewSliceFile,
   ReviewVideo,
 } from '@/types/preflightReview'
@@ -159,5 +160,17 @@ export const aReview = (over: Partial<ReviewDetail> = {}): ReviewDetail => ({
       anchors: [anAnchor({ id: 'a3', part_key: 'joint_pair' })],
     }),
   ],
+  ...over,
+})
+
+export const aSketch = (over: Partial<ReviewSketch> = {}): ReviewSketch => ({
+  id: 'sk1',
+  idea_id: 'idea1',
+  iteration: 2,
+  label: 'vue-de-face.png',
+  caption: 'Vue de face',
+  created_at: '2026-11-28T10:00:00Z',
+  image_path: '/api/v1/ideas/idea1/entries/sk1/image?variant=full',
+  thumbnail_path: '/api/v1/ideas/idea1/entries/sk1/image?variant=thumb',
   ...over,
 })

@@ -8,10 +8,12 @@ import {
   CODE_IN_TEXT,
   allCodes,
   groupBySubmodel,
+  normalizeCode,
   objectPart,
   partCodeLabel,
   resolveCode,
   textCites,
+  vocabularyLevels,
 } from './reviewCodes'
 
 const part = (over: Partial<ReviewPart>): ReviewPart =>
@@ -125,5 +127,31 @@ describe('listing', () => {
     expect(objectPart(review, 'unit_01.stl')?.code).toBe('PSV3-P02')
     expect(objectPart(review, 'PSV3-T01.3mf')?.key).toBe('joint_pair')
     expect(objectPart(review, 'plateau')).toBeNull()
+  })
+})
+
+describe('writing codes and the vocabulary (spec 015)', () => {
+  it('normalizes a typed code: capitals, zone in lower case', () => {
+    expect(normalizeCode(' psv3-p03.2:Col ')).toBe('PSV3-P03.2:col')
+    expect(normalizeCode('psv3-s2')).toBe('PSV3-S2')
+  })
+
+  it('gives each level an example from the model, or none', () => {
+    const levels = vocabularyLevels({
+      model_code: 'PSV3',
+      model_name: null,
+      submodels: [],
+      pieces: [{ code: 'PSV3-T01', name: null, label: 'Essai', bodies: [] }],
+    })
+    expect(levels.map((l) => [l.level, l.example?.code ?? null])).toEqual([
+      ['Modèle', 'PSV3'],
+      ['Sous-modèle', null],
+      ['Pièce', null],
+      ['Corps', null],
+      ['Zone', null],
+      ['Éprouvette', 'PSV3-T01'],
+    ])
+    expect(levels[0].example?.meaning).toBe('ce modèle')
+    expect(levels[5].example?.meaning).toBe('Essai')
   })
 })

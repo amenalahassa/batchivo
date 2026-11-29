@@ -124,6 +124,7 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     ("POST", f"{_REVIEWS}.create_review"): "write",
     ("GET", f"{_REVIEWS}.list_reviews"): "read",
     ("GET", f"{_REVIEWS}.get_review"): "read",
+    ("GET", f"{_REVIEWS}.get_model_vocabulary"): "read",
     ("PATCH", f"{_REVIEWS}.update_review"): "write",
     ("POST", f"{_REVIEWS}.add_parts"): "write",
     ("PUT", f"{_REVIEWS}.upload_part_file"): "write",

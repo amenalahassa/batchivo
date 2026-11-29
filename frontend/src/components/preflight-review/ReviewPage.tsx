@@ -6,7 +6,9 @@
  * One selection drives both views: choosing an item highlights its parts,
  * opens a plate it sits on, opens its video at its moment, and expands its
  * thread. A Preflight code (spec 014), clicked in a text or typed in the code
- * field, shows the pieces it names and narrows the list to them.
+ * field, shows the pieces it names and narrows the list to them. The operator
+ * comments on a piece (a point in 3D, or a code), a plate, a sketch or the
+ * whole review, and reads the model's vocabulary (spec 015).
  */
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
@@ -17,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAddNote, useDecideItem, usePreflightReview, useReplyToItem } from '@/hooks/usePreflightReviews'
 import { apiErrorStatus } from '@/lib/apiError'
 import { cn } from '@/lib/utils'
-import type { ReviewDetail, ReviewItem, VideoMoment } from '@/types/preflightReview'
+import type { AnchorInput, ReviewDetail, ReviewItem, Vector3, VideoMoment } from '@/types/preflightReview'
 
 import { ItemsPanel, type StatusFilter } from './ItemsPanel'
 import {
@@ -25,6 +27,7 @@ import {
   findPlate,
   itemTouchesPart,
   itemTouchesPlate,
+  itemTouchesSketch,
   itemTouchesVideo,
   partKeysOf,
   placeLabelFor,
@@ -40,16 +43,21 @@ import {
   type ResolvedCode,
   allCodes,
   groupBySubmodel,
+  normalizeCode,
+  objectPart,
   partCodeLabel,
   resolveCode as resolveReviewCode,
   textCites,
 } from './reviewCodes'
 import { PlateList, SliceView } from './SliceView'
+import { NoteComposer } from './NoteComposer'
+import { SketchView } from './SketchView'
+import { ModelVocabulary } from './ModelVocabulary'
 
 // three.js stays in the viewer's lazy chunk (spec 004, FR-024).
 const AssemblyView = lazy(() => import('@/components/viewer/ReviewAssemblyView'))
 
-type Tab = 'model' | 'slice' | 'simulation' | 'report'
+type Tab = 'model' | 'slice' | 'simulation' | 'sketch' | 'vocabulary' | 'report'
 
 function Totals({ review }: { review: ReviewDetail }) {
   const plates = review.slice_files.flatMap((f) => f.plates)
@@ -95,6 +103,15 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
   const [videoTime, setVideoTime] = useState(0)
   const [codeFocus, setCodeFocus] = useState<ResolvedCode | null>(null)
   const [codeQuery, setCodeQuery] = useState('')
+  // Comments (spec 015): on the model (a point on a piece, a code, or global), on a plate.
+  const [commenting, setCommenting] = useState(false)
+  const [draft, setDraft] = useState<{ partKey: string; position: Vector3; normal: Vector3 } | null>(null)
+  const [draftCode, setDraftCode] = useState('')
+  const [plateCommenting, setPlateCommenting] = useState(false)
+  const [plateObject, setPlateObject] = useState('')
+  const [plateLayer, setPlateLayer] = useState('')
+  const [plateCode, setPlateCode] = useState('')
+  const [sketchId, setSketchId] = useState<string | null>(null)
 
   const placeLabel = useMemo(() => (review ? placeLabelFor(review) : () => ''), [review])
 
@@ -132,6 +149,8 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
     }
     const plates = plateKeysOf(item)
     if (plates.length > 0 && (!plateKey || !plates.includes(plateKey))) setPlateKey(plates[0])
+    const onSketch = item.anchors.find((a) => a.sketch_entry_id)?.sketch_entry_id
+    if (onSketch) setSketchId(onSketch)
     const videoKeys = videoKeysOf(item)
     if (videoKeys.length > 0) {
       const key = videoKey && videoKeys.includes(videoKey) ? videoKey : videoKeys[0]
@@ -174,9 +193,31 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
     setTab('simulation')
   }
   const onAddNote = async (body: string, key: string, time: number) => {
-    const note = await addNote.mutateAsync({ body, at: { video_key: key, time_s: time } })
+    const note = await addNote.mutateAsync({ body, anchors: [{ video_key: key, time_s: time }] })
     setSelectedId(note.id)
     return note
+  }
+  const addComment = async (body: string, anchors: AnchorInput[]) => {
+    const note = await addNote.mutateAsync({ body, anchors })
+    setSelectedId(note.id)
+    return note
+  }
+  const stopCommenting = () => {
+    setCommenting(false)
+    setDraft(null)
+    setDraftCode('')
+  }
+  const draftPart = draft ? partsByKey.get(draft.partKey) : undefined
+  const draftTarget = draftPart
+    ? `${partCodeLabel(draftPart)}, au point cliqué`
+    : draftCode.trim()
+      ? (resolveCode(normalizeCode(draftCode))?.title ?? normalizeCode(draftCode))
+      : 'toute la revue'
+  const stopPlateComment = () => {
+    setPlateCommenting(false)
+    setPlateObject('')
+    setPlateLayer('')
+    setPlateCode('')
   }
   const cardProps = {
     onSeek,
@@ -204,6 +245,18 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
       ? items.filter((i) => itemTouchesPart(i, partKey))
       : items
   const codes = allCodes(review)
+  const openSketch = (review.sketches ?? []).find((s) => s.id === sketchId) ?? review.sketches?.[0] ?? null
+  const sketchItems = openSketch ? items.filter((i) => itemTouchesSketch(i, openSketch.id)) : items
+  const vocabulary = review.model_code
+    ? {
+        model_code: review.model_code,
+        model_name: review.model_name,
+        submodels: review.submodels ?? [],
+        pieces: review.parts
+          .filter((p): p is typeof p & { code: string } => Boolean(p.code))
+          .sort((a, b) => a.code.localeCompare(b.code)),
+      }
+    : null
   const plateItems = plateKey ? items.filter((i) => itemTouchesPlate(i, plateKey)) : items
   const plateRef = findPlate(review, plateKey)
   const highlightedPlates = new Set(plateKeysOf(selected))
@@ -273,6 +326,8 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
           <TabsTrigger value="model">Modèle 3D</TabsTrigger>
           <TabsTrigger value="slice">Tranchage</TabsTrigger>
           <TabsTrigger value="simulation">Simulation</TabsTrigger>
+          <TabsTrigger value="sketch">Croquis</TabsTrigger>
+          <TabsTrigger value="vocabulary">Vocabulaire</TabsTrigger>
           <TabsTrigger value="report">Rapport</TabsTrigger>
         </TabsList>
 
@@ -297,7 +352,23 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                     {partCodeLabel(p)}
                   </Button>
                 ))}
+                {canWrite && (
+                  <Button
+                    size="sm"
+                    variant={commenting ? 'default' : 'outline'}
+                    className="ml-auto"
+                    aria-pressed={commenting}
+                    onClick={() => (commenting ? stopCommenting() : setCommenting(true))}
+                  >
+                    Commenter
+                  </Button>
+                )}
               </div>
+              {commenting && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  Clique une pièce pour y placer ton commentaire, choisis un code, ou écris pour toute la revue.
+                </p>
+              )}
               <div className="h-[60vh] min-h-[360px] overflow-hidden rounded-lg border bg-muted/30">
                 <Suspense
                   fallback={<p className="p-6 text-sm text-muted-foreground" role="status">Chargement du visualiseur…</p>}
@@ -309,11 +380,52 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                     selectedItem={selected}
                     selectedPartKey={partKey}
                     highlightKeys={codeFocus?.partKeys}
+                    onPickPoint={
+                      commenting
+                        ? (key, position, normal) => {
+                            setDraft({ partKey: key, position, normal })
+                            setDraftCode(partsByKey.get(key)?.code ?? '')
+                          }
+                        : undefined
+                    }
+                    draftPoint={draft?.position ?? null}
                     onSelectPart={selectPart}
                     onSelectItem={selectItem}
                   />
                 </Suspense>
               </div>
+              {commenting && (
+                <NoteComposer
+                  target={draftTarget}
+                  codes={codes}
+                  code={draftCode}
+                  onCodeChange={setDraftCode}
+                  busy={busy}
+                  onCancel={stopCommenting}
+                  onSubmit={async (body, code) => {
+                    const anchors: AnchorInput[] = draft
+                      ? [
+                          {
+                            part_key: draft.partKey,
+                            position: draft.position,
+                            normal: draft.normal,
+                            ...(code ? { code } : {}),
+                          },
+                        ]
+                      : code
+                        ? [{ code }]
+                        : []
+                    await addComment(body, anchors)
+                    stopCommenting()
+                  }}
+                >
+                  {draft && (
+                    <button type="button" className="text-xs underline" onClick={() => setDraft(null)}>
+                      Retirer le point
+                    </button>
+                  )}
+                </NoteComposer>
+              )}
               <div className="space-y-2" aria-label="Unités d’impression" role="group">
                 {groupBySubmodel(review, shownParts).map((group) => (
                   <div key={group.code ?? 'rest'} className="space-y-1">
@@ -386,6 +498,7 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                 <ItemsPanel {...cardProps} items={partItems} kinds={['suggestion']} hideFilters />
               </div>
               <ItemsPanel {...cardProps} items={partItems} kinds={['question']} hideFilters />
+              <ItemsPanel {...cardProps} items={partItems} kinds={['note']} hideFilters />
             </div>
           </div>
         </TabsContent>
@@ -419,7 +532,69 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                 onSelectPlate={(key) => setPlateKey(key === plateKey ? null : key)}
               />
             </div>
-            <div>
+            <div className="space-y-3">
+              {plateRef && canWrite && !plateCommenting && (
+                <Button size="sm" variant="outline" onClick={() => setPlateCommenting(true)}>
+                  Commenter cette plaque
+                </Button>
+              )}
+              {plateRef && plateCommenting && (
+                <NoteComposer
+                  target={`${plateRef.file.label}, plaque ${plateRef.plate.plate_index}`}
+                  codes={codes}
+                  code={plateCode}
+                  onCodeChange={setPlateCode}
+                  busy={busy}
+                  onCancel={stopPlateComment}
+                  onSubmit={async (body, code) => {
+                    const layer = Number.parseInt(plateLayer, 10)
+                    await addComment(body, [
+                      {
+                        plate_key: plateRef.plate.key,
+                        ...(plateObject ? { object_name: plateObject } : {}),
+                        ...(layer >= 1 ? { layer } : {}),
+                        ...(code ? { code } : {}),
+                      },
+                    ])
+                    stopPlateComment()
+                  }}
+                >
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <label className="flex items-center gap-1">
+                      <span className="text-muted-foreground">Objet</span>
+                      <select
+                        aria-label="Objet de la plaque"
+                        value={plateObject}
+                        onChange={(e) => {
+                          setPlateObject(e.target.value)
+                          const coded = objectPart(review, e.target.value)?.code
+                          if (coded) setPlateCode(coded)
+                        }}
+                        className="h-8 rounded border bg-background px-1"
+                      >
+                        <option value="">Toute la plaque</option>
+                        {[...new Set(plateRef.plate.objects.map((o) => o.name))].map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <span className="text-muted-foreground">Couche</span>
+                      <input
+                        aria-label="Couche"
+                        type="number"
+                        min={1}
+                        max={plateRef.plate.layer_count ?? undefined}
+                        value={plateLayer}
+                        onChange={(e) => setPlateLayer(e.target.value)}
+                        className="h-8 w-20 rounded border bg-background px-1"
+                      />
+                    </label>
+                  </div>
+                </NoteComposer>
+              )}
               <ItemsPanel
                 {...cardProps}
                 items={plateItems}
@@ -462,6 +637,37 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
               />
             </div>
           </div>
+        </TabsContent>
+
+        <TabsContent value="sketch">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
+            <SketchView
+              review={review}
+              items={items}
+              selectedItem={selected}
+              selectedSketchId={openSketch?.id ?? null}
+              canWrite={canWrite}
+              busy={busy}
+              onSelectSketch={setSketchId}
+              onSelectItem={(item) => setSelectedId(item.id)}
+              onAddNote={addComment}
+            />
+            <ItemsPanel
+              {...cardProps}
+              items={sketchItems}
+              scopeLabel={openSketch ? `Croquis « ${openSketch.label} »` : null}
+            />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="vocabulary">
+          {vocabulary ? (
+            <ModelVocabulary vocabulary={vocabulary} onCode={focusCode} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Cette revue n’a pas encore de codes : l’agent les pose avec update_preflight_review_codes.
+            </p>
+          )}
         </TabsContent>
 
         <TabsContent value="report" className="space-y-4">

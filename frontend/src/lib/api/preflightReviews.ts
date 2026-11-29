@@ -10,8 +10,9 @@ import type {
   ReviewDetail,
   ReviewEvent,
   ReviewItem,
+  ModelVocabulary,
+  NoteInput,
   ReviewList,
-  Severity,
   VideoMoment,
 } from '@/types/preflightReview'
 
@@ -26,12 +27,12 @@ export const preflightReviewsApi = {
   reply: (reviewId: string, itemId: string, body: string, at?: VideoMoment) =>
     apiClient.post<ReviewEvent>(`${BASE}/${reviewId}/items/${itemId}/replies`, { body, ...at }),
 
-  addNote: (reviewId: string, body: string, at?: VideoMoment, severity?: Severity) =>
-    apiClient.post<ReviewItem>(`${BASE}/${reviewId}/notes`, {
-      body,
-      severity,
-      anchors: at ? [at] : [],
-    }),
+  /** A note: global, on a code, a part (point), a plate, a sketch (point) or a video moment. */
+  addNote: (reviewId: string, note: NoteInput) => apiClient.post<ReviewItem>(`${BASE}/${reviewId}/notes`, note),
+
+  /** How a model's parts are named (spec 015); 404 when the model has no coded review. */
+  vocabulary: (modelId: string) =>
+    apiClient.get<ModelVocabulary>(`${BASE}/vocabulary`, { params: { model_id: modelId } }),
 
   videoFile: (reviewId: string, key: string) =>
     apiClient.get<Blob>(`${BASE}/${reviewId}/videos/${encodeURIComponent(key)}/file`, {

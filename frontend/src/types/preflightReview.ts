@@ -96,6 +96,60 @@ export interface ReviewAnchor {
   /** A moment of a simulation video (spec 013). */
   video_key?: string | null
   time_s?: number | null
+  /** The Preflight code the anchor is about (spec 015), e.g. PSV3-P03.2:col. */
+  code?: string | null
+  /** A sketch of the review's idea (spec 015); its point is `sketchPoint` [x, y] in 0–1. */
+  sketch_entry_id?: string | null
+}
+
+/** A sketch of the review's idea, to comment on (spec 015). */
+export interface ReviewSketch {
+  id: string
+  idea_id: string
+  iteration: number
+  label: string
+  caption: string | null
+  created_at: string
+  image_path: string
+  thumbnail_path: string | null
+}
+
+/** Where a new note sits (spec 015): any one target, or a code alone, or nothing (global). */
+export interface AnchorInput {
+  part_key?: string
+  plate_key?: string
+  video_key?: string
+  sketch_entry_id?: string
+  time_s?: number
+  position?: number[]
+  normal?: number[]
+  object_name?: string
+  layer?: number
+  code?: string
+}
+
+export interface NoteInput {
+  body: string
+  severity?: Severity
+  anchors: AnchorInput[]
+}
+
+/** How a model's parts are named (spec 015), from its most recent coded review. */
+export interface ModelVocabulary {
+  model_id: string
+  review_id: string
+  review_title: string
+  model_code: string
+  model_name: string | null
+  submodels: Submodel[]
+  pieces: {
+    code: string
+    name: string | null
+    label: string
+    part_key: string
+    submodel_code: string | null
+    bodies: CodedBody[]
+  }[]
 }
 
 /** One FEA row of `fea.json`, as the simulation wrote it. */
@@ -205,6 +259,7 @@ export interface ReviewDetail extends ReviewSummary {
   parts: ReviewPart[]
   slice_files: ReviewSliceFile[]
   videos?: ReviewVideo[]
+  sketches?: ReviewSketch[]
   items: ReviewItem[]
 }
 
