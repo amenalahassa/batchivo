@@ -533,9 +533,72 @@ label("REPLIÉ (côté)", X7, Y5 + 40 + H7 + 12, 5)
 Y8 = Y5 + 40 + H5 + 90
 y_half = Yw_out - (Yp - yk_half)
 W8, H8, half_top = project(list(HALF_SOLIDS.values()), (0, 0, far), (0, 1, 0), (X2 + 60, Y8))
-dim(half_top((-Xb - pw, -y_half, Z_max)), half_top((-Xb - pw, y_half, Z_max)), "left", 10)
-label(f"REPLIÉ À MI-COURSE (dessus) - faces rapprochées de {Yp - yk_half:.1f} chacune ; "
+label(f"REPLIÉ À MI-COURSE (dessus) - profondeur {2 * y_half:.1f} ; faces rapprochées de {Yp - yk_half:.1f} chacune ; "
       f"genoux rentrés de {dxk_half:.1f} vers le centre", X2 + 60, Y8 + H8 + 14, 5)
+
+# AXES DES PIVOTS (vis M3, axe vertical Z) -------------------------------------------------------------
+# marque d'axe : cercle Ø6 + croix ; axe vu en iso : trait mixte vertical ; flèches de rotation à mi-course
+
+
+def axis_mark(pg, x, y, z):
+    cx, cy = pg((x, y, z))
+    annot.extend(Edge.make_circle(3).moved(Pos(cx, cy, 0)).edges())
+    annot.append(Edge.make_line((cx - 5, cy), (cx + 5, cy)))
+    annot.append(Edge.make_line((cx, cy - 5), (cx, cy + 5)))
+    return cx, cy
+
+
+def rot_arrow(cx, cy, r, a0, a1):
+    """Arc fléché de a0 à a1 (degrés) autour de (cx, cy)."""
+    am = (a0 + a1) / 2
+    pt = [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in (a0, am, a1)]
+    annot.append(Edge.make_three_point_arc((*pt[0], 0), (*pt[1], 0), (*pt[2], 0)))
+    sgn = 1 if a1 > a0 else -1
+    tang = math.radians(a1 + sgn * 90)
+    for da in (150, -150):
+        ang = tang + math.radians(da)
+        annot.append(Edge.make_line(pt[2], (pt[2][0] + 3 * math.cos(ang), pt[2][1] + 3 * math.sin(ang))))
+
+
+def pivots(yy, xk):
+    """Pivots d'un étage : (nom, x, y) pour les deux bras, pivots de bout en ±yy, genou en ±xk."""
+    out = []
+    for s, sn in ((-1, "g"), (1, "d")):
+        out += [(f"pivot avant {sn}", s * Xp, -yy), (f"genou {sn}", s * xk, 0.0),
+                (f"pivot arrière {sn}", s * Xp, yy)]
+    return out
+
+
+AXIS_VIEWS = ((top_pg, Yp, Xp, "déplié"), (half_top, yk_half, Xp - dxk_half, "mi-course"),
+              (fold_top, yk, Xp - dxk, "plié"))
+for pg_, yy, xk, tag in AXIS_VIEWS:
+    for _, x, y in pivots(yy, xk):
+        axis_mark(pg_, x, y, Z_max)
+
+# légendes des trois axes du bras gauche (vue de dessus dépliée et vue à mi-course)
+for pg_, yy, xk, left_x in ((top_pg, Yp, Xp, top_pg((-Xb - pw, 0, 0))[0] - 70),
+                            (half_top, yk_half, Xp - dxk_half, half_top((-Xb - pw, 0, 0))[0] - 70)):
+    for name, x, y in pivots(yy, xk)[:3]:
+        cx, cy = pg_((x, y, Z_max))
+        ly = cy + (8 if y > 0 else -8 if y < 0 else 0)
+        annot.append(Edge.make_line((cx - 4, cy), (left_x + 52, ly + 1.5)))
+        label(name.rsplit(" ", 1)[0] + " (Z)", left_x, ly, 3.8)
+
+# flèches de rotation à mi-course, bras gauche : pivots de bout et genou
+pa_ = half_top((-Xp, -yk_half, Z_max))
+pr_ = half_top((-Xp, yk_half, Z_max))
+pk_ = half_top((-(Xp - dxk_half), 0, Z_max))
+th = math.degrees(math.atan2(yk_half, dxk_half))        # angle du maillon / axe X
+rot_arrow(*pa_, 18, 90, th + 12)                          # maillon avant : se couche vers le centre
+rot_arrow(*pr_, 18, -90, -th - 12)                        # maillon arrière : idem
+rot_arrow(*pk_, 14, 140, 220)                             # genou : se referme
+label("flèches : rotation au repli", half_top((-Xb - pw, 0, 0))[0] - 70, pk_[1] - 22, 3.8)
+
+# iso : axes verticaux en trait mixte aux 12 pivots
+for lv, z0 in LEVELS:
+    for _, x, y in pivots(Yp, Xp):
+        phantom.append(Edge.make_line(iso_pg((x, y, z0 - 10)), iso_pg((x, y, z0 + H_ch + 10))))
+label("axes des pivots (vis M3, verticaux) en pointillé : 3 par bras, 12 en tout", X4, Y4 + H4 + 14, 4)
 
 # DÉTAIL 2:1 : coupe d'un pivot (bras dans le U, vis M3) ---------------------------------------------
 S = 4.0
