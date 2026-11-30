@@ -40,6 +40,7 @@ import {
   type LucideIcon,
   ListOrdered,
   Lightbulb,
+  Library,
 } from 'lucide-react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { type ReactNode } from 'react'
@@ -79,6 +80,7 @@ const ICON_COMPONENTS: Record<string, LucideIcon> = {
   'trending-up': TrendingUp, // Catalogue-wide price-shock scenarios
   'list-ordered': ListOrdered, // The queue by profit per machine-hour
   'lightbulb': Lightbulb,  // Product ideas (spec 007)
+  'library': Library,      // GenAI object library (spec 016)
 }
 
 // Get icon component by name, with fallback

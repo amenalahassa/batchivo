@@ -13,6 +13,7 @@ import type {
   GenerationJobCreate,
   JobListParams,
   LibraryItemCreate,
+  LibraryItemUpdate,
   LibraryListParams,
   ReplicateSettingsUpdate,
 } from '@/types/genai'
@@ -223,6 +224,23 @@ export function useAddToLibrary() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (data: LibraryItemCreate) => genaiApi.addToLibrary(data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['genai', 'library'] }),
+  })
+}
+
+export function useUpdateLibraryItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ itemId, data }: { itemId: string; data: LibraryItemUpdate }) =>
+      genaiApi.updateLibraryItem(itemId, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['genai', 'library'] }),
+  })
+}
+
+export function useRemoveLibraryItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (itemId: string) => genaiApi.removeLibraryItem(itemId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['genai', 'library'] }),
   })
 }

@@ -81,3 +81,32 @@ def test_every_navigation_module_is_known() -> None:
     assert set(MODULE_NAVIGATION) <= set(ALL_MODULES)
     assert "ideas" in DEFAULT_MODULES_BY_TYPE["three_d_print"]
     assert MODULE_ORDER["ideas"] == 11
+
+
+class TestObjectLibraryRoute:
+    """The object library page (spec 016) rides on the ideas module's navigation."""
+
+    async def test_library_route_listed_with_ideas(self, client: AsyncClient) -> None:
+        response = await client.get("/api/v1/modules")
+        assert response.status_code == 200
+        routes = {
+            route["path"]: {**route, "module": module["name"]}
+            for module in response.json()["modules"]
+            for route in module["routes"]
+        }
+        library = routes.get("/object-library")
+        assert library is not None
+        assert library["module"] == "ideas"
+        assert library["label"] == "Library"
+        # `library` must exist in AppLayout's ICON_COMPONENTS.
+        assert library["icon"] == "library"
+
+    async def test_disabling_ideas_hides_the_library(
+        self, client: AsyncClient, db_session: AsyncSession, test_tenant: Tenant
+    ) -> None:
+        await TenantModuleService(db_session).set_module_enabled(test_tenant.id, "ideas", False)
+        await db_session.commit()
+
+        response = await client.get("/api/v1/modules")
+        paths = [r["path"] for m in response.json()["modules"] for r in m["routes"]]
+        assert "/object-library" not in paths

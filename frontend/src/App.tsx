@@ -38,6 +38,7 @@ import { Packaging } from '@/pages/Packaging'
 import { SalesChannels } from '@/pages/SalesChannels'
 import { Scenarios } from '@/pages/Scenarios'
 import { Ideas } from '@/pages/Ideas'
+import { ObjectLibrary } from '@/pages/ObjectLibrary'
 import { IdeaDetailPage } from '@/pages/IdeaDetailPage'
 import { PreflightReviewDetailPage, PreflightReviewsPage } from '@/pages/PreflightReviews'
 import { QueueProfitability } from '@/pages/QueueProfitability'
@@ -473,6 +474,19 @@ const ideasRoute = new Route({
   ),
 })
 
+// Object library (spec 016): the shop's named reference pictures for generations.
+const objectLibraryRoute = new Route({
+  getParentRoute: () => rootRoute,
+  path: '/object-library',
+  component: () => (
+    <ProtectedRoute>
+      <ModuleGuard>
+        <ObjectLibrary />
+      </ModuleGuard>
+    </ProtectedRoute>
+  ),
+})
+
 const ideaDetailRoute = new Route({
   getParentRoute: () => rootRoute,
   path: '/ideas/$ideaId',
@@ -809,6 +823,7 @@ const routeTree = rootRoute.addChildren([
   salesChannelDetailRoute,   // Dynamic route last
   scenariosRoute,            // Catalogue-wide price-shock scenarios
   ideasRoute,                // Product ideas board and list (static first)
+  objectLibraryRoute,        // GenAI object library (spec 016)
   ideaDetailRoute,           // One idea (dynamic last)
   preflightReviewsRoute,     // Preflight reviews list (static first)
   preflightReviewDetailRoute, // One review (dynamic last)

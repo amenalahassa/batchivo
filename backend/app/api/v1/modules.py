@@ -101,6 +101,8 @@ MODULE_NAVIGATION: dict[str, list[dict]] = {
     # Product ideas, their brainstorming timeline and conversion (spec 007).
     "ideas": [
         {"path": "/ideas", "label": "Ideas", "icon": "lightbulb", "exact": False},
+        # The object library feeding idea generations (spec 016).
+        {"path": "/object-library", "label": "Library", "icon": "library", "exact": False},
     ],
 }
 
