@@ -278,10 +278,12 @@ def cadre(lv, i):
     if 1 in sides:
         # languette de butée (côté gauche de la baie à droite de ce cadre)
         tg, hl = D_["tongue"], D_["heel"]
-        u1 = u_tray - C - D_["rib"]["w"] - 0.6                  # à 0,6 de la nervure
+        # fente de 1 mm de chaque côté (une fente plus fine se soude au premier niveau :
+        # plate.first-layer.gap) ; il reste 0,2 de paroi sous la nervure
+        u1 = u_tray - C - D_["rib"]["w"] - 1.2                  # à 1,2 de la nervure
         u0 = u1 - tg["w"]
         ya, yr = 25.0, 25.0 + tg["L"]
-        s -= box(xa + u0 - 1, xa + u1 + 0.4, ya - 1, yr, zb + z_rail0 - 1, zb + z_rail1 + 1)
+        s -= box(xa + u0 - 1, xa + u1 + 1.0, ya - 1, yr, zb + z_rail0 - 1, zb + z_rail1 + 1)
         # languette au bas du rail : imprimée sur le plateau, elle plie vers le bas sous le rail
         zt_ = zb + z_rail0 + tg["e"]
         s += box(xa + u0, xa + u1, ya, yr + 1, zb + z_rail0, zt_)
