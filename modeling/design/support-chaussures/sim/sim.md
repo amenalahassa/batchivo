@@ -66,8 +66,9 @@ est un peu moins raide, ce qui réduit la force du choc, mais sa section porte m
 
 ## Ce qu'il faut faire
 
-1. **Fixation au mur obligatoire** (équerre anti-basculement), pas en option : le meuble vide se
-   renverse dès environ 12 N tirés en haut.
+1. **Fixation au mur : reste en option** (décision du 2026-11-30). Sans fixation, le meuble ne
+   passe pas l'essai anti-basculement : la notice et la fiche produit l'écrivent clairement
+   (équerre fournie, risque de renversement sans fixation).
 2. **Éprouvette latte** : lâcher 1,9 kg de 5 cm au milieu d'une latte posée sur deux appuis de
    8 mm. Si elle casse : latte pleine (remplissage), latte plus épaisse, ou accepter que les bottes
    se posent et ne se lâchent pas.
