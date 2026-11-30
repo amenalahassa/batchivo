@@ -1,0 +1,1192 @@
+step: ../exports/support-chaussures.step
+codes: ../../../../preflight/work/support-chaussures/codes.yaml
+erode_mm: 0.1
+step_mm: 1.0
+step_deg: 1.0
+free_travel_mm: 40
+hardware:
+- name: vis M3x30 traverse
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - -300
+    - 1.5
+    - 49
+    axis:
+    - 0
+    - 1
+    - 0
+- name: vis M3x30 traverse
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - -300
+    - 298.5
+    - 49
+    axis:
+    - 0
+    - 1
+    - 0
+- name: vis M3x30 traverse
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - 0.0
+    - 1.5
+    - 49
+    axis:
+    - 0
+    - 1
+    - 0
+- name: vis M3x30 traverse
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - 0.0
+    - 298.5
+    - 49
+    axis:
+    - 0
+    - 1
+    - 0
+- name: vis M3x30 traverse
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - 300
+    - 1.5
+    - 49
+    axis:
+    - 0
+    - 1
+    - 0
+- name: vis M3x30 traverse
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - 300
+    - 298.5
+    - 49
+    axis:
+    - 0
+    - 1
+    - 0
+- name: vis M3x20 entretoise
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - -282.5
+    - 290.0
+    - 59
+    axis:
+    - 1
+    - 0
+    - 0
+- name: vis M3x20 entretoise
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - -17.5
+    - 286.0
+    - 59
+    axis:
+    - 1
+    - 0
+    - 0
+- name: vis M3x20 entretoise
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - 17.5
+    - 294.0
+    - 59
+    axis:
+    - 1
+    - 0
+    - 0
+- name: vis M3x20 entretoise
+  cylinder:
+    d: 5.5
+    h: 3
+    center:
+    - 282.5
+    - 290.0
+    - 59
+    axis:
+    - 1
+    - 0
+    - 0
+sequence:
+- name: cadre du niveau 1 (vissé à plat, puis posé)
+  parts:
+  - SCH-P01
+  - SCH-P02
+  - SCH-P03
+  - SCH-P04
+  - SCH-P05
+  - SCH-P06
+  - SCH-P07
+  - SCH-P08
+  - SCH-P09
+  - SCH-P10
+  - SCH-P25
+- name: tuile SCH-P20 (niveau 1)
+  parts:
+  - SCH-P20
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P21 (niveau 1)
+  parts:
+  - SCH-P21
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P35 (niveau 1)
+  parts:
+  - SCH-P35
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P36 (niveau 1)
+  parts:
+  - SCH-P36
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P22 (niveau 1)
+  parts:
+  - SCH-P22
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P23 (niveau 1)
+  parts:
+  - SCH-P23
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P37 (niveau 1)
+  parts:
+  - SCH-P37
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P38 (niveau 1)
+  parts:
+  - SCH-P38
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: barque SCH-P24 (niveau 1)
+  parts:
+  - SCH-P24
+  removable: true
+  gesture: tirer vers soi ; à la butée, appuyer sur la languette, finir de tirer
+  path:
+  - translate:
+    - 0
+    - -270
+    - 0
+  flex: &id001
+  - SCH-P03
+  - SCH-P06
+  - SCH-P09
+- name: barque SCH-P39 (niveau 1)
+  parts:
+  - SCH-P39
+  removable: true
+  gesture: tirer vers soi ; à la butée, appuyer sur la languette, finir de tirer
+  path:
+  - translate:
+    - 0
+    - -270
+    - 0
+  flex: *id001
+- name: latte SCH-P11 (niveau 1)
+  parts:
+  - SCH-P11
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P12 (niveau 1)
+  parts:
+  - SCH-P12
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P13 (niveau 1)
+  parts:
+  - SCH-P13
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P14 (niveau 1)
+  parts:
+  - SCH-P14
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P15 (niveau 1)
+  parts:
+  - SCH-P15
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P16 (niveau 1)
+  parts:
+  - SCH-P16
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P17 (niveau 1)
+  parts:
+  - SCH-P17
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P18 (niveau 1)
+  parts:
+  - SCH-P18
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P19 (niveau 1)
+  parts:
+  - SCH-P19
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P26 (niveau 1)
+  parts:
+  - SCH-P26
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P27 (niveau 1)
+  parts:
+  - SCH-P27
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P28 (niveau 1)
+  parts:
+  - SCH-P28
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P29 (niveau 1)
+  parts:
+  - SCH-P29
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P30 (niveau 1)
+  parts:
+  - SCH-P30
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P31 (niveau 1)
+  parts:
+  - SCH-P31
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P32 (niveau 1)
+  parts:
+  - SCH-P32
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P33 (niveau 1)
+  parts:
+  - SCH-P33
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P34 (niveau 1)
+  parts:
+  - SCH-P34
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: goujon SCH-P40
+  parts:
+  - SCH-P40
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P41
+  parts:
+  - SCH-P41
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P42
+  parts:
+  - SCH-P42
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P43
+  parts:
+  - SCH-P43
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P44
+  parts:
+  - SCH-P44
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P45
+  parts:
+  - SCH-P45
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: panier SCH-P130
+  parts:
+  - SCH-P130
+  removable: true
+  gesture: soulever de 3 cm puis écarter
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+  - translate:
+    - -60
+    - 0
+    - 0
+- name: panier SCH-P131
+  parts:
+  - SCH-P131
+  removable: true
+  gesture: soulever de 3 cm puis écarter
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+  - translate:
+    - 60
+    - 0
+    - 0
+- name: cadre du niveau 2 (vissé à plat, puis posé)
+  parts:
+  - SCH-P46
+  - SCH-P47
+  - SCH-P48
+  - SCH-P49
+  - SCH-P50
+  - SCH-P51
+  - SCH-P52
+  - SCH-P53
+  - SCH-P54
+  - SCH-P55
+  - SCH-P70
+  removable: true
+  gesture: soulever le niveau (après avoir écarté les 2 clips)
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+  flex:
+  - SCH-P01
+  - SCH-P04
+  - SCH-P07
+- name: tuile SCH-P65 (niveau 2)
+  parts:
+  - SCH-P65
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P66 (niveau 2)
+  parts:
+  - SCH-P66
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P80 (niveau 2)
+  parts:
+  - SCH-P80
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P81 (niveau 2)
+  parts:
+  - SCH-P81
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P67 (niveau 2)
+  parts:
+  - SCH-P67
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P68 (niveau 2)
+  parts:
+  - SCH-P68
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P82 (niveau 2)
+  parts:
+  - SCH-P82
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P83 (niveau 2)
+  parts:
+  - SCH-P83
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: barque SCH-P69 (niveau 2)
+  parts:
+  - SCH-P69
+  removable: true
+  gesture: tirer vers soi ; à la butée, appuyer sur la languette, finir de tirer
+  path:
+  - translate:
+    - 0
+    - -270
+    - 0
+  flex: &id002
+  - SCH-P48
+  - SCH-P51
+  - SCH-P54
+- name: barque SCH-P84 (niveau 2)
+  parts:
+  - SCH-P84
+  removable: true
+  gesture: tirer vers soi ; à la butée, appuyer sur la languette, finir de tirer
+  path:
+  - translate:
+    - 0
+    - -270
+    - 0
+  flex: *id002
+- name: latte SCH-P56 (niveau 2)
+  parts:
+  - SCH-P56
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P57 (niveau 2)
+  parts:
+  - SCH-P57
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P58 (niveau 2)
+  parts:
+  - SCH-P58
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P59 (niveau 2)
+  parts:
+  - SCH-P59
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P60 (niveau 2)
+  parts:
+  - SCH-P60
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P61 (niveau 2)
+  parts:
+  - SCH-P61
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P62 (niveau 2)
+  parts:
+  - SCH-P62
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P63 (niveau 2)
+  parts:
+  - SCH-P63
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P64 (niveau 2)
+  parts:
+  - SCH-P64
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P71 (niveau 2)
+  parts:
+  - SCH-P71
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P72 (niveau 2)
+  parts:
+  - SCH-P72
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P73 (niveau 2)
+  parts:
+  - SCH-P73
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P74 (niveau 2)
+  parts:
+  - SCH-P74
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P75 (niveau 2)
+  parts:
+  - SCH-P75
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P76 (niveau 2)
+  parts:
+  - SCH-P76
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P77 (niveau 2)
+  parts:
+  - SCH-P77
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P78 (niveau 2)
+  parts:
+  - SCH-P78
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P79 (niveau 2)
+  parts:
+  - SCH-P79
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: goujon SCH-P85
+  parts:
+  - SCH-P85
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P86
+  parts:
+  - SCH-P86
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P87
+  parts:
+  - SCH-P87
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P88
+  parts:
+  - SCH-P88
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P89
+  parts:
+  - SCH-P89
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: goujon SCH-P90
+  parts:
+  - SCH-P90
+  removable: true
+  gesture: enfoncer dans le montant
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+- name: cadre du niveau 3 (vissé à plat, puis posé)
+  parts:
+  - SCH-P91
+  - SCH-P92
+  - SCH-P93
+  - SCH-P94
+  - SCH-P95
+  - SCH-P96
+  - SCH-P97
+  - SCH-P98
+  - SCH-P99
+  - SCH-P100
+  - SCH-P115
+  removable: true
+  gesture: soulever le niveau (après avoir écarté les 2 clips)
+  path:
+  - translate:
+    - 0
+    - 0
+    - 40
+  flex:
+  - SCH-P46
+  - SCH-P49
+  - SCH-P52
+- name: tuile SCH-P110 (niveau 3)
+  parts:
+  - SCH-P110
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P111 (niveau 3)
+  parts:
+  - SCH-P111
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P125 (niveau 3)
+  parts:
+  - SCH-P125
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P126 (niveau 3)
+  parts:
+  - SCH-P126
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P112 (niveau 3)
+  parts:
+  - SCH-P112
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P113 (niveau 3)
+  parts:
+  - SCH-P113
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P127 (niveau 3)
+  parts:
+  - SCH-P127
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: tuile SCH-P128 (niveau 3)
+  parts:
+  - SCH-P128
+  removable: true
+  gesture: poser par le dessus entre les traverses
+  path:
+  - translate:
+    - 0
+    - 0
+    - 60
+- name: barque SCH-P114 (niveau 3)
+  parts:
+  - SCH-P114
+  removable: true
+  gesture: tirer vers soi ; à la butée, appuyer sur la languette, finir de tirer
+  path:
+  - translate:
+    - 0
+    - -270
+    - 0
+  flex: &id003
+  - SCH-P93
+  - SCH-P96
+  - SCH-P99
+- name: barque SCH-P129 (niveau 3)
+  parts:
+  - SCH-P129
+  removable: true
+  gesture: tirer vers soi ; à la butée, appuyer sur la languette, finir de tirer
+  path:
+  - translate:
+    - 0
+    - -270
+    - 0
+  flex: *id003
+- name: latte SCH-P101 (niveau 3)
+  parts:
+  - SCH-P101
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P102 (niveau 3)
+  parts:
+  - SCH-P102
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P103 (niveau 3)
+  parts:
+  - SCH-P103
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P104 (niveau 3)
+  parts:
+  - SCH-P104
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P105 (niveau 3)
+  parts:
+  - SCH-P105
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P106 (niveau 3)
+  parts:
+  - SCH-P106
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P107 (niveau 3)
+  parts:
+  - SCH-P107
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P108 (niveau 3)
+  parts:
+  - SCH-P108
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P109 (niveau 3)
+  parts:
+  - SCH-P109
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P116 (niveau 3)
+  parts:
+  - SCH-P116
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P117 (niveau 3)
+  parts:
+  - SCH-P117
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P118 (niveau 3)
+  parts:
+  - SCH-P118
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P119 (niveau 3)
+  parts:
+  - SCH-P119
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P120 (niveau 3)
+  parts:
+  - SCH-P120
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P121 (niveau 3)
+  parts:
+  - SCH-P121
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P122 (niveau 3)
+  parts:
+  - SCH-P122
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P123 (niveau 3)
+  parts:
+  - SCH-P123
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
+- name: latte SCH-P124 (niveau 3)
+  parts:
+  - SCH-P124
+  removable: true
+  gesture: soulever
+  path:
+  - translate:
+    - 0
+    - 0
+    - 30
