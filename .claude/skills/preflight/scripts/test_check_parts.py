@@ -50,9 +50,33 @@ def test_choose_orientation_prefers_no_support():
 
 
 def test_bed_fit_flag():
+    wide = trimesh.creation.box((300, 300, 10))
+    best = cp.choose_orientation(wide, (256, 256, 256))
+    assert best["fits_bed"] is False
+
+
+def test_long_thin_part_fits_diagonally():
+    # latte de 30 cm : trop longue à plat, tient en travers du plateau ((300 + 10)/√2 ≈ 219)
     long = trimesh.creation.box((300, 10, 10))
     best = cp.choose_orientation(long, (256, 256, 256))
-    assert best["fits_bed"] is False
+    assert best["fits_bed"] is True and best["bed_fit"] == "diagonal"
+    assert cp.bed_fit([250, 100, 10], (256, 256, 256)) == "flat"
+    assert cp.bed_fit([260, 200, 10], (256, 256, 256)) is None
+
+
+def test_diagonal_parts_get_their_own_plate():
+    parts = [{"code": "A", "footprint": [10, 330], "bed_fit": "diagonal"},
+             {"code": "B", "footprint": [12, 330], "bed_fit": "diagonal"},
+             {"code": "C", "footprint": [50, 50], "bed_fit": "flat"}]
+    plates = cp.pack_plates(parts, (256, 256, 256))
+    assert ["A"] in plates and ["B"] in plates and ["C"] in plates
+
+
+def test_diagonal_parts_share_a_plate_side_by_side():
+    # lattes 296 × 20 : L + l + 2|o| ≤ 256·√2 ≈ 362 → 2 lattes par plateau (o = ±12,5)
+    parts = [{"code": f"L{i}", "footprint": [20, 296], "bed_fit": "diagonal"} for i in range(5)]
+    plates = cp.pack_plates(parts, (256, 256, 256))
+    assert [len(p) for p in plates] == [2, 2, 1]
 
 
 def test_wall_findings_classes():

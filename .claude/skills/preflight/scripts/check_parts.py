@@ -76,6 +76,19 @@ def score_orientation(mesh, d: str) -> dict:
             "mesh": m, "overhang_mask": ov}
 
 
+def bed_fit(extent, bed) -> str | None:
+    """« flat » si l'empreinte tient à plat, « diagonal » si une pièce longue et fine tient en
+    travers du plateau ((L + l)/√2 ≤ côté, plateau carré), None sinon."""
+    lo, hi = sorted(extent[:2])
+    if extent[2] > bed[2]:
+        return None
+    if hi <= max(bed[:2]) and lo <= min(bed[:2]):
+        return "flat"
+    if (hi + lo) / math.sqrt(2) <= min(bed[:2]):
+        return "diagonal"
+    return None
+
+
 def choose_orientation(mesh, bed: tuple[float, float, float], forced: str | None = None) -> dict:
     """Face posée qui tient sur le plateau et minimise la surface à supporter.
 
@@ -84,8 +97,8 @@ def choose_orientation(mesh, bed: tuple[float, float, float], forced: str | None
     cands = [score_orientation(mesh, forced)] if forced else [score_orientation(mesh, d)
                                                                for d in DIRS]
     for c in cands:
-        e = sorted(c["extent_mm"][:2])
-        c["fits_bed"] = e[1] <= max(bed[:2]) and e[0] <= min(bed[:2]) and c["extent_mm"][2] <= bed[2]
+        c["bed_fit"] = bed_fit(c["extent_mm"], bed)
+        c["fits_bed"] = c["bed_fit"] is not None
     ok = [c for c in cands if c["fits_bed"]] or cands
     return min(ok, key=lambda c: (round(c["support_mm2"] / 100), -c["bed_contact_mm2"]))
 
@@ -221,6 +234,9 @@ def pair_clearances(solids: list, codes: list[str], near_mm: float = 1.0) -> lis
 
 def pack_plates(parts: list[dict], bed: tuple[float, float, float], margin: float = 5.0):
     """Rangement en étagères des empreintes au sol (plus grande d'abord), plateau par plateau."""
+    # une pièce posée en diagonale occupe le plateau à elle seule
+    diag = [p for p in parts if p.get("bed_fit") == "diagonal"]
+    parts = [p for p in parts if p.get("bed_fit") != "diagonal"]
     items = sorted(parts, key=lambda p: -p["footprint"][0] * p["footprint"][1])
     plates: list[list[dict]] = []
     W, H = bed[0], bed[1]
@@ -244,7 +260,24 @@ def pack_plates(parts: list[dict], bed: tuple[float, float, float], margin: floa
         if not placed:
             plates.append({"shelves": [{"y": 0, "h": h, "x": w + margin}], "y": h + margin,
                            "codes": [it["code"]]})
-    return [p["codes"] for p in plates]
+    return [p["codes"] for p in plates] + diagonal_plates(diag, min(W, H), margin)
+
+
+def diagonal_plates(diag: list[dict], side: float, margin: float = 5.0) -> list[list[str]]:
+    """Pièces longues en travers du plateau, côte à côte en parallèle.
+
+    Une bande L × l tournée de 45° et décalée de o de la diagonale tient si
+    L + l + 2|o| ≤ côté·√2 ; on range des pièces identiques tous les l + marge."""
+    groups: dict[tuple, list[str]] = {}
+    for p in diag:
+        lo, hi = sorted(p["footprint"])
+        groups.setdefault((round(hi), round(lo)), []).append(p["code"])
+    out = []
+    for (L, w), codes in groups.items():
+        room = side * math.sqrt(2) - L - w
+        k = max(1, int(room // (w + margin)) + 1)
+        out += [codes[i:i + k] for i in range(0, len(codes), k)]
+    return out
 
 
 # ---------------------------------------------------------------- programme
@@ -294,6 +327,7 @@ def main() -> None:
             "valid": bool(s.is_valid),
             "orientation": best["dir"], "forced": code in forced,
             "extent_mm": [round(e, 1) for e in ext], "fits_bed": best["fits_bed"],
+            "bed_fit": best["bed_fit"],
             "footprint": [round(ext[0], 1), round(ext[1], 1)],
             "support_mm2": round(best["support_mm2"], 1),
             "bed_contact_mm2": round(best["bed_contact_mm2"], 1),

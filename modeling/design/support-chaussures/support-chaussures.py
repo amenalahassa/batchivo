@@ -88,6 +88,8 @@ cb_d, cb_h = BOLT["head_d"] + 2 * C, BOLT["head_h"] + C
 nd = D_["nut_depth"]
 
 
+STEEP = 1.05   # pente des goussets un peu au-delà de 45° : le porte-à-faux reste sous la limite
+
 # --- Primitives ---------------------------------------------------------------------------------
 def box(x0, x1, y0, y1, z0, z1):
     x0, x1 = sorted((x0, x1))
@@ -143,7 +145,7 @@ def house(xc, yb, w, sign, z0, z1, grow=0.0):
     w2 = w / 2 + grow
     yb = yb - sign * grow
     pts = [(xc - w2, yb), (xc + w2, yb), (xc + w2, yb + sign * 2 * w2),
-           (xc, yb + sign * 3 * w2), (xc - w2, yb + sign * 2 * w2)]
+           (xc, yb + sign * (2 + STEEP) * w2), (xc - w2, yb + sign * 2 * w2)]
     if sign < 0:
         pts = pts[::-1]
     return prism_z(pts, z0, z1)
@@ -227,14 +229,14 @@ def cadre(lv, i):
     s += box(r_lo, r_hi, y0, y1, zb + z_rail0, zb + z_rail1)
     w2 = W_WEB / 2
     for sg in (-1, 1):
-        g = t / 2 - w2                                      # gousset 45° sous la traverse
+        g = (t / 2 - w2) * STEEP                            # gousset sous la traverse
         s += prism_y([(xa + sg * w2, zb + z_trav0 - g), (xa + sg * t / 2, zb + z_trav0),
                       (xa + sg * w2, zb + z_trav0)], y0, y1)
     led = D_["ledge"]
     for sg in sides:
         u1 = t / 2 + led
         s += prism_y([(xa + sg * w2, zb + z_tileF0), (xa + sg * u1, zb + z_tileF0),
-                      (xa + sg * w2, zb + z_tileF0 - (u1 - w2))], y0, y1)
+                      (xa + sg * w2, zb + z_tileF0 - (u1 - w2) * STEEP)], y0, y1)
         rb = D_["rib"]
         uo = u_tray - C
         s += box(xa + sg * (uo - rb["w"]), xa + sg * uo, y0, y1, zb + z_rail1, zb + z_rail1 + rb["h"])
@@ -249,10 +251,12 @@ def cadre(lv, i):
         u0 = u1 - tg["w"]
         ya, yr = 25.0, 25.0 + tg["L"]
         s -= box(xa + u0 - 1, xa + u1 + 0.4, ya - 1, yr, zb + z_rail0 - 1, zb + z_rail1 + 1)
-        s += box(xa + u0, xa + u1, ya, yr + 1, zb + z_rail1 - tg["e"], zb + z_rail1)
+        # languette au bas du rail : imprimée sur le plateau, elle plie vers le bas sous le rail
+        zt_ = zb + z_rail0 + tg["e"]
+        s += box(xa + u0, xa + u1, ya, yr + 1, zb + z_rail0, zt_)
         yh = ya + hl["ramp"]
-        s += prism_x([(ya, zb + z_rail1), (yh, zb + hl["top"]), (yh + hl["len"], zb + hl["top"]),
-                      (yh + hl["len"], zb + z_rail1)], xa + u0, xa + u1)
+        s += prism_x([(ya, zt_), (yh, zb + hl["top"]), (yh + hl["len"], zb + hl["top"]),
+                      (yh + hl["len"], zt_)], xa + u0, xa + u1)
     # vis vers les montants avant et arrière : trou en goutte (pièce imprimée debout), écrou par le dessus
     zc = zb + z_bolt_c
     for ye, sg in ((y0, 1), (y1, -1)):
@@ -269,7 +273,7 @@ def cadre(lv, i):
             s += prism_z([(xo, yc - dv["neck"] / 2), (xo + so * dv["depth"], yc - dv["head"] / 2),
                           (xo + so * dv["depth"], yc + dv["head"] / 2), (xo, yc + dv["neck"] / 2)]
                          [:: 1 if so > 0 else -1], zb + z_trav0, zb + z_trav1)
-            g = t / 2 + dv["depth"] - w2
+            g = (t / 2 + dv["depth"] - w2) * STEEP
             s += prism_y([(xa + so * w2, zb + z_trav0 - g), (xa + so * (t / 2 + dv["depth"]), zb + z_trav0),
                           (xa + so * w2, zb + z_trav0)], yc - dv["head"] / 2, yc + dv["head"] / 2)
     nm = f"traverse {['gauche', 'milieu', 'droite'][i]}"
@@ -325,8 +329,9 @@ def barque(lv, j):
     s = box(x0, x1, y_tray0, y_tray1, zb + z_tray0, zb + z_tray1)
     s -= box(x0 + w, x1 - w, y_tray0 + w, y_tray1 - w, zb + z_tray0 + D_["tray_bottom"], zb + z_tray1 + 1)
     # lèvre : gousset à 45° sous la prise
-    s += prism_x([(y_tray0, zb + z_tray1 - lip["h"] - lip["d"]), (y_tray0, zb + z_tray1),
-                  (y_tray0 - lip["d"], zb + z_tray1), (y_tray0 - lip["d"], zb + z_tray1 - lip["h"])],
+    yl = y_tray0 - lip["d"] + (z_tray1 - lip["h"] - z_tray0) / STEEP      # pied du gousset
+    s += prism_x([(y_tray0 - lip["d"], zb + z_tray1 - lip["h"]), (min(yl, y_tray0), zb + z_tray0),
+                  (y_tray0, zb + z_tray0), (y_tray0, zb + z_tray1), (y_tray0 - lip["d"], zb + z_tray1)],
                  xb - lip["w"] / 2, xb + lip["w"] / 2)
     # ergot de butée, côté gauche : bloc posé sur le rail + pont de 3,4 au-dessus de la nervure
     eg, tr = D_["ergot"], P["tray_travel"]
