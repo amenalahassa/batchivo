@@ -477,6 +477,8 @@ def main():
         labels[f"{so.volume / 1000:.2f}"] = kind
         export_stl(so, str(OUT / f"{n:03d}.stl"))
     export_step(Compound(children=solids, label="support-chaussures"), str(OUT / "support-chaussures.step"))
+    # rack monté, pour la revue (pièce « assemblage »)
+    export_stl(Compound(children=solids), str(OUT / "assemblage.stl"))
     (OUT / "pieces.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     (OUT / "labels.json").write_text(json.dumps(labels, ensure_ascii=False, indent=1), encoding="utf-8")
     bad = [m for m in meta if not m["fits_bed"] or not m["valid"]]
