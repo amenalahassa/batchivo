@@ -60,6 +60,33 @@ L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans
 
 ## Étapes
 
+0. **Agencement : les pièces se montent-elles ?** ([`kb/assembly.md`](../kb/assembly.md)) Ce
+   test passe toujours en premier. Il ne demande pas la validation de `check`, parce que c'est
+   lui qui trouve les blocages de montage que `check` ne voit pas.
+   - Écris `sim/assembly.yaml`, ou reprends celui écrit au `design`. Il contient :
+     - l'ordre de montage (`sequence`), avec le contenu porté (téléphone, boîte, gourde…) en
+       maillages à coins arrondis ;
+     - la quincaillerie (`hardware` : têtes de vis, écrous) ;
+     - pour chaque pièce amovible, son geste de retrait (`gesture` en clair, `path` en
+       translations et rotations).
+   - Lance :
+     ```
+     uv run --python 3.12 --with trimesh --with python-fcl --with numpy --with pyyaml --with scipy \
+       --with rtree python <skill>/scripts/assembly.py sim/assembly.yaml --out sim/out_assembly
+     ```
+   - Ce que le test vérifie :
+     - aucune pièce n'est en interférence une fois montée ;
+     - chaque geste passe au montage, contre les pièces déjà posées ;
+     - chaque geste passe au retrait, en démontant dans l'ordre inverse ;
+     - aucune pièce amovible ne demande de retourner le produit.
+   - Lis aussi les **directions libres** : une pièce sans direction libre et sans geste est
+     piégée.
+   - Chaque bloquant devient un constat « À décider » dans la revue, avec la pièce touchée, le
+     geste et les options. On corrige la CAO, puis on relance le test avant les scénarios
+     physiques.
+   - Un clip qui passe en pliant (`flex`) reste « à vérifier » : sa flexion se vérifie au calcul
+     de `kb/assembly.md`, ou avec une éprouvette.
+   - Une version alternative (autre accroche) a son propre `assembly_<variante>.yaml`.
 1. **Configuration** : copier `<skill>/templates/sim.yaml` dans `work/<slug>/sim/sim.yaml`.
    - Chaque valeur porte sa provenance (`observed`, `measured`, `policy` ou `assumed`) et sa
      source.
@@ -140,7 +167,9 @@ L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans
    - **Mode Batchivo** : les constats de la simulation s'ajoutent à la **revue de `check`**
      (`add_preflight_review_items`), pour que l'opérateur les valide, les rejette ou y réponde
      comme les autres.
-     - Titre préfixé « Simulation : ».
+     - Titre préfixé « Simulation : », puis l'action attendue ; corps selon
+       [`kb/review-writing.md`](../kb/review-writing.md) (ce qu'on a trouvé, pourquoi, ce que tu
+       dois faire, options, mots expliqués).
      - Ancres sur les pièces de la revue, en coordonnées de la CAO publiée. Attention à la pose :
        la CAO à mi-course n'est pas la pose simulée.
      - Ancre vidéo `{video_key, time_s}` sur le repère du scénario, une fois les vidéos envoyées

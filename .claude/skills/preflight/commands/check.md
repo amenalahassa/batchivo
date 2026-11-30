@@ -29,6 +29,10 @@ Sans `--labels`, plus aucune pièce ne se reconnaît. `assign` refuse alors d'é
 retirer plus de la moitié des codes.
 
 Une interférence entre pièces est un échec : corrige la CAO et recontrôle avant de publier.
+`check` mesure les pièces en place ; il ne dit pas si elles **se montent**. Un pied en crochet
+sous un rebord se voit ici comme un simple surplomb : lance aussi le test d'agencement
+(`scripts/assembly.py`, voir `simulate` étape 0 et `kb/assembly.md`) dès qu'une pièce s'accroche,
+se clipse ou s'enlève.
 Vérifie aussi l'ordre des opérations de style : un congé posé sur une arête rentrante ajoute de la
 matière, y compris dans un jeu.
 
@@ -54,7 +58,13 @@ Un écart = une alerte : gravité, valeur mesurée, valeur attendue, règle, cor
 - `check/check.md` (et les mesures en JSON). Chaque pièce ou corps cité porte son code de
   `codes.yaml` (`kb/nomenclature.md`). Si `codes.yaml` manque ou si la CAO a changé, le créer ou
   le mettre à jour d'abord (`codes.py assign --previous`).
-- **Revue Batchivo** (`publish_preflight_review`) :
+- **Revue Batchivo** (`publish_preflight_review`). Chaque élément suit
+  [`kb/review-writing.md`](../kb/review-writing.md) :
+  - un titre qui commence par l'action attendue (À décider, À valider, Question, Pour info) ;
+  - un corps en quatre parties : ce qu'on a trouvé, pourquoi c'est gênant, ce que tu dois faire, options ;
+  - chaque mot technique expliqué simplement.
+
+  En plus :
   - chaque pièce publiée porte son code (`code`, et libellé « PSV3-P03 · nom ») et son
     sous-modèle ;
   - les constats citent les codes ;

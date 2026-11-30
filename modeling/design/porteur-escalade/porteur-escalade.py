@@ -23,7 +23,6 @@ from build123d import (  # noqa: E402
     Axis,
     Compound,
     Cylinder,
-    GeomType,
     Polygon,
     Pos,
     Rot,
@@ -80,6 +79,24 @@ def bore(x, y, z0, z1):
     return Pos(x, y, z0 - 1) * Cylinder(hole / 2, z1 - z0 + 2, align=None).moved(Pos(0, 0, (z1 - z0 + 2) / 2))
 
 
+def teardrop_z(x, y, z0, z1, up_y, d=hole):
+    """Trou d'axe Z en goutte, pointe vers up_y (±1) : la face s'imprime à plat, ce trou est alors
+    horizontal et son haut ne s'affaisse pas (revue check, correction 4 ; pointe à 90°, pente 45°)."""
+    from build123d import Box
+
+    r, L = d / 2, z1 - z0 + 2
+    tip = Pos(x, y + up_y * r / 2 ** 0.5, (z0 + z1) / 2) * Rot(0, 0, 45) * Box(r, r, L)
+    return bore(x, y, z0, z1) + tip
+
+
+def teardrop_x(x, y, z, d, L, up_y):
+    from build123d import Box
+
+    r = d / 2
+    tip = Pos(x, y + up_y * r / 2 ** 0.5, z) * Rot(45, 0, 0) * Box(L, r, r)
+    return Pos(x, y, z) * Rot(0, 90, 0) * Cylinder(r, L) + tip
+
+
 # --- Faces rigides : barres en U + montants, trous de pivot à travers les brides -------------
 def face(f, post=None):
     fn = "av" if f < 0 else "ar"
@@ -91,12 +108,12 @@ def face(f, post=None):
             fp, z0, z1 = PARTS[f"montant_{'g' if s < 0 else 'd'}_{fn}"][-1]   # oreille de sangle
             shapes.append(Pos(0, 0, z0) * extrude(fp, amount=z1 - z0))
     shape = fuse(shapes)
+    # face imprimée à plat, extérieur sur le plateau : le haut d'impression est vers -f (l'intérieur)
     for s in (-1, 1):                       # œil de l'oreille, axe X, pour le mousqueton
-        shape = shape - Pos(s * (Xb + pw / 2), f * G.y_tab, G.z_eye) * Rot(0, 90, 0) * Cylinder(
-            G.tab_hole / 2, pw + 4)
+        shape = shape - teardrop_x(s * (Xb + pw / 2), f * G.y_tab, G.z_eye, G.tab_hole, pw + 4, -f)
     for z0 in (0.0, z_top):
         for s in (-1, 1):
-            shape = shape - bore(s * Xp, f * Yp, z0, z0 + H_ch)
+            shape = shape - teardrop_z(s * Xp, f * Yp, z0, z0 + H_ch, -f)
     return shape, f"face_{fn}"
 
 
@@ -108,20 +125,21 @@ def face(f, post=None):
 def links(name):
     s, z0, z1 = ARMS[name]
     zm = z0 + stack * (z1 - z0)
+    ga = v4["knee_axial_gap"]["value"] / 2           # jeu axial au genou (revue check, correction 6)
     x = s * Xp
     y_bump = -(tail - lw / 2)               # centre du bout arrondi de la queue
-    av = Pos(0, 0, z0) * extrude(stadium((x, -Yp), (x, 0.0), lw), amount=zm - z0)
+    av = Pos(0, 0, z0) * extrude(stadium((x, -Yp), (x, 0.0), lw), amount=zm - ga - z0)
     av = av - Pos(x, y_bump, zm - bump - 0.2) * Cylinder(bump_d / 2 + 0.2, 2 * (bump + 0.2))   # encoche
-    ar = Pos(0, 0, zm) * extrude(stadium((x, y_bump), (x, Yp), lw), amount=z1 - zm)
+    ar = Pos(0, 0, zm + ga) * extrude(stadium((x, y_bump), (x, Yp), lw), amount=z1 - zm - ga)
     root = lw / 2 + 0.5                     # la languette commence au bord du disque du genou
     ar = ar - Pos(x, (-root + y_bump - lw / 2) / 2, (zm + z1 - tongue) / 2 - 0.5) * _box(
         lw + 2, -y_bump + lw / 2 - root, z1 - tongue - zm + 1)
     zb = zm - bump
     ar = ar + Pos(x, y_bump, (zb + z1 - tongue) / 2) * Cylinder(bump_d / 2, z1 - tongue - zb)    # ergot
     for y in (-Yp, 0.0):
-        av = av - bore(x, y, z0, zm)
+        av = av - bore(x, y, z0, zm - ga)
     for y in (0.0, Yp):
-        ar = ar - bore(x, y, zm, z1)
+        ar = ar - bore(x, y, zm + ga, z1)
     return [(av, f"{name}_av"), (ar, f"{name}_ar")]
 
 
@@ -160,24 +178,25 @@ def trim_hooks(m):
     from build123d import Box, Cylinder
 
     bb = m.bounding_box()
-    depth = G.Yw_out - G.Yw_in + 0.02
     L, Wd = G.slot_l - 2 * G.hc, G.slot_w - 2 * G.hc
-    for f in (-1, 1):
-        yc = f * (G.Yw_in + G.Yw_out) / 2
-        if not (bb.min.Y - 1 < yc < bb.max.Y + 1):
-            continue
-        for z in (G.web_mid, G.z_top + G.web_mid):
-            for x in G.slot_x:
-                if not (bb.min.X - G.slot_l < x < bb.max.X + G.slot_l):
-                    continue
-                box = Pos(x, yc, z) * Box(G.slot_l + 4, depth, G.slot_w + 4)
-                keep = Pos(x, yc, z) * Box(L - Wd, depth + 1, Wd)
-                for sx in (-1, 1):
-                    keep = keep + Pos(x + sx * (L - Wd) / 2, yc, z) * Rot(90, 0, 0) * Cylinder(
-                        Wd / 2, depth + 1)
-                out = m - (box - keep)
-                if len(out.solids()) == 1 and out.is_valid:
-                    m = out.solids()[0]
+    # deux zones : dans l'âme, le crochet tient dans la fente au repos ET soulevé ; en dedans (rebord),
+    # il ne passe la fente que soulevé (test d'agencement 2026-11-29)
+    zones = [(G.Yw_in, G.Yw_out + 0.02, True), (G.Yw_in - G.cl - G.LIP_T - 0.5, G.Yw_in, False)]
+    sites = [(f, z, x, zone) for f in (-1, 1)
+             if bb.min.Y - 1 < f * (G.Yw_in + G.Yw_out) / 2 < bb.max.Y + 1
+             for z in (G.web_mid, G.z_top + G.web_mid) for zone in zones
+             for x in G.slot_x if bb.min.X - G.slot_l < x < bb.max.X + G.slot_l]
+    for f, z, x, (y0, y1, at_rest) in sites:
+        yc, depth = f * (y0 + y1) / 2, y1 - y0
+        box = Pos(x, yc, z) * Box(G.slot_l + 4, depth, G.slot_w + 10)
+        keep = Pos(x, yc, z) * Box(L - Wd, depth + 1, Wd)
+        for sx in (-1, 1):
+            keep = keep + Pos(x + sx * (L - Wd) / 2, yc, z) * Rot(90, 0, 0) * Cylinder(Wd / 2, depth + 1)
+        lifted = Pos(0, 0, -G.LIFT) * keep
+        keep = keep & lifted if at_rest else lifted
+        out = m - (box - keep)
+        if len(out.solids()) == 1 and out.is_valid:
+            m = out.solids()[0]
     return m
 
 
@@ -486,8 +505,9 @@ def cut_each(shape, tools):
 
 
 def cut_tray(t, motif):
-    bb = t.bounding_box()
     W, H = 2 * (G.tx - 14), 2 * (G.ty - 14)
+    if G.LOCK == "clip":
+        H = 2 * (G.beam_y[0] - G.clp["slot"] - 6)          # ajours loin des languettes
     tools = _cutters(MOTIFS[motif](W, H), Pos(0, 0, (G.tray_z0 + G.tray_z1) / 2), G.fl)
     return cut_each(t, tools)
 
@@ -539,7 +559,9 @@ def group_of(label):
 
 
 def main():
-    OUT.mkdir(exist_ok=True)
+    # version par défaut : plateau à baïonnette ; PORTEUR_TRAY=clip → exports_clip/ (alternative)
+    out = OUT if G.LOCK == "bayonet" else OUT.parent / f"exports_{G.LOCK}"
+    out.mkdir(exist_ok=True)
     codes = {}
     if CODES.exists():
         import yaml
@@ -556,15 +578,15 @@ def main():
         sol.label = f"{code} {label}" if code else label
         labels[f"{sol.volume / 1000:.2f}"] = kind(label)
         solids.append(sol)
-        export_stl(sol, str(OUT / f"{code or label}.stl"))
+        export_stl(sol, str(out / f"{code or label}.stl"))
         print(f"{i:2d} {code or '-':8s} {label:22s} {sol.volume / 1000:7.2f} cm3 valid={sol.is_valid}")
-    export_step(Compound(children=solids, label="porteur-escalade"), str(OUT / "porteur-escalade.step"))
-    (OUT / "labels.json").write_text(json.dumps(labels, ensure_ascii=False, indent=1), encoding="utf-8")
+    export_step(Compound(children=solids, label="porteur-escalade"), str(out / "porteur-escalade.step"))
+    (out / "labels.json").write_text(json.dumps(labels, ensure_ascii=False, indent=1), encoding="utf-8")
     bb = Compound(children=solids).bounding_box()
     print(f"assemblage {bb.size.X:.1f} × {bb.size.Y:.1f} × {bb.size.Z:.1f} ; {len(solids)} pièces")
 
     if "--styles" in sys.argv:
-        sd = OUT / "styles"
+        sd = out / "styles"
         sd.mkdir(exist_ok=True)
         todo = MOTIF_STYLES if "--motifs" in sys.argv else STYLES
         for st in todo:

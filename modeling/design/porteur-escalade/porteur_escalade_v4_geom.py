@@ -6,6 +6,7 @@ Repère : X le long des barres rigides, Y de l'avant (−) vers l'arrière (+), 
 origine au centre, au sol.
 """
 import math
+import os
 from pathlib import Path
 
 import yaml
@@ -133,40 +134,84 @@ for lv, z0 in LEVELS:
         block(name, stadium(pf, kn, lw), z0 + la[0], z0 + la[1])
         block(name, stadium(kn, pb, lw), z0 + la[0], z0 + la[1])
 
-# plateau du sac : plaque sur les brides hautes des barres basses, crochets sous ces brides,
-# joues latérales (côtés des bras) jusqu'à mi-hauteur du sac
-ty = Yw_in - cl
+# plateau du sac : plaque sur les brides hautes des barres basses, pieds en crochet sous ces brides.
+# Mise en place (revue check, constat 11) : deux crochets fixes l'un en face de l'autre ne se posent
+# pas. Version par défaut « bayonet » : dents sous les deux brides, encoches dans les brides ; on
+# pose le plateau contre les montants de gauche, dents dans les encoches, puis on le glisse de
+# `slide` vers la droite jusqu'au cran. Version « clip » (PORTEUR_TRAY=clip) : crochets devant,
+# deux languettes souples derrière, déclipsées par le dessus.
+LOCK = os.environ.get("PORTEUR_TRAY", v4["tray_lock"]["value"])
+assert LOCK in v4["tray_lock"]["options"], LOCK
+bay, clp = v4["tray_bayonet"], v4["tray_clip"]
 tx = Xp - lw / 2 - cl
 hk = v4["tray_hook_x"]["value"] / 2
 reach = v4["tray_hook_reach"]["value"]
+ty = Yw_in - cl if LOCK == "bayonet" else Yw_in - cl - reach + 1.7   # clip : recul pour décrocher
+_nb, _pt = bay["teeth"], bay["pitch"]
+NOTCH_X = [-_pt * (_nb - 1) / 2 + k * _pt for k in range(_nb)]      # symétrique : faces identiques
+TEETH_X = [x + bay["slide"] for x in NOTCH_X]                       # position verrouillée
+foot_top = H_ch - w - bay["foot_gap"]       # 0,7 sous la bride : cran (baïonnette) ou bascule (clip)
+foot_bot = foot_top - w
+leg_y = (hI - cl - w, hI - cl)
 block("plateau", R(-tx, -ty, tx, ty), tray_z0, tray_z1)
 for f in (-1, 1):
-    a0, a1 = ys(f, hI - cl - w, hI - cl)
-    block("plateau", R(-hk, a0, hk, a1), H_ch - w - pg - w, tray_z0)               # jambe
-    b0, b1 = ys(f, hI - cl - w, hI - cl + reach)
-    block("plateau", R(-hk, b0, hk, b1), H_ch - w - pg - w, H_ch - w - cl)        # pied
-if cheek:
-    for s in (-1, 1):
-        block("plateau", R(min(s * hI, s * (hI + w)), -(hI - cl), max(s * hI, s * (hI + w)),
-                           hI - cl), tray_z1, tray_z1 + ratio * bag["height"])
+    a0, a1 = ys(f, *leg_y)
+    if LOCK == "bayonet":
+        b0, b1 = ys(f, leg_y[0], hI - cl + reach)
+        for t in TEETH_X:
+            block("plateau", R(t - bay["tooth"] / 2, a0, t + bay["tooth"] / 2, a1), foot_bot, tray_z0)
+            block("plateau", R(t - bay["tooth"] / 2, b0, t + bay["tooth"] / 2, b1), foot_bot, foot_top)
+    elif f < 0:                                                       # clip : crochets devant
+        b0, b1 = ys(f, leg_y[0], hI - cl + reach)
+        block("plateau", R(-hk, a0, hk, a1), foot_bot, tray_z0)
+        block("plateau", R(-hk, b0, hk, b1), foot_bot, foot_top)
+# clip : languette dans le plan du plateau (fente autour, en coupe dans part_solid), bec au bout
+beam_L, beam_w = clp["beam"]
+beam_y = (hI - cl - 0.5 - beam_w, hI - cl - 0.5)
+CLIP_X = []
+if LOCK == "clip":
+    for sx in (-1, 1):
+        x0, x1 = clp["x0"], clp["x0"] + beam_L
+        CLIP_X.append((sx, x0, x1))
+        hx = (x1 - 10, x1)
+        X = (min(sx * hx[0], sx * hx[1]), max(sx * hx[0], sx * hx[1]))
+        block("plateau", R(X[0], beam_y[0], X[1], beam_y[1]), foot_bot, tray_z0)      # jambe
+        block("plateau", R(X[0], beam_y[0], X[1], hI + clp["reach"]), foot_bot,
+              H_ch - w - cl)                                                         # bec
+        tX = (min(sx * (x1 - clp["tab"][0]), sx * x1), max(sx * (x1 - clp["tab"][0]), sx * x1))
+        block("plateau", R(tX[0], beam_y[0], tX[1], beam_y[1]), tray_z1, tray_z1 + clp["tab"][1])
+# baïonnette : butées sous la bride haute des barres basses, au bout de la course des dents
+STOP_X = (TEETH_X[-1] + bay["tooth"] / 2 + bay["notch_clearance"],
+          TEETH_X[-1] + bay["tooth"] / 2 + bay["notch_clearance"] + 3.5)
+if LOCK == "bayonet":
+    for f, fn in ((-1, "av"), (1, "ar")):
+        s0, s1 = ys(f, hI, hI + reach + 1)
+        for sx in (-1, 1):                                            # symétrique : faces identiques
+            X = (min(sx * STOP_X[0], sx * STOP_X[1]), max(sx * STOP_X[0], sx * STOP_X[1]))
+            block(f"barre_bas_{fn}", R(X[0], s0, X[1], s1), foot_bot - 0.5, H_ch - w, f)
 
 
-# modules : plaque arrière + crochets dans les fentes haute et basse + poche
+# modules : plaque arrière + crochet en haut dans la fente de la barre haute, ergot en bas dans la
+# fente basse. Le crochet est posé au fond de sa fente et son rebord descend de `lip_drop` derrière
+# l'âme : on soulève le module de `lift`, puis on le tire vers soi (test d'agencement 2026-11-29).
+MH = v4["module_hook"]
+ARM_H, LIP_D, LIP_T, LIFT = MH["arm"], MH["lip_drop"], MH["lip"], MH["lift"]
+HOOK_X: dict[str, list] = {}
+
+
 def hooks(part, f, xs, top=True):
     for x in xs:
-        z = z_top + web_mid
-        if not top:
-            k0, k1 = ys(f, Yw_in + cl, Yw_out + cl)
-            block(part, R(x - hook_len / 2, k0, x + hook_len / 2, k1), web_mid - hook_h / 2,
-                  web_mid + hook_h / 2)
-            continue
-        t0, t1 = ys(f, Yw_in - 2 * w, Yw_out + cl)
-        block(part, R(x - hook_len / 2, t0, x + hook_len / 2, t1), z - hook_h / 2, z + hook_h / 2)
-        l0, l1 = ys(f, Yw_in - 2 * w, Yw_in - cl)
-        block(part, R(x - hook_len / 2, l0, x + hook_len / 2, l1), z_top + w + 1, z + hook_h / 2)
-        z = web_mid
+        zb = web_mid - slot_w / 2 + hc                     # ergot : au fond de la fente basse
         k0, k1 = ys(f, Yw_in + cl, Yw_out + cl)
-        block(part, R(x - hook_len / 2, k0, x + hook_len / 2, k1), z - hook_h / 2, z + hook_h / 2)
+        block(part, R(x - hook_len / 2, k0, x + hook_len / 2, k1), zb, zb + ARM_H)
+        if not top:
+            continue
+        HOOK_X.setdefault(part, []).append((x, f))
+        sb = z_top + web_mid - slot_w / 2 + hc             # crochet : au fond de la fente haute
+        t0, t1 = ys(f, Yw_in - cl - LIP_T, Yw_out + cl)
+        block(part, R(x - hook_len / 2, t0, x + hook_len / 2, t1), sb, sb + ARM_H)
+        l0, l1 = ys(f, Yw_in - cl - LIP_T, Yw_in - cl)
+        block(part, R(x - hook_len / 2, l0, x + hook_len / 2, l1), sb - LIP_D, sb + ARM_H)
 
 
 plate0, plate1 = Yw_out + cl, Yw_out + cl + w
@@ -201,7 +246,7 @@ def tower(part, f, x0, ix, iy, H, xs):
     o0, o1 = ys(f, plate1 + iy, plate1 + iy + w)
     floors = []
     for k in range(2):
-        z = k * H / 2
+        z = k * (H / 2 + v4["earbud_ramp"]["value"])   # étage haut remonté : la rampe tient dessous
         block(part, R(x0, y0, x1, y1), z, z + fl)
         block(part, R(x0, o0, x1, o1), z + fl, z + fl + ratio * buds["height"])
         floors.append(z + fl)
@@ -488,10 +533,95 @@ def part_solid(name, blocks):
         z0 = 0.0 if "_bas_" in name else z_top
         for x in slot_x:
             shape = shape - slot_tool(x, f * (Yw_in + w / 2), z0 + web_mid)
+    if name.startswith("barre_bas") and LOCK == "bayonet":
+        shape = bayonet_face(shape, FACE_OF[name])
+    if name == "plateau":
+        shape = tray_cuts(shape)
+    if name in HOOK_X:
+        shape = lip_chamfers(shape, name)
+    if name == "module_ecouteurs":
+        shape = earbud_ramp(shape)
     if name.startswith("bras"):
         s, za, zb_ = ARMS[name]
         for py in (-Yp, 0.0, Yp):
             shape = shape - Pos(s * Xp, py, za - 1) * Cylinder(v4["pivot"]["hole"] / 2, zb_ - za + 2)
+    return shape
+
+
+def _cap(x, y, z, d, h):
+    """Calotte sphérique de diamètre d et de hauteur h posée en z."""
+    from build123d import Sphere
+
+    r = (d * d / 4 + h * h) / (2 * h)
+    return (Pos(x, y, z + h - r) * Sphere(r)) & (Pos(x, y, z + h / 2) * Box(d + 1, d + 1, h))
+
+
+def bayonet_face(shape, f):
+    """Encoches des dents dans la bride haute de la barre basse, crans du plateau sur la bride."""
+    nw = bay["tooth"] + 2 * bay["notch_clearance"]
+    y0, y1 = ys(f, hI - 1, hI - cl + reach + bay["notch_clearance"])
+    for x in NOTCH_X:
+        shape = shape - Pos(x, (y0 + y1) / 2, H_ch - w / 2) * Box(nw, y1 - y0, w + 1)
+    dt = bay["detent"]
+    for sx in (-1, 1):
+        shape = shape + _cap(sx * dt["x"], f * (hI + Yw_in) / 2, H_ch, dt["diameter"], dt["height"])
+    return shape
+
+
+def _diamond_x(x0, x1, y, z, leg):
+    """Prisme carré tourné de 45° autour de X, centré sur l'arête (y, z) : demi-diagonale = leg."""
+    a = leg * math.sqrt(2)
+    return Pos((x0 + x1) / 2, y, z) * Rot(45, 0, 0) * Box(x1 - x0, a, a)
+
+
+def lip_chamfers(shape, part):
+    """Dessous du rebord des crochets en pente à 45° (revue check, correction 3) : imprimé debout,
+    le rebord ne surplombe plus ; sa face d'accroche (côté âme) ne change pas."""
+    for x, f in HOOK_X[part]:
+        y_in = f * (Yw_in - cl - LIP_T)
+        zlb = z_top + web_mid - slot_w / 2 + hc - LIP_D
+        shape = shape - _diamond_x(x - hook_len / 2 - 1, x + hook_len / 2 + 1, y_in, zlb, LIP_T)
+    return shape
+
+
+def earbud_ramp(shape):
+    """Rampe à 45° sous le plancher de l'étage haut, le long du dos (revue check, correction 2)."""
+    d = v4["earbud_ramp"]["value"]
+    x0, x1 = x_bd0 + w, x_bd0 + bd_ix + w
+    zf = bd_floors[1] - fl                                  # dessous du plancher haut
+    tri = _diamond_x(x0, x1, -plate1, zf, d) & (Pos((x0 + x1) / 2, -plate1 - d / 2, zf - d / 2)
+                                                 * Box(x1 - x0, d, d))
+    return shape + tri
+
+
+def tray_cuts(shape):
+    if LOCK == "bayonet":
+        dt = bay["detent"]
+        for sx in (-1, 1):
+            for f in (-1, 1):
+                shape = shape - Pos(sx * dt["x"], f * (hI + Yw_in) / 2, tray_z0 + fl / 2) * Cylinder(
+                    dt["hole"] / 2, fl + 2)
+        # passage des têtes de vis des pivots bas (Ø 5,5) quand le plateau est poussé à gauche
+        hx = -Xp + bay["slide"]
+        for f in (-1, 1):
+            y0, y1 = ys(f, Yp - 3.5, ty + 1)
+            shape = shape - Pos(min(hx + 3.5, -tx + 9.5) - 5, (y0 + y1) / 2, tray_z0 + fl / 2) * Box(
+                10 + 2 * 3.5, y1 - y0, fl + 2)
+    if LOCK == "clip":
+        sl = clp["slot"]
+        for sx, x0, x1 in CLIP_X:
+            xa, xb = sorted((sx * x0, sx * (x1 + 0.5)))
+            for ya, yb in ((beam_y[0] - sl, beam_y[0]), (beam_y[1], hI - cl)):
+                shape = shape - Pos((xa + xb) / 2, (ya + yb) / 2, tray_z0 + fl / 2) * Box(
+                    xb - xa, yb - ya, fl + 2)
+            xe = sx * (x1 + 0.25)
+            shape = shape - Pos(xe, (beam_y[0] - sl + hI - cl) / 2, tray_z0 + fl / 2) * Box(
+                0.5, hI - cl - beam_y[0] + sl, fl + 2)
+            # rampe du bec : chanfrein à 45° sous l'arête extérieure, il s'efface en passant la bride
+            r = clp["reach"] + 0.2
+            xm = sx * (x1 - 5)
+            ramp = Pos(xm, hI + clp["reach"], foot_bot) * Rot(45, 0, 0) * Box(10.2, r * 1.42 * 2, r * 1.42 * 2)
+            shape = shape - ramp
     return shape
 
 

@@ -36,7 +36,7 @@ Le premier mot est la commande. Le reste est l'argument de la commande. Sans com
 | `design` | [commands/design.md](commands/design.md) | Script build123d conforme au plan et au croquis validé (facultatif) |
 | `check` | [commands/check.md](commands/check.md) | Contrôles déterministes de la géométrie contre le plan et la machine |
 | `slice` | [commands/slice.md](commands/slice.md) | Tranchage Bambu Studio en ligne de commande, orientation imposée, variantes |
-| `simulate` | [commands/simulate.md](commands/simulate.md) | Après validation de la revue `check`, sur le modèle revu : course et butées dans Fusion (interférences), simulation physique (MuJoCo) des cas d'usage, vidéo par scénario ; forces dans les liaisons, charges qui tombent, pliage ; FEA des pièces critiques ; constats ajoutés à la revue |
+| `simulate` | [commands/simulate.md](commands/simulate.md) | D'abord le test d'agencement (`scripts/assembly.py`, sans attendre la revue) : chaque pièce et chaque objet porté se pose et s'enlève par son geste, dans l'ordre de montage, quincaillerie comprise ([kb/assembly.md](kb/assembly.md)). Puis, après validation de la revue `check`, sur le modèle revu : course et butées dans Fusion (interférences), simulation physique (MuJoCo) des cas d'usage, vidéo par scénario ; forces dans les liaisons, charges qui tombent, pliage ; FEA des pièces critiques ; constats ajoutés à la revue |
 | `print` | [commands/print.md](commands/print.md) | Envoi à l'imprimante, **uniquement après confirmation explicite** |
 | `test` | [commands/test.md](commands/test.md) | Éprouvettes (grille de jeux, zone critique) et protocole d'essai |
 | `learn` | [commands/learn.md](commands/learn.md) | Résultats d'impression → calibrations et historique |
@@ -153,6 +153,8 @@ ne nomme pas de pièce et qu'il n'y en a qu'une en cours, prends-la ; s'il y en 
 Simulation : `uv run --python 3.12 --with mujoco --with coacd --with gmsh --with scikit-fem --with trimesh
 --with scipy --with pyyaml --with "build123d>=0.13,<0.14" --with "imageio[ffmpeg]" python <skill>/scripts/sim.py <build|mjcf|run|render|fea|fusion-script> sim.yaml`
 (`run`, `render`, `fea` : seulement après validation de la revue `check`)
+
+Agencement : `uv run --python 3.12 --with trimesh --with python-fcl --with numpy --with pyyaml --with scipy --with rtree python <skill>/scripts/assembly.py sim/assembly.yaml --out sim/out_assembly`. Chaque pièce est conçue pour son impression **et** pour son montage : face posée, ordre, geste de retrait écrits au `design` ([kb/assembly.md](kb/assembly.md)).
 
 Nomenclature : `uv run --python 3.12 --with pyyaml --with numpy [--with "build123d>=0.13,<0.14"] python <skill>/scripts/codes.py <inventory|assign> …`. Chaque modèle conçu (`design`) ou adopté (`adopt`) reçoit un code par sous-modèle, pièce et corps (`kb/nomenclature.md`) ; l'utilisateur et l'agent s'y réfèrent partout (revue, rapports, notes).
 (voir [commands/simulate.md](commands/simulate.md), modèle `templates/sim.yaml`).

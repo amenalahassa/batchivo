@@ -33,9 +33,20 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
    - `codes.py inventory` sur le STEP ;
    - `codes.py assign --previous codes.yaml` : une version suivante garde les codes et ne
      réutilise jamais un code retiré.
-4. Exécute, produis un aperçu et exporte le STEP (`<slug>.step`) et un STL de contrôle.
-5. Vérifie visuellement l'aperçu avec l'utilisateur ; corrige.
-6. **Style, sur visuels** (quand le croquis est fonctionnel mais « basique ») : propose 3 ou 4
+4. **Découpage en pièces et montage** ([`kb/assembly.md`](../kb/assembly.md)). Avant de dessiner
+   une accroche, écris pour chaque pièce :
+   - la face posée à l'impression ;
+   - sa place dans l'ordre de montage ;
+   - le geste qui l'enlève (soulever, glisser, incliner, clipser).
+
+   Dessine ensuite l'accroche pour que ce geste passe : jamais deux crochets face à face, un
+   crochet plus bas que sa fente, quincaillerie comprise, et une pièce amovible qui s'enlève sans
+   retourner le produit. Écris ces gestes dans `sim/assembly.yaml` dès maintenant, et lance
+   `scripts/assembly.py` à chaque révision qui touche une accroche. Une correction pour
+   l'impression (rampe, chanfrein) se revérifie aussi avec ce test.
+5. Exécute, produis un aperçu et exporte le STEP (`<slug>.step`) et un STL de contrôle.
+6. Vérifie visuellement l'aperçu avec l'utilisateur ; corrige.
+7. **Style, sur visuels** (quand le croquis est fonctionnel mais « basique ») : propose 3 ou 4
    styles qui ne touchent pas aux cotes (formes des montants, congés, couleurs des bobines,
    ajours), chacun en **planche de rendus couleur** de la vraie géométrie (pyvista hors écran,
    une couleur par groupe de pièces, 3 vues : 3/4, dessus, détail). Un style est un dictionnaire
@@ -43,7 +54,7 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
    pour les motifs (ajours) une seconde planche sur le style retenu. Les options écartées restent
    dans le script pour une autre version. Suis la boucle question → visuel → validation de
    `concept`.
-7. **Tests de validation du modèle** à chaque révision, avant de rendre la main :
+8. **Tests de validation du modèle** à chaque révision, avant de rendre la main :
    - relance `scripts/check_sketch.py --reqs <reqs> <script>` : K1–K8 doivent passer, ou leur
      écart être accepté par écrit ; un échec révèle souvent un vrai défaut (bras qui ne se plie
      pas à plat, porteur qui bascule) plus qu'une erreur de contrôle ;
@@ -52,10 +63,11 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
      dans `plan.md` ; le chemin de charge complet reste à `simulate` ;
    - `codes.py assign --previous codes.yaml` après toute retouche : une pièce retouchée garde son
      code ;
+   - `scripts/assembly.py sim/assembly.yaml` : chaque pièce se pose et s'enlève par son geste ;
    - chaque correction du contrôle ou de l'outillage reçoit son test (`scripts/test_*.py`).
-8. Projet Onshape/FreeCAD au lieu d'un script : réécris les variables via onshape-mcp ou
+9. Projet Onshape/FreeCAD au lieu d'un script : réécris les variables via onshape-mcp ou
    freecad-mcp, puis exporte le STEP.
-9. Mode Batchivo : ajoute le STEP comme **nouvelle version** du modèle, avec la note « générée par
+10. Mode Batchivo : ajoute le STEP comme **nouvelle version** du modèle, avec la note « générée par
    /preflight design depuis params.yaml ».
 
 ## Sortie
