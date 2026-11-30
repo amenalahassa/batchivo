@@ -54,7 +54,7 @@
 ## Phase 7: Polish & seed
 
 - [X] T025 Seed script reading assets.yaml and calling the API (skips 409) in backend/scripts/seed_genai_library.py, with a test of its parsing in backend/tests/genai/test_seed_library_script.py
-- [ ] T026 Run gates: `poetry run pytest`, `ruff check`, `ruff format --check`; frontend `npm test`, `npm run lint`, `npm run typecheck`
+- [X] T026 Run gates: `poetry run pytest`, `ruff check`, `ruff format --check`; frontend `npm test`, `npm run lint`, `npm run typecheck`
 - [X] T027 Apply migration on the local dev DB and add the 4 seed objects to the operator's library via the MCP tool or seed script; verify with `list_library_objects` (SC-003)
 
 ## Dependencies
