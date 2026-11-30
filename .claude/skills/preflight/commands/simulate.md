@@ -14,6 +14,8 @@ résultat sert à **cibler** les éprouvettes de `test`, pas à les remplacer.
 
 ## Prérequis
 
+- Relis [`kb/pitfalls.md`](../kb/pitfalls.md) (erreurs déjà faites et leurs garde-fous).
+
 - **Revue `check` validée par l'opérateur.** On ne simule pas une conception dont les constats
   bloquants et hauts ne sont pas tranchés : la simulation porterait sur une CAO qui va changer.
   - Lire la revue dans Batchivo (`get_preflight_review_feedback`) : chaque constat bloquant ou
@@ -127,6 +129,8 @@ L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans
    - `grip` : corps et point de prise réels.
    - `payloads` : charges libres (forme, taille, masse, position de départ).
    - `attached_masses` : charge logée dans un corps (téléphone dans son module).
+   - Positions des objets : `"geometry:<objet>"` (centre lu dans `geometry.json` de l'export de
+     la CAO) plutôt qu'un nombre tapé, qui ne suit pas une révision.
    - `holds` : maintiens pour `plier`.
    - Un corps se désigne par `{solid: n}` (solide CAO), stable d'une variante à l'autre.
    - Une pièce sans contrepartie de fixation dans la CAO se met dans `ignore` et devient un constat.
@@ -212,9 +216,17 @@ version antérieure.
 - `porter` : la force à la prise égale le poids total (`check.weight_n` dans `results.json`).
   Sinon, une masse manque. Par exemple, une charge sans inertie explicite pèse 0 avec
   `inertiafromgeom="false"`.
+- **Regarder la vidéo (ou 4 à 5 images) avant de lire un chiffre.** Une pièce qui bascule hors
+  de son plan, une charge qui saute au départ : le mouvement le montre tout de suite, les
+  chiffres non (pliage du porteur : une rotule au genou donnait des pics de 260 N).
 - `initial_penetration_mm` vide : une charge coincée dans les enveloppes convexes précharge tout
-  le cadre (le porte-sac v3 montait à 45 N de pivot sans gravité). Réduire la charge ou la
-  déplacer.
+  le cadre (le porte-sac v3 montait à 45 N de pivot sans gravité). Mesurer d'abord la distance
+  sur le **maillage exact** : si la charge n'y touche pas, ce sont les enveloppes (poche) ;
+  affiner ce corps avec `coacd_bodies`. Sinon réduire ou déplacer la charge.
+- Pivots : `build` prévient quand deux ancrages sont à moins de 2 mm (une rotule). Maillons
+  empilés avec jeu axial : l'axe traverse les deux, l'ancrage prend toute leur épaisseur.
+- Après une révision de la CAO : réexporter (`geometry.json`), refaire `build` ; un volume sans
+  étiquette arrête `build`, mettre `labels` à jour.
 - Pics identiques en `porter` et en `balancer` : signe de précharge, pas de charge.
 - `fold_measure` : un mécanisme libéré qui se referme en marchant (`max_change` de quelques mm)
   a besoin d'un verrou.

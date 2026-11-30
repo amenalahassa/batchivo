@@ -32,11 +32,11 @@ Le premier mot est la commande. Le reste est l'argument de la commande. Sans com
 | `plan` | [commands/plan.md](commands/plan.md) | Matériau, orientation selon la charge, jeux, parois, marge calculée, éprouvettes |
 | `sketch` | [commands/sketch.md](commands/sketch.md) | Croquis 2D coté depuis `params.yaml`, **validé par l'utilisateur** avant toute 3D |
 | `animate` | [commands/animate.md](commands/animate.md) | Animation d'usage du croquis validé (poser, porter, plier, étendre) avec le skill anatomy ; estimation et accord avant lancement (facultatif) |
-| `concept` | [commands/concept.md](commands/concept.md) | Aperçu produit stylé pour le marché à partir du croquis (facultatif, payant) |
 | `design` | [commands/design.md](commands/design.md) | Script build123d conforme au plan et au croquis validé (facultatif) |
 | `check` | [commands/check.md](commands/check.md) | Contrôles déterministes de la géométrie contre le plan et la machine |
 | `slice` | [commands/slice.md](commands/slice.md) | Tranchage Bambu Studio en ligne de commande, orientation imposée, variantes |
 | `simulate` | [commands/simulate.md](commands/simulate.md) | D'abord le test d'agencement (`scripts/assembly.py`, sans attendre la revue) : chaque pièce et chaque objet porté se pose et s'enlève par son geste, dans l'ordre de montage, quincaillerie comprise ([kb/assembly.md](kb/assembly.md)). Puis, après validation de la revue `check`, sur le modèle revu : course et butées dans Fusion (interférences), simulation physique (MuJoCo) des cas d'usage, vidéo par scénario ; forces dans les liaisons, charges qui tombent, pliage ; FEA des pièces critiques ; constats ajoutés à la revue |
+| `concept` | [commands/concept.md](commands/concept.md) | Aperçu produit stylé pour le marché, **seulement après `check`, `simulate` et `slice` validés** (facultatif, payant) |
 | `print` | [commands/print.md](commands/print.md) | Envoi à l'imprimante, **uniquement après confirmation explicite** |
 | `test` | [commands/test.md](commands/test.md) | Éprouvettes (grille de jeux, zone critique) et protocole d'essai |
 | `learn` | [commands/learn.md](commands/learn.md) | Résultats d'impression → calibrations et historique |
@@ -77,6 +77,16 @@ Lis **uniquement** le fichier de la commande demandée, puis suis-le en entier.
    fichiers lus par les scripts et la CAO (`params.yaml`, `intent.yaml`, scripts) restent en **mm** ;
    la conversion se fait à l'affichage seulement. Une pointure lue dans une source dans un autre
    système est convertie et la source citée.
+9. **La fonction avant l'image.** Les pièces se décident au croquis : pour chacune, la face posée
+   à l'impression, sa place dans l'ordre de montage et le geste qui l'enlève
+   ([kb/assembly.md](kb/assembly.md)). Les **aperçus** (images `concept`, planches de style de
+   `design`, `render`) ne se font qu'une fois le modèle validé par `check` (revue acceptée),
+   `simulate` (agencement et scénarios) et `slice` : une image part d'un modèle qui marche, et les
+   problèmes de montage se règlent avant d'avoir coûté une image. Avant, seuls les visuels de
+   contrôle sont permis (vues brutes, coupes de montage, vidéos de simulation).
+10. **Erreurs connues.** Au début de `design`, `check` et `simulate`, relis
+   [kb/pitfalls.md](kb/pitfalls.md). Toute nouvelle erreur y entre avec son garde-fou, de
+   préférence un test ou un contrôle de script.
 
 ## Où sont les données
 

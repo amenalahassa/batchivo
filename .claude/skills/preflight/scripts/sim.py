@@ -47,7 +47,32 @@ def load_cfg(path):
     cfg["_dir"] = p.parent
     cfg["_out"] = (p.parent / cfg.get("out", "out")).resolve()
     cfg["_out"].mkdir(parents=True, exist_ok=True)
+    resolve_geometry(cfg)
     return cfg
+
+
+def resolve_geometry(cfg):
+    """Remplace "geometry:<objet>" (pos_mm d'une charge, point_mm d'une masse) par le centre de
+    l'objet dans geometry.json, écrit par l'export de la CAO.
+
+    Une position tapée à la main ne suit pas une révision (étage d'écouteurs remonté de 17 mm,
+    masse restée en bas) ; une référence, si.
+    """
+    refs = [(p, "pos_mm") for p in cfg.get("payloads") or []]
+    refs += [(m, "point_mm") for m in cfg.get("attached_masses") or []]
+    if not any(isinstance(d.get(k), str) for d, k in refs):
+        return
+    gpath = cfg["_dir"] / cfg.get("geometry", "geometry.json")
+    if not gpath.exists():
+        raise SystemExit(f"{gpath.name} absent : relancer l'export de la CAO, ou écrire les positions")
+    objs = json.loads(gpath.read_text(encoding="utf-8"))["objects"]
+    for d, k in refs:
+        v = d.get(k)
+        if isinstance(v, str) and v.startswith("geometry:"):
+            name = v.split(":", 1)[1]
+            if name not in objs:
+                raise SystemExit(f"{v} : objet inconnu de {gpath.name} ({', '.join(objs)})")
+            d[k] = list(objs[name]["center_mm"])
 
 
 def val(x):
@@ -94,6 +119,25 @@ def _coaxial(a, b, tol_mm=0.05):
     return None
 
 
+def unlabeled_volumes(labels, volumes_cm3):
+    """Volumes (cm³, 2 décimales) qu'aucune étiquette de sim.yaml ne nomme."""
+    return sorted({f"{v:.2f}" for v in volumes_cm3} - set(labels))
+
+
+def pivot_span(lo, hi):
+    """Étendue (le long de l'axe) des deux points d'ancrage d'une liaison pivot.
+
+    Pièces emboîtées (axe à travers une chape) : le recouvrement des deux pièces. Pièces empilées
+    (deux maillons l'un sur l'autre, jeu axial au genou) : pas de recouvrement, l'axe traverse les
+    deux, donc on prend toute leur épaisseur. Deux ancrages trop proches font une rotule, qui laisse
+    le mécanisme se tordre hors de son plan.
+    """
+    t0, t1 = max(lo), min(hi)
+    if t1 - t0 < 0.5:
+        t0, t1 = min(lo), max(hi)
+    return t0, t1
+
+
 def _dedup_pivots(pivots):
     """Une liaison = une paire de corps + une droite d'axe. Les solides coaxiaux d'un même nœud
     (bague, axe, bras) donnent plusieurs pivots identiques : on n'en garde qu'un, sinon la force se
@@ -136,6 +180,12 @@ def cmd_build(cfg):
     sol = import_step(src).solids()
     labels = cfg.get("labels", {})  # volume cm³ arrondi → nom lisible
     lab = [labels.get(f"{s.volume / 1000:.2f}", f"solide{i}") for i, s in enumerate(sol)]
+    unlabeled = unlabeled_volumes(labels, [s.volume / 1000 for s in sol])
+    if unlabeled and not cfg.get("allow_unlabeled"):
+        # étiquettes par volume : une révision qui change une pièce la rend anonyme, et les règles
+        # qui la nomment (detach, labels de la vidéo) ne s'appliquent plus sans prévenir
+        raise SystemExit(f"volumes sans étiquette (révision ?) : {unlabeled} ; mettre `labels` à jour "
+                         f"(ou allow_unlabeled: true)")
     ignore = set(cfg.get("ignore", []))  # indices de solides laissés hors simulation (pièce non montée)
     fuse_d = val(cfg.get("fuse_distance_mm", 0.01))
     pivot_max = val(cfg.get("pivot_gap_max_mm", 1.0))
@@ -192,9 +242,10 @@ def cmd_build(cfg):
             t = (corners - p) @ dvec
             lo.append(t.min())
             hi.append(t.max())
-        t0, t1 = max(lo), min(hi)
-        if t1 - t0 < 0.5:
-            t0, t1 = t0 - 1, t0 + 1
+        t0, t1 = pivot_span(lo, hi)
+        if t1 - t0 < 2.0:
+            print(f"ATTENTION : pivot {lab[i]}–{lab[j]} ancré sur {t1 - t0:.2f} mm seulement : "
+                  f"il se comporte comme une rotule ; vérifier dans la vidéo qu'il reste dans son plan")
         pivots.append({"a": lab[i], "b": lab[j], "body_a": bi, "body_b": bj, "gap_mm": round(d, 3),
                        "p0": (p + t0 * dvec).round(3).tolist(), "p1": (p + t1 * dvec).round(3).tolist(),
                        "axis": dvec.round(4).tolist()})
@@ -203,7 +254,6 @@ def cmd_build(cfg):
 
     rho = val(cfg["density_g_cm3"]) * val(cfg.get("mass_factor", 1.0))  # g/cm³
     bodies = []
-    thr = val(cfg.get("coacd_threshold", 0.04))
     for b, g in enumerate(order):
         shape = sol[g[0]]
         for k in g[1:]:
@@ -214,7 +264,8 @@ def cmd_build(cfg):
         vol_cm3 = shape.volume / 1000
         com = np.array([shape.center().X, shape.center().Y, shape.center().Z])
         mesh = coacd.Mesh(m.vertices, m.faces)
-        parts = coacd.run_coacd(mesh, threshold=thr, max_convex_hull=val(cfg.get("coacd_max_hulls", 24)))
+        b_thr, b_max = coacd_settings(cfg, [lab[k] for k in g])
+        parts = coacd.run_coacd(mesh, threshold=b_thr, max_convex_hull=b_max)
         hulls = []
         for h, (v, f) in enumerate(parts):
             hp = out / "meshes" / f"body{b:02d}_h{h:02d}.stl"
@@ -460,7 +511,9 @@ def cmd_run(cfg, video=False):
             jam.append((n1, n2, round(c.dist * 1000, 2)))
     results_check["initial_penetration_mm"] = sorted(set(jam))[:10]
     if jam:
-        print("ATTENTION : charges en interpénétration au départ (précharge fausse), réduire ou déplacer :",
+        print("ATTENTION : charges en interpénétration au départ (précharge fausse). Vérifier sur le "
+              "maillage exact : si la charge n'y touche pas, ce sont les enveloppes convexes (poche) ; "
+              "affiner ce corps avec `coacd_bodies`. Sinon réduire ou déplacer la charge :",
               sorted(set(jam))[:10])
     print("masse totale", json.dumps(results_check, ensure_ascii=False))
     results = {"check": results_check, "scenarios": {}, "pivots": [(k, p["a"], p["b"], p["body_a"], p["body_b"])
@@ -587,6 +640,22 @@ def cmd_run(cfg, video=False):
 
 
 # ============================================================ fea
+def coacd_settings(cfg, members):
+    """Seuil et nombre d'enveloppes CoACD d'un corps : réglage global, affiné par `coacd_bodies`.
+
+    Une poche (gobelet de gourde) mal découpée se remplit d'enveloppes convexes qui pénètrent la
+    charge posée dedans ; on affine alors ce corps seul, plutôt que tous (build plus long).
+    Le réglage le plus fin parmi les membres du corps l'emporte.
+    """
+    thr = val(cfg.get("coacd_threshold", 0.04))
+    mx = int(val(cfg.get("coacd_max_hulls", 24)))
+    for name, o in (cfg.get("coacd_bodies") or {}).items():
+        if name in members:
+            thr = min(thr, val(o.get("threshold", thr)))
+            mx = max(mx, int(val(o.get("max_hulls", mx))))
+    return thr, mx
+
+
 def cmd_fea(cfg):
     import gmsh
     import skfem

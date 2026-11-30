@@ -14,7 +14,10 @@ trouvé que les trois modules étaient piégés eux aussi : leur crochet à rebo
 la fente. Une boîte d'écouteurs, enfin, ne pouvait plus sortir de sa poche une fois la rampe
 d'impression ajoutée.
 
-## Pendant `design` : pour chaque pièce, écrire trois choses
+## Dès le croquis : pour chaque pièce, écrire trois choses
+
+On les écrit au croquis (`sketch_reqs.yaml`, `parts:`), avant la 3D et bien avant toute image ;
+`design` les reprend dans `sim/assembly.yaml`.
 
 | Quoi | Exemple | Où |
 |---|---|---|

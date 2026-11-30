@@ -1,6 +1,7 @@
-# /preflight concept — aperçu produit stylé, à partir du croquis validé
+# /preflight concept — aperçu produit stylé, à partir d'un modèle validé
 
-But : voir **à quoi ressemblera le produit une fois sur le marché**, avant de le modéliser en 3D :
+But : voir **à quoi ressemblera le produit une fois sur le marché**, une fois qu'on sait qu'il
+marche :
 style, finition, couleur, mise en situation. C'est un outil de décision (« est-ce que ça se
 vendrait ? »), **pas une image de vente** : elle ne montre pas le produit réel (voir `render`).
 
@@ -9,9 +10,12 @@ de l'utilisateur.
 
 ## Prérequis
 
-- Croquis validé (`sketch` à `done`). Sinon : `sketch`.
+- Modèle validé (règle 9 de `SKILL.md`) : revue `check` acceptée, `simulate` passé (agencement
+  et scénarios), `slice` fait. Sinon, dis ce qui manque et propose cette étape. Une image faite
+  plus tôt montre un produit qui peut encore changer, ou ne pas se monter.
 - Mode Batchivo avec le scope `genai` sur le jeton, et une clé Replicate dans
-  Batchivo (Réglages). Sans l'un ou l'autre, dis-le et propose `design` directement.
+  Batchivo (Réglages). Sans l'un ou l'autre, dis-le et propose la planche de rendus couleur
+  gratuite (`design`, étape 7).
 
 Lis d'abord [`kb/images-ia.md`](../kb/images-ia.md) : ce que le texte seul sait faire (ambiance,
 pistes de style) et ne sait pas faire (placer des objets, montrer un mécanisme), comment écrire un

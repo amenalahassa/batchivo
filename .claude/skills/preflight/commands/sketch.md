@@ -1,9 +1,10 @@
 # /preflight sketch — croquis 2D coté, à valider avant toute 3D
 
-But : montrer la pièce **à plat, cotée**, avant d'investir dans une image produit ou un modèle 3D.
-C'est le moment le moins cher pour corriger une proportion, une interface oubliée ou une cote
-mal comprise. Aucune étape suivante (`concept` ou `design`) ne démarre tant que le croquis n'est
-pas **validé par l'utilisateur**.
+But : montrer la pièce **à plat, cotée**, avant d'investir dans un modèle 3D ou une image.
+C'est le moment le moins cher pour corriger une proportion, une interface oubliée, une cote
+mal comprise ou une pièce qui ne pourra pas se monter. Aucune étape suivante (`design`) ne
+démarre tant que le croquis n'est pas **validé par l'utilisateur**. Les images produit
+(`concept`) viennent bien plus tard, après `check`, `simulate` et `slice` (règle 9 de `SKILL.md`).
 
 ## Prérequis
 
@@ -58,6 +59,15 @@ n'avait pas été demandé a dû être refait.
    - `balance` (`max_offset_ratio: 0.1`) si on porte le produit par une poignée ;
    - `bed`, `interference` ; une `stability` si un effort d'usage pousse le produit (doigt sur un écran).
    Montre cette liste à l'utilisateur en même temps que le croquis.
+
+   **Découpage en pièces et montage** ([`kb/assembly.md`](../kb/assembly.md)), dans le même
+   fichier, sous `parts:` : pour chaque pièce, `print_face` (face posée), `order` (place dans le
+   montage, objets portés compris), `gesture` (le geste qui l'enlève : soulever de x mm, glisser,
+   incliner, clipser) et `hardware` (vis, écrous qui se trouvent sur le chemin). Relis les règles
+   d'accroche : jamais deux crochets face à face, un crochet plus bas que sa fente, une pièce
+   amovible qui s'enlève sans retourner le produit. Pour chaque accroche (crochet, clip,
+   baïonnette), dessine une **coupe de montage** : la pièce en place, puis au milieu de son geste.
+   Un geste qui ne passe pas sur cette coupe se corrige ici, avant toute 3D.
 1. **Choisir les vues** utiles à cette pièce : une vue de face et une vue de dessus au minimum ; une
    vue de côté ou une coupe si une interface (emboîtement, vis, clip) ou la zone critique de
    `plan.md` ne se lit pas autrement. Pour un assemblage ou un mécanisme, applique en plus le
@@ -191,9 +201,10 @@ n'avait pas été demandé a dû être refait.
    l'étape 3. Chaque correction acceptée change le plan : signale-la, et si elle touche une règle
    (épaisseur, jeu, marge), relance le calcul de `plan` concerné.
 5. **Après validation**, demande la suite :
-   > On passe à une **image produit** (`concept` : aperçu stylé pour le marché, payant), à une
-   > **animation d'usage** (`animate` : poser, porter, plier, étendre ; environ une heure, facultatif) ou
-   > **directement à la modélisation 3D** (`design`) ?
+   > On passe à la **modélisation 3D** (`design`) ou d'abord à une **animation d'usage** (`animate` :
+   > poser, porter, plier, étendre ; environ une heure, facultatif) ?
+
+   Ne propose pas `concept` ici : les images produit attendent `check`, `simulate` et `slice`.
 
 ## Enregistrement
 

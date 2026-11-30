@@ -5,11 +5,12 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
 
 ## Prérequis
 
+- Relis [`kb/pitfalls.md`](../kb/pitfalls.md) (erreurs déjà faites et leurs garde-fous).
 - `plan.md` et `params.yaml` existent.
 - Le croquis 2D est **validé** (`sketch` à `done`) ; sinon lance `sketch` d'abord. Le modèle 3D
   reprend les vues et cotes du croquis ; un écart entre les deux est une erreur, pas un choix.
-- Si une image `concept` a été retenue, son style (ligne « style produit » de `plan.md`) guide les
-  congés, chanfreins et finitions, jamais les cotes.
+- Le découpage en pièces et les gestes de montage sont écrits au croquis (`sketch_reqs.yaml`,
+  `parts:`) ; sinon, retourne à `sketch`.
 - build123d-mcp disponible, ou build123d installé en local. Sinon, propose l'installation
   (voir `ARCHITECTURE.md`) ou s'arrêter là.
 - Le skill `cad` (earthtojake/text-to-cad) est utile s'il est installé : suis sa méthode
@@ -33,20 +34,23 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
    - `codes.py inventory` sur le STEP ;
    - `codes.py assign --previous codes.yaml` : une version suivante garde les codes et ne
      réutilise jamais un code retiré.
-4. **Découpage en pièces et montage** ([`kb/assembly.md`](../kb/assembly.md)). Avant de dessiner
-   une accroche, écris pour chaque pièce :
+4. **Découpage en pièces et montage** ([`kb/assembly.md`](../kb/assembly.md)), repris du croquis
+   (`parts:` de `sketch_reqs.yaml`). Avant de dessiner une accroche, vérifie pour chaque pièce :
    - la face posée à l'impression ;
    - sa place dans l'ordre de montage ;
    - le geste qui l'enlève (soulever, glisser, incliner, clipser).
 
    Dessine ensuite l'accroche pour que ce geste passe : jamais deux crochets face à face, un
    crochet plus bas que sa fente, quincaillerie comprise, et une pièce amovible qui s'enlève sans
-   retourner le produit. Écris ces gestes dans `sim/assembly.yaml` dès maintenant, et lance
-   `scripts/assembly.py` à chaque révision qui touche une accroche. Une correction pour
+   retourner le produit. Écris ces gestes dans `sim/assembly.yaml` dès maintenant et lance
+   `scripts/assembly.py` **avant tout aperçu**, puis à chaque révision qui touche une accroche. Une correction pour
    l'impression (rampe, chanfrein) se revérifie aussi avec ce test.
-5. Exécute, produis un aperçu et exporte le STEP (`<slug>.step`) et un STL de contrôle.
-6. Vérifie visuellement l'aperçu avec l'utilisateur ; corrige.
-7. **Style, sur visuels** (quand le croquis est fonctionnel mais « basique ») : propose 3 ou 4
+5. Exécute, exporte le STEP (`<slug>.step`) et un STL de contrôle, et l'export des objets portés
+   (`sim/geometry.json`, positions lues par `simulate`).
+6. Vérifie la géométrie avec l'utilisateur sur des **visuels de contrôle** seulement : vues
+   brutes, coupes de montage (au repos et pendant le geste). Pas de planche de style à ce stade.
+7. **Style, sur visuels** — **seulement après `check`, `simulate` et `slice` validés** (règle 9
+   de `SKILL.md`), quand le modèle fonctionne mais reste « basique » : propose 3 ou 4
    styles qui ne touchent pas aux cotes (formes des montants, congés, couleurs des bobines,
    ajours), chacun en **planche de rendus couleur** de la vraie géométrie (pyvista hors écran,
    une couleur par groupe de pièces, 3 vues : 3/4, dessus, détail). Un style est un dictionnaire
@@ -72,5 +76,6 @@ l'utilisateur dessine lui-même (il applique alors `params.yaml` dans sa CAO).
 
 ## Sortie
 
-Chemin du script et du STEP, aperçu, planches de style, résultat des tests de validation,
-prochaine commande (`check`).
+Chemin du script et du STEP, visuels de contrôle, résultat des tests de validation (dont
+`assembly.py`), prochaine commande (`check`). Les planches de style viennent au retour, après
+`slice`.

@@ -70,4 +70,4 @@ les trajectoires des objets libres en viennent.
 ## Sortie
 
 Page HTML, planches, résultats de l'audit de mouvement, retour éventuel vers `sketch`, puis la suite
-(`concept` ou `design`).
+(`design` ; les images `concept` attendent `check`, `simulate` et `slice`).

@@ -45,11 +45,9 @@ flowchart LR
   risk -- STOP ou autre procédé --> fin((abandon))
   risk --> plan[/pf.plan/] --> sketch[/pf.sketch<br/>croquis 2D coté/]
   sketch -- corrections --> sketch
-  sketch -- validé --> concept[/pf.concept<br/>aperçu produit stylé, Replicate/]
-  sketch -- validé --> cao[[/pf.design build123d<br/>ou Onshape, FreeCAD, Adam, Zoo]]
-  concept --> cao
+  sketch -- validé, pièces et gestes de montage --> cao[[/pf.design build123d<br/>ou Onshape, FreeCAD, Adam, Zoo]]
   cao --> check[/pf.check/] -- échec --> cao
-  check --> review{{revue check<br/>validée par l'opérateur}} --> slice[/pf.slice<br/>Bambu Studio CLI/] --> simulate[/pf.simulate<br/>MuJoCo + FEA + vidéos/] --> test[/pf.test<br/>liaison critique/] --> print[/pf.print<br/>confirmation humaine/]
+  check --> review{{revue check<br/>validée par l'opérateur}} --> slice[/pf.slice<br/>Bambu Studio CLI/] --> simulate[/pf.simulate<br/>agencement, MuJoCo, FEA, vidéos/] --> concept[/pf.concept + planches de style<br/>aperçus, après validation/] --> test[/pf.test<br/>liaison critique/] --> print[/pf.print<br/>confirmation humaine/]
   print --> learn[/pf.learn/] -- recalibre --> plan
   learn --> render[/pf.render<br/>Blender + Replicate/] --> ship[/pf.ship/]
   batchivo[(Batchivo<br/>mémoire)] <-.-> intent & adopt & check & slice & print & learn & render & ship

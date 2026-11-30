@@ -128,3 +128,37 @@ def test_summarize_sweep_finds_first_collision_and_ignores_use_pose():
     assert s["in_use_pose"] == [("plateau", "longeron")]
     assert [c["a"] for c in s["collisions"]] == ["bras"] and s["collisions"][0]["first_value"] == 70
     assert s["free_values"] == [0, 35]
+
+
+def test_coacd_settings_refines_only_named_body():
+    cfg = {"coacd_threshold": 0.04, "coacd_max_hulls": 24,
+           "coacd_bodies": {"module gourde": {"threshold": 0.015, "max_hulls": 64}}}
+    assert sim.coacd_settings(cfg, ["face", "module gourde"]) == (0.015, 64)
+    assert sim.coacd_settings(cfg, ["face", "module téléphone"]) == (0.04, 24)
+    assert sim.coacd_settings({}, ["face"]) == (0.04, 24)
+
+
+def test_pivot_span_overlap_or_whole_stack():
+    # axe dans une chape : recouvrement
+    assert sim.pivot_span([0.0, 2.0], [10.0, 6.0]) == (2.0, 6.0)
+    # maillons empilés avec 0,2 mm de jeu : toute l'épaisseur des deux, pas une rotule
+    assert sim.pivot_span([3.0, 7.1], [6.9, 11.0]) == (3.0, 11.0)
+
+
+def test_resolve_geometry_reads_object_centers(tmp_path):
+    (tmp_path / "geometry.json").write_text(json.dumps(
+        {"objects": {"earbuds_2": {"center_mm": [47.6, -104.15, 115.13]}}}), encoding="utf-8")
+    cfg = {"_dir": tmp_path,
+           "attached_masses": [{"name": "e2", "point_mm": "geometry:earbuds_2"}],
+           "payloads": [{"name": "x", "pos_mm": [0, 0, 1]}]}
+    sim.resolve_geometry(cfg)
+    assert cfg["attached_masses"][0]["point_mm"] == [47.6, -104.15, 115.13]
+    assert cfg["payloads"][0]["pos_mm"] == [0, 0, 1]
+    cfg["payloads"][0]["pos_mm"] = "geometry:inconnu"
+    with pytest.raises(SystemExit):
+        sim.resolve_geometry(cfg)
+
+
+def test_unlabeled_volumes_flags_revised_parts():
+    assert sim.unlabeled_volumes({"88.38": "face"}, [88.381, 88.38]) == []
+    assert sim.unlabeled_volumes({"88.38": "face"}, [88.38, 90.12]) == ["90.12"]
