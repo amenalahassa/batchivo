@@ -17,7 +17,7 @@ par plateau.
 
 Usage :
     python check_parts.py --step model.step --codes codes.yaml --out check/ \
-        [--bed 256 256 256] [--line 0.45] [--orient PE-P01=-y ...] [--density 1.27]
+        [--bed 256 256 256] [--line 0.45] [--orient PE-P01=-y | PE-P02=0.4,0,-0.9 ...] [--density 1.27]
 Écrit check/check.json ; le rapport check.md se rédige à partir de ce fichier.
 """
 
@@ -34,6 +34,16 @@ OVERHANG_DEG = 45.0  # dfam.overhang.default
 BRIDGE_MM = 5.0  # dfam.bridge.max
 DIRS = {"-z": (0, 0, -1), "+z": (0, 0, 1), "-y": (0, -1, 0), "+y": (0, 1, 0),
         "-x": (-1, 0, 0), "+x": (1, 0, 0)}
+
+
+def as_dir(d: str) -> tuple[float, float, float]:
+    """Direction de la face posée : un axe (« -y ») ou une normale « x,y,z » (face inclinée)."""
+    if d in DIRS:
+        return DIRS[d]
+    v = np.array([float(c) for c in d.split(",")])
+    if v.shape != (3,) or np.linalg.norm(v) == 0:
+        raise ValueError(f"direction invalide : {d}")
+    return tuple(v / np.linalg.norm(v))
 
 
 # ---------------------------------------------------------------- orientation (sans CAO)
@@ -65,7 +75,7 @@ def overhang_faces(normals: np.ndarray, centers_z: np.ndarray, zmin: float,
 def score_orientation(mesh, d: str) -> dict:
     m = mesh.copy()
     R = np.eye(4)
-    R[:3, :3] = rot_to_down(DIRS[d])
+    R[:3, :3] = rot_to_down(as_dir(d))
     m.apply_transform(R)
     zmin = m.bounds[0, 2]
     ov = overhang_faces(m.face_normals, m.triangles_center[:, 2], zmin)
@@ -294,7 +304,7 @@ def main() -> None:
     ap.add_argument("--bed", nargs=3, type=float, default=[256, 256, 256])
     ap.add_argument("--line", type=float, default=0.45, help="largeur d'extrusion (mm)")
     ap.add_argument("--density", type=float, default=1.27, help="g/cm³ (PETG 1,27)")
-    ap.add_argument("--orient", action="append", default=[], help="CODE=-y (face posée)")
+    ap.add_argument("--orient", action="append", default=[], help="CODE=-y ou CODE=x,y,z (normale de la face posée)")
     ap.add_argument("--moving", action="append", default=[],
                     help="CODE,CODE : paire articulée (jeu attendu, pas un contact)")
     args = ap.parse_args()
@@ -316,7 +326,7 @@ def main() -> None:
         mesh.merge_vertices()
         best = choose_orientation(mesh, bed, forced.get(code))
         m = best["mesh"]
-        R = rot_to_down(DIRS[best["dir"]])
+        R = rot_to_down(as_dir(best["dir"]))
         th = wall_thickness(m)
         bridge = [b for b in bridges(m, best["overhang_mask"]) if b["span_mm"] > BRIDGE_MM]
         ext = best["extent_mm"]

@@ -27,9 +27,10 @@ hw = []
 for lv in range(1):
     zb = lv * m.LH
     for xa in m.XF:
-        for yf, sg in ((0, 1), (m.D, -1)):
-            hw.append({"name": "vis M3x30 traverse", "cylinder": {"d": B["head_d"], "h": B["head_h"],
-                       "center": [xa, yf + sg * B["head_h"] / 2, zb + m.z_bolt_c], "axis": [0, 1, 0]}})
+        for ye, sg in ((m.t, 1), (m.D - m.t, -1)):
+            # tête dans la poche de la traverse, contre la paroi d'about (option 3 de la revue)
+            hw.append({"name": "vis M3x20 traverse", "cylinder": {"d": B["head_d"], "h": B["head_h"],
+                       "center": [xa, ye + sg * (m.PW + B["head_h"] / 2), zb + m.z_bolt_c], "axis": [0, 1, 0]}})
     for j in range(2):
         for xe, sgn, i in ((m.XF[j] + m.t / 2, 1, j), (m.XF[j + 1] - m.t / 2, -1, j + 1)):
             yy = next(y for d, y in m.entretoise_bolts(i) if d == sgn)
@@ -37,17 +38,17 @@ for lv in range(1):
                        "center": [xe + sgn * (6 + B["head_h"] / 2), yy, zb + m.z_bolt_e], "axis": [1, 0, 0]}})
 
 frame = ["montant", "montant haut", "traverse extérieure", "traverse milieu", "entretoise"]
-flex_lv = {lv: pick(lv, ["traverse extérieure", "traverse milieu"]) for lv in (1, 2, 3)}
+flex_lv = {lv: pick(lv, ["traverse extérieure", "traverse milieu"]) for lv in range(1, m.NL + 1)}
 seq = []
-for lv in (1, 2, 3):
+for lv in range(1, m.NL + 1):
     st = {"name": f"cadre du niveau {lv} (vissé à plat, puis posé)", "parts": pick(lv, frame)}
     if lv > 1:
         st |= {"removable": True, "gesture": "soulever le niveau (après avoir écarté les 2 clips)",
                "path": [{"translate": [0, 0, 40]}], "flex": pick(lv - 1, ["montant"], "avant")}
     seq.append(st)
-    for code in pick(lv, ["tuile avant/arrière"]) + pick(lv, ["tuile de côté"]):
+    for code in pick(lv, ["tuile de côté"]) + pick(lv, ["tuile avant/arrière"]):
         seq.append({"name": f"tuile {code} (niveau {lv})", "parts": [code], "removable": True,
-                    "gesture": "poser par le dessus entre les traverses", "path": [{"translate": [0, 0, 60]}]})
+                    "gesture": "poser par le dessus (côtés d'abord, puis avant et arrière sur leurs coins)", "path": [{"translate": [0, 0, 60]}]})
     for code in pick(lv, ["barque"]):
         seq.append({"name": f"barque {code} (niveau {lv})", "parts": [code], "removable": True,
                     "gesture": "tirer vers soi ; à la butée, appuyer sur la languette, finir de tirer",
@@ -55,7 +56,7 @@ for lv in (1, 2, 3):
     for code in pick(lv, ["latte"]):
         seq.append({"name": f"latte {code} (niveau {lv})", "parts": [code], "removable": True,
                     "gesture": "soulever", "path": [{"translate": [0, 0, 30]}]})
-    if lv < 3:
+    if lv < m.NL:
         for code in pick(lv, ["goujon"]):
             seq.append({"name": f"goujon {code}", "parts": [code], "removable": True,
                         "gesture": "enfoncer dans le montant", "path": [{"translate": [0, 0, 40]}]})

@@ -1,4 +1,8 @@
-"""Modèle 3D du support à chaussures modulaire (/preflight design), v1.
+"""Modèle 3D du support à chaussures modulaire (/preflight design), v2.
+
+v2 (revue d5b505bc du 2026-11-30) : 2 niveaux, 4 lattes par baie, vis du cadre têtes dans des
+poches de la traverse et écrous dans les montants (montants imprimés face intérieure au plateau),
+tuiles en entonnoir vers la barque.
 
 Part du croquis v2.1 validé le 2026-11-30 (preflight/work/support-chaussures) et des choix de
 montage de l'utilisateur (même jour) :
@@ -74,9 +78,9 @@ ov = 5                                    # recouvrement tuile / barque (croquis
 u_tray = (B + t) / 2 - TX / 2             # bord de barque, compté depuis l'axe du cadre de gauche
 
 # Lattes : entre les montants avant et arrière (le croquis en mettait 10 qui touchaient les montants)
-gap = P["slat_gap"]
-n_slats = int((D - 2 * t + gap) // (SW + gap))
-y_slat0 = t + ((D - 2 * t) - (n_slats * SW + (n_slats - 1) * gap)) / 2
+n_slats = P["slats_per_bay"]
+gap = ((D - 2 * t) - n_slats * SW) / (n_slats - 1)      # lattes aux deux bouts, fentes égales
+y_slat0 = t
 SLAT_Y = [y_slat0 + k * (SW + gap) for k in range(n_slats)]
 GAP_Y = [y + SW + gap / 2 for y in SLAT_Y[:-1]]
 
@@ -86,9 +90,24 @@ z_bolt_e = D_["bolt_z"]["entretoise"]
 nut_af, nut_m = BOLT["nut_s"] + 2 * C, BOLT["nut_m"] + 2 * C
 cb_d, cb_h = BOLT["head_d"] + 2 * C, BOLT["head_h"] + C
 nd = D_["nut_depth"]
+PW = D_["pocket_wall"]
 
 
 STEEP = 1.05   # pente des goussets un peu au-delà de 45° : le porte-à-faux reste sous la limite
+
+# Tuiles en entonnoir vers la barque (revue 2026-11-30) : bord bas au-dessus de la lèvre de la barque,
+# pente la plus forte qui laisse la tuile avant sous les lattes (tile_gap).
+TT = P["tile_t"]
+U_LOW = u_tray + ov                       # bord bas des tuiles de côté (compté depuis l'axe du cadre)
+Y_F, Y_B = y_tray0 + ov, y_tray1 - ov     # bords bas des tuiles avant et arrière
+Z_T = z_tileF0                            # dessous de la tuile de côté à son bord bas
+SLOPE = (z_trav1 - P["tile_gap"] - (Z_T + 2 * TT + C)) / Y_F
+assert SLOPE > 0
+
+
+def z_side_bottom(u):
+    """Dessous de la tuile de côté (plan) à la distance u de l'axe du cadre."""
+    return Z_T + SLOPE * (U_LOW - u)
 
 # --- Primitives ---------------------------------------------------------------------------------
 def box(x0, x1, y0, y1, z0, z1):
@@ -152,11 +171,12 @@ def house(xc, yb, w, sign, z0, z1, grow=0.0):
 
 
 # --- Pièces -------------------------------------------------------------------------------------
-PIECES = []   # (forme, nom, type, niveau, face posée à l'impression)
+PIECES = []   # (forme, nom, type, niveau, face posée, normale de la face posée)
 
 
-def add(shape, name, kind, lv, bed):
-    PIECES.append((shape, name, kind, lv, bed))
+def add(shape, name, kind, lv, bed, bed_dir=(0, 0, -1)):
+    n = math.sqrt(sum(c * c for c in bed_dir))
+    PIECES.append((shape, name, kind, lv, bed, [round(c / n, 4) for c in bed_dir]))
 
 
 def montant(lv, i, side):
@@ -167,17 +187,25 @@ def montant(lv, i, side):
     front = side == "av"
     y0, y1 = (0, t) if front else (D - t, D)
     s = box(xa - t / 2, xa + t / 2, y0, y1, zb, zb + H)
+    # imprimé face intérieure sur le plateau : le haut à l'impression est vers l'extérieur
+    yi, so_y = (t, -1) if front else (D - t, 1)                # face intérieure, sens vers l'extérieur
+    up = (0, so_y, 0)
     dw = D_["dowel"]
-    yb, sg = (dw["inset"], 1) if front else (D - dw["inset"], -1)
+    yb, sg = yi + so_y * dw["inset"], so_y                      # toit du logement vers le haut
     s -= house(xa, yb, dw["w"], sg, zb - 1, zb + dw["len"] / 2 + 0.5, grow=C)
     if not top:
         s -= house(xa, yb, dw["w"], sg, zb + H - dw["len"] / 2 - 0.5, zb + H + 1, grow=C)
-    # vis de la traverse : le long de Y, lamage sur la face extérieure (posée sur le plateau)
+    # vis de la traverse (option 3 de la revue) : tête dans la traverse, trou borgne et écrou ici.
+    # L'écrou glisse par le flanc côté baie ; il tire vers la face intérieure (le fond de la fente,
+    # posé au plateau) ; le toit de la fente est en pointe : pas de pont.
     zc = zb + z_bolt_c
-    s -= hole("y", (xa, zc), y0 - 1, y1 + 1, BOLT["hole"])
-    yf = y0 if front else y1
-    s -= hole("y", (xa, zc), yf + (-1 if front else 1), yf + (cb_h if front else -cb_h), cb_d)
-    up = (0, 1, 0) if front else (0, -1, 0)
+    s -= hole("y", (xa, zc), yi - so_y, yi + so_y * (D_["bolt_len"]["cadre"] - PW + 1), BOLT["hole"])
+    yn = yi + so_y * nd
+    sx = -1 if i == 2 else 1                                   # flanc par où entre l'écrou
+    hf, hz = nut_m / 2, nut_af / 2
+    slot = [(yn - so_y * hf, zc - hz), (yn + so_y * hf, zc - hz), (yn + so_y * (hf + hz * STEEP), zc),
+            (yn + so_y * hf, zc + hz), (yn - so_y * hf, zc + hz)]
+    s -= prism_x(slot, xa - sx * nut_af / math.sqrt(3), xa + sx * (t / 2 + 1))
     if not front:
         # vis d'entretoise le long de X, écrou glissé depuis la face arrière
         ze = zb + z_bolt_e
@@ -192,20 +220,20 @@ def montant(lv, i, side):
         xo = xa + so * t / 2
         if not top:
             # bras de clip : collé sur la face extérieure, dépasse du haut de L
-            arm = box(xo, xo + so * cl["e"], 0, cl["w"], zb + H - cl["L"], zb + H + cl["L"])
+            arm = box(xo, xo + so * cl["e"], t - cl["w"], t, zb + H - cl["L"], zb + H + cl["L"])
             zt = zb + H + cl["L"]
             b = cl["bump"]
             # profil (x, z) : face d'accroche plate en bas, rampe à 45° en haut pour l'emboîtement
             bump = prism_y([(xo, zt - 4), (xo - so * b, zt - 4), (xo - so * b, zt - 3), (xo, zt - 3 + b)],
-                           0, cl["w"])
+                           t - cl["w"], t)
             s = s + arm + bump
         if lv > 0:
             # logement du clip du niveau du dessous
             zt = zb + cl["L"]
-            s -= box(xo + so * 1, xo - so * (cl["bump"] + C), -1, cl["w"] + C,
+            s -= box(xo + so * 1, xo - so * (cl["bump"] + C), t - cl["w"] - C, t + 1,
                      zt - 4 - C, zt - 3 + cl["bump"] + C)
     nm = f"montant {'avant' if front else 'arrière'} {['gauche', 'milieu', 'droite'][i]}"
-    add(s, nm, "montant haut" if top else "montant", lv, "face avant" if front else "face arrière")
+    add(s, nm, "montant haut" if top else "montant", lv, "face intérieure", (0, -so_y, 0))
 
 
 def entretoise_bolts(i):
@@ -234,9 +262,12 @@ def cadre(lv, i):
                       (xa + sg * w2, zb + z_trav0)], y0, y1)
     led = D_["ledge"]
     for sg in sides:
-        u1 = t / 2 + led
-        s += prism_y([(xa + sg * w2, zb + z_tileF0), (xa + sg * u1, zb + z_tileF0),
-                      (xa + sg * w2, zb + z_tileF0 - (u1 - w2) * STEEP)], y0, y1)
+        # rebord sur le flanc de la traverse, sous le dessous incliné de la tuile de côté
+        u0_, u1 = t / 2, t / 2 + led
+        zl = zb + z_side_bottom(u1) - led * STEEP
+        assert zl >= zb + z_trav0, "le rebord des tuiles doit rester sur le flanc de la traverse"
+        s += prism_y([(xa + sg * u0_, zb + z_side_bottom(u0_)), (xa + sg * u0_, zl),
+                      (xa + sg * u1, zb + z_side_bottom(u1))], y0, y1)
         rb = D_["rib"]
         uo = u_tray - C
         s += box(xa + sg * (uo - rb["w"]), xa + sg * uo, y0, y1, zb + z_rail1, zb + z_rail1 + rb["h"])
@@ -257,13 +288,14 @@ def cadre(lv, i):
         yh = ya + hl["ramp"]
         s += prism_x([(ya, zt_), (yh, zb + hl["top"]), (yh + hl["len"], zb + hl["top"]),
                       (yh + hl["len"], zt_)], xa + u0, xa + u1)
-    # vis vers les montants avant et arrière : trou en goutte (pièce imprimée debout), écrou par le dessus
+    # vis vers les montants avant et arrière : tête dans une poche ouverte par le dessus (comme
+    # l'entretoise), trou en goutte dans la paroi d'about
     zc = zb + z_bolt_c
+    pl = D_["bolt_len"]["cadre"] + BOLT["head_h"] + 1
     for ye, sg in ((y0, 1), (y1, -1)):
-        s -= hole("y", (xa, zc), ye - 1, ye + sg * (nd + 6), BOLT["hole"], up=(0, 0, 1))
-        yn = ye + sg * nd
-        s -= box(xa - nut_af / 2, xa + nut_af / 2, yn - nut_m / 2, yn + nut_m / 2, zc - nut_af / 2,
-                 zb + z_trav1 + 1)
+        s -= hole("y", (xa, zc), ye - 1, ye + sg * (PW + 1), BOLT["hole"], up=(0, 0, 1))
+        s -= box(xa - cb_d / 2, xa + cb_d / 2, ye + sg * PW, ye + sg * (PW + pl), zc - cb_d / 2,
+                 zb + z_trav1 + D_["peg_h"] + 1)          # traverse aussi les plots : pas de plafond
     if i != 1:
         # queues d'aronde du panier, face extérieure
         so = -1 if i == 0 else 1
@@ -290,6 +322,7 @@ def entretoise(lv, j):
         yy = next(y for d, y in entretoise_bolts(i) if d == sgn)
         s -= hole("x", (yy, ze), xe - 1, xe + sgn * (wall + 1), BOLT["hole"], up=(0, 0, 1))
         pl = D_["bolt_len"]["entretoise"] + BOLT["head_h"] + 1
+        assert wall == PW
         s -= box(xe + sgn * wall, xe + sgn * (wall + pl), yy - cb_d / 2, yy + cb_d / 2, ze - cb_d / 2,
                  zb + z_trav1 + 1)
     add(s, f"entretoise {'gauche' if j == 0 else 'droite'}", "entretoise", lv, "dessous")
@@ -305,20 +338,41 @@ def lattes(lv, j):
 
 
 def tuiles(lv, j):
+    """Tuiles en entonnoir : chaque tuile descend vers la barque ; les coins de la tuile de côté
+    descendent aussi vers l'avant ou l'arrière (surface = la plus haute des deux pentes) ; les
+    tuiles avant et arrière reposent sur ces coins, 0,2 au-dessus."""
     zb = lv * LH
-    xl, xr = XF[j] + t / 2, XF[j + 1] - t / 2
-    tt = P["tile_t"]
     bay = "gauche" if j == 0 else "droite"
-    add(box(xl, xr, 0, y_tray0 + ov, zb + z_tileF0, zb + z_tileF0 + tt), f"tuile avant baie {bay}",
-        "tuile avant/arrière", lv, "dessus")
-    # tuile arrière : s'arrête devant l'entretoise pour se poser par le dessus (test d'agencement)
-    add(box(xl, xr, y_tray1 - ov, D - t, zb + z_tileF0, zb + z_tileF0 + tt), f"tuile arrière baie {bay}",
-        "tuile avant/arrière", lv, "dessus")
-    side_w = u_tray - t / 2 + ov + 2
-    for sg, xe, nm in ((1, xl, "gauche"), (-1, xr, "droite")):
-        s = box(xe, xe + sg * side_w, y_tray0 - ov, y_tray1 + ov, zb + z_tileS0, zb + z_tileS0 + tt)
-        s += box(xe, xe + sg * D_["ledge"], y_tray0 + ov, y_tray1 - ov, zb + z_tileF0, zb + z_tileS0)
-        add(s, f"tuile {nm} baie {bay}", "tuile de côté", lv, "dessus (pied vers le haut)")
+    y_end = D - t - C
+    u0 = t / 2 + C
+    hi = zb + Z_T + TT
+    for sg, xa, nm in ((1, XF[j], "gauche"), (-1, XF[j + 1], "droite")):
+        xs = (xa + sg * u0, xa + sg * U_LOW)
+        main = prism_y([(xs[1], zb + Z_T), (xs[1], hi), (xs[0], hi + SLOPE * (U_LOW - u0)),
+                        (xs[0], zb + z_side_bottom(u0))], 0, y_end)
+        above = prism_y([(xs[1], zb + Z_T), (xs[1], zb + Z_T + 80), (xs[0], zb + Z_T + 80),
+                         (xs[0], zb + z_side_bottom(u0))], 0, y_end)
+        ramp_f = prism_x([(0, hi - 80), (Y_F, hi - 80), (Y_F, hi), (0, hi + SLOPE * Y_F)], *xs)
+        ramp_b = prism_x([(Y_B, hi - 80), (y_end, hi - 80), (y_end, hi + SLOPE * (y_end - Y_B)), (Y_B, hi)],
+                         *xs)
+        s = main + (ramp_f & above) + (ramp_b & above)
+        add(s, f"tuile {nm} baie {bay}", "tuile de côté", lv, "dessous incliné", (-sg * SLOPE, 0, -1))
+    xl, xr = XF[j] + u_tray, XF[j + 1] - u_tray
+    lo = hi + C
+    for front in (True, False):
+        if front:
+            sec = [(0, lo + SLOPE * Y_F), (Y_F, lo), (Y_F, lo + TT), (0, lo + TT + SLOPE * Y_F)]
+            cut = (y_tray0, Y_F + 1)
+        else:
+            sec = [(Y_B, lo), (y_end, lo + SLOPE * (y_end - Y_B)), (y_end, lo + TT + SLOPE * (y_end - Y_B)),
+                   (Y_B, lo + TT)]
+            cut = (Y_B - 1, y_tray1)
+        s = prism_x(sec, xl, xr)
+        # au-dessus du bord de la barque, la tuile ne recouvre pas la tuile de côté
+        s -= box(xl - 1, xl + ov, cut[0], cut[1], lo - 1, lo + TT + 30)
+        s -= box(xr + 1, xr - ov, cut[0], cut[1], lo - 1, lo + TT + 30)
+        add(s, f"tuile {'avant' if front else 'arrière'} baie {bay}", "tuile avant/arrière", lv,
+            "dessous incliné", (0, -SLOPE if front else SLOPE, -1))
 
 
 def barque(lv, j):
@@ -374,10 +428,10 @@ def goujon(lv, i, side):
     zt = (lv + 1) * LH
     dw = D_["dowel"]
     front = side == "av"
-    yb, sg = (dw["inset"], 1) if front else (D - dw["inset"], -1)
-    s = house(XF[i], yb, dw["w"], sg, zt - dw["len"] / 2, zt + dw["len"] / 2)
+    yi, so_y = (t, -1) if front else (D - t, 1)
+    s = house(XF[i], yi + so_y * dw["inset"], dw["w"], so_y, zt - dw["len"] / 2, zt + dw["len"] / 2)
     add(s, f"goujon {'avant' if front else 'arrière'} {['gauche', 'milieu', 'droite'][i]}", "goujon",
-        lv, "face plate")
+        lv, "face plate", (0, -so_y, 0))
 
 
 def build():
@@ -408,7 +462,7 @@ def main():
     pieces = build()
     solids, meta, labels = [], [], {}
     bed = P["bed_mm"]
-    for n, (shape, name, kind, lv, face) in enumerate(pieces):
+    for n, (shape, name, kind, lv, face, bed_dir) in enumerate(pieces):
         sl = shape.solids()
         assert len(sl) == 1, f"{name} niveau {lv + 1} : {len(sl)} solides"
         so = sl[0]
@@ -417,7 +471,7 @@ def main():
         bb = so.bounding_box()
         ext = sorted((bb.size.X, bb.size.Y, bb.size.Z))
         fits = ext[2] <= bed or (ext[2] + ext[1]) / math.sqrt(2) <= bed
-        meta.append({"i": n, "name": name, "kind": kind, "level": lv + 1, "bed_face": face,
+        meta.append({"i": n, "name": name, "kind": kind, "level": lv + 1, "bed_face": face, "bed_dir": bed_dir,
                      "volume_cm3": round(so.volume / 1000, 2), "extents": [round(e, 1) for e in ext],
                      "fits_bed": fits, "valid": so.is_valid})
         labels[f"{so.volume / 1000:.2f}"] = kind

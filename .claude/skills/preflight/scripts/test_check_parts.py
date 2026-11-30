@@ -38,6 +38,20 @@ def test_orientation_and_bridge_span():
     assert br[0]["span_mm"] == pytest.approx(12, abs=0.5)
 
 
+def test_inclined_bed_face_by_normal():
+    # Un coin de 30° : posé sur sa face inclinée (normale donnée), rien à supporter.
+    a = np.radians(30)
+    plate = trimesh.creation.box((40, 20, 3))
+    plate.apply_transform(trimesh.transformations.rotation_matrix(a, (0, 1, 0)))
+    n = np.array([-np.sin(a), 0, -np.cos(a)])   # dessous de la plaque après rotation
+    assert np.allclose(cp.as_dir(",".join(str(c) for c in n * 2)), n)
+    best = cp.choose_orientation(plate, (256, 256, 256), ",".join(str(c) for c in n))
+    assert best["support_mm2"] < 1.0
+    assert best["bed_contact_mm2"] > 0.9 * 40 * 20
+    with pytest.raises(ValueError):
+        cp.as_dir("1,0")
+
+
 def test_choose_orientation_prefers_no_support():
     # Un « T » : posé sur sa barre large, rien à supporter ; tête en bas, la barre surplombe.
     stem = trimesh.creation.box((10, 10, 30))

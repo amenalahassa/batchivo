@@ -38,7 +38,7 @@ R = HERE / "renders"
 R.mkdir(exist_ok=True)
 allp = lambda x: True
 scene(allp, [(-1500, -1700, 1300), (0, 150, 330), (0, 0, 1)], R / "1_iso.png", zoom=1.7,
-      title="Support à chaussures v1 - 3 niveaux, paniers, barques en place")
+      title="Support à chaussures v2 - 2 niveaux, 4 lattes par baie, tuiles en entonnoir")
 # barque gauche du niveau 1 tirée jusqu'à la butée
 tray = next(x["i"] for x in meta if x["kind"] == "barque" and x["level"] == 1 and "gauche" in x["name"])
 lv1 = lambda x: x["level"] == 1 and x["kind"] not in ("latte",)
@@ -47,7 +47,7 @@ scene(lv1, [(-700, -700, 350), (-150, 60, 30), (0, 0, 1)], R / "2_barque_butee.p
 scene(lambda x: x["level"] == 1 and x["kind"] in ("traverse extérieure", "traverse milieu", "montant"),
       [(-200, -260, 120), (-290, 40, 20), (0, 0, 1)], R / "3_languette.png", zoom=1.0,
       title="Languette de butée au bout du rail (à presser pour sortir la barque)")
-scene(lambda x: x["level"] in (1, 2) and x["kind"] in ("montant", "goujon") and x["name"].startswith("montant avant gauche") or (x["kind"] == "goujon" and x["level"] == 1),
+scene(lambda x: x["level"] in (1, 2) and x["kind"] in ("montant", "montant haut", "goujon") and x["name"].startswith("montant avant gauche") or (x["kind"] == "goujon" and x["level"] == 1),
       [(-700, -400, 420), (-300, 10, 312), (0, 0, 1)], R / "4_clip.png", zoom=2.5,
       moved={x["i"]: (0, 0, 60) for x in meta if x["level"] == 2},
       title="Empilage : goujons + clip (niveau 2 soulevé de 6 cm)")
@@ -56,4 +56,12 @@ scene(lambda x: x["level"] == 1 and x["kind"] in ("traverse extérieure", "monta
       (x["kind"] != "panier" or x["i"] == bk) and (x["kind"] == "panier" or "gauche" in x["name"]),
       [(-900, -500, 500), (-330, 165, 80), (0, 0, 1)], R / "5_panier.png", zoom=1.3,
       moved={bk: (-60, 0, 60)}, title="Panier : rainures en queue d'aronde sur la traverse extérieure")
+scene(lambda x: x["level"] == 1 and x["kind"] in ("tuile avant/arrière", "tuile de côté", "barque",
+                                                 "traverse extérieure", "traverse milieu", "montant"),
+      [(-450, -420, 420), (-150, 80, 30), (0, 0, 1)], R / "6_tuiles.png", zoom=1.2,
+      title="Tuiles en entonnoir : tout descend vers la barque (lattes enlevées)")
+scene(lambda x: x["level"] == 1 and x["kind"] in ("traverse milieu", "montant") and
+      (x["kind"] != "montant" or x["name"] == "montant avant milieu"),
+      [(120, -160, 260), (0, 25, 50), (0, 0, 1)], R / "7_vis_cadre.png", zoom=1.0,
+      title="Vis du cadre : tête dans la poche de la traverse, écrou glissé dans le montant")
 print("ok")
