@@ -112,6 +112,9 @@ class BatchivoClient:
     async def put(self, path: str, json: Any = None) -> Any:
         return self._json(await self._send("PUT", path, json=json))
 
+    async def delete(self, path: str) -> Any:
+        return self._json(await self._send("DELETE", path))
+
     async def upload(
         self,
         path: str,

@@ -710,6 +710,20 @@ class ModelFileVersionService:
         from app.models.filament_type import FilamentType
         from app.models.spool import Spool
 
+        if material.spool_id is None:
+            # A line costed from a catalogue price names its type directly (spec 017).
+            if material.filament_type_id is None:
+                return None
+            return (
+                await self.db.execute(
+                    select(FilamentType)
+                    .where(
+                        FilamentType.id == material.filament_type_id,
+                        FilamentType.tenant_id == self.tenant.id,
+                    )
+                    .options(selectinload(FilamentType.material_type))
+                )
+            ).scalar_one_or_none()
         return (
             await self.db.execute(
                 select(FilamentType)

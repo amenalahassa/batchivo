@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import type { FilamentTypeListItem } from '@/types/filament-type'
+import { CataloguePriceSummary } from './CataloguePriceSummary'
 
 interface FilamentTypeRowProps {
   filamentType: FilamentTypeListItem
@@ -73,6 +74,11 @@ export function FilamentTypeRow({
 
       {/* Material */}
       <TableCell>{material_type_name}</TableCell>
+
+      {/* Catalogue price (spec 017) */}
+      <TableCell>
+        <CataloguePriceSummary prices={filamentType.catalogue_prices} compact />
+      </TableCell>
 
       {/* Spools */}
       <TableCell>

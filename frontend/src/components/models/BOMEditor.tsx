@@ -19,6 +19,7 @@ import {
   type RunFilament,
 } from '@/components/models/threeMfFigures'
 import { spoolsApi } from '@/lib/api/spools'
+import { Badge } from '@/components/ui/badge'
 import { formatMoney } from '@/lib/money'
 import type { Money } from '@/types/pricing'
 import { Button } from '@/components/ui/button'
@@ -320,17 +321,45 @@ export function BOMEditor({ modelId, materials }: BOMEditorProps) {
           {materials?.map((material) => {
             // Look up spool details from the spools data
             const spool = spoolsData?.spools.find((s) => s.id === material.spool_id)
-            const spoolDisplay = spool ? spoolLabel(spool) : material.spool_id
+            const filamentType = material.filament_type
+            // A line with no spool names a filament type and is costed from its
+            // catalogue price (spec 017); the figure is in the cost breakdown.
+            const isCatalogue = material.basis === 'catalogue'
+            const spoolDisplay = spool
+              ? spoolLabel(spool)
+              : filamentType
+                ? [filamentType.brand, filamentType.material_type_code, filamentType.color]
+                    .filter(Boolean)
+                    .join(' ')
+                : material.spool_id
             return (
             <div key={material.id} className="flex items-center justify-between rounded-lg border bg-card p-4">
               <div className="space-y-1">
-                <div className="font-medium">{spoolDisplay}</div>
+                <div className="flex items-center gap-2 font-medium">
+                  {spoolDisplay}
+                  {isCatalogue && (
+                    <Badge variant="outline" title="Costed from the filament type's catalogue price">
+                      catalogue
+                    </Badge>
+                  )}
+                </div>
                 <div className="text-sm text-muted-foreground">
-                  {parseFloat(material.weight_grams).toFixed(2)}g @{' '}
-                  {material.resolved_cost_per_gram === null
-                    ? 'cost unknown'
-                    : `${formatCurrency(material.resolved_cost_per_gram)}/g`}
-                  {material.cost_per_gram !== null ? ' (override)' : ' (from spool)'}
+                  {parseFloat(material.weight_grams).toFixed(2)}g
+                  {isCatalogue ? (
+                    <>
+                      {' '}
+                      · {material.catalogue_variant ?? 'cheapest variant'} · priced in the cost
+                      breakdown
+                    </>
+                  ) : (
+                    <>
+                      {' @ '}
+                      {material.resolved_cost_per_gram === null
+                        ? 'cost unknown'
+                        : `${formatCurrency(material.resolved_cost_per_gram)}/g`}
+                      {material.cost_per_gram !== null ? ' (override)' : ' (from spool)'}
+                    </>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-4">

@@ -77,6 +77,33 @@ export interface CostLine {
   has_pending_revision: boolean
   /** How far to believe its observed inputs, a fraction in (0, 1] (T259). */
   confidence?: Money | null
+  /**
+   * On filament lines: what the per-gram figure came from -- a spool's landed
+   * cost, a filament type's catalogue (store) price, an override, or a mix.
+   */
+  basis?: CostBasis | null
+}
+
+export type CostBasis = 'spool' | 'catalogue' | 'override' | 'mixed'
+
+/** A catalogue price a breakdown costed filament at (spec 017). */
+export interface CatalogueSource {
+  price_id: string
+  filament_type_id: string
+  label: string
+  variant: string
+  amount: Money
+  currency_code: string
+  unit: string
+  net_weight_grams?: Money | null
+  /** Per gram in the books currency; null when no exchange rate converts it. */
+  cost_per_gram?: Money | null
+  fx_rate?: Money | null
+  fx_note?: string | null
+  source_name: string
+  source_url?: string | null
+  observed_at: string
+  provenance: ProvenanceSource
 }
 
 /**
@@ -110,6 +137,9 @@ export interface CostBreakdown {
    * costed at zero.
    */
   incomplete_reasons: string[]
+
+  /** Catalogue prices filament was costed at, for lines with no spool (spec 017). */
+  catalogue_sources?: CatalogueSource[]
 }
 
 /** A margin percentage always travels with the basis it was taken on. */

@@ -237,8 +237,24 @@ def _shocked_policy(policy: "CostPolicy", shock: Shock) -> "CostPolicy":
     """
     labor = shock.factor("labor_rate_pct")
     power = shock.factor("electricity_rate_pct")
+    material = shock.factor("material_cost_pct")
+    # Catalogue prices (spec 017) ride on the policy, not on rows the material
+    # shock rewrites, so a spool-less line moves with the shock here.
+    catalogue = {
+        type_id: tuple(
+            replace(
+                price,
+                per_gram_books=(
+                    price.per_gram_books * material if price.per_gram_books is not None else None
+                ),
+            )
+            for price in prices
+        )
+        for type_id, prices in policy.catalogue.items()
+    }
     return replace(
         policy,
+        catalogue=catalogue,
         print_labor_rate=policy.print_labor_rate * labor,
         finishing_labor_rate=policy.finishing_labor_rate * labor,
         electricity_rate_per_kwh=(

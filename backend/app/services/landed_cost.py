@@ -29,7 +29,7 @@ fails the build if one ever does.
 import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import TYPE_CHECKING, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 
 from sqlalchemy import inspect as sa_inspect
 
@@ -324,22 +324,78 @@ class MaterialPerGram:
     overridden: bool
     spool: Optional["Spool"] = None
     incomplete_reasons: tuple[str, ...] = ()
+    #: The catalogue price the line was costed at, for a line with no spool
+    #: (spec 017). A ``CataloguePerGram``; typed loosely to keep this module
+    #: free of the service import.
+    catalogue: Optional[Any] = None
+    #: ``override``, ``spool`` or ``catalogue``: what the figure came from.
+    basis: Optional[str] = None
 
 
-def material_cost_per_gram(material: object) -> MaterialPerGram:
+def _catalogue_per_gram(material: object, catalogue: Mapping[Any, Any]) -> MaterialPerGram:
+    """A spool-less line, costed at its filament type's catalogue price in force."""
+    from app.services.catalogue_price import choose_price
+
+    filament_type_id = getattr(material, "filament_type_id", None)
+    variant = getattr(material, "catalogue_variant", None)
+    filament_type = (
+        getattr(material, "__dict__", {}).get("filament_type")
+        if _relationship_loaded(material, "filament_type")
+        else None
+    )
+    name = (
+        f"{getattr(filament_type, 'brand', '')} {getattr(filament_type, 'color', '')}".strip()
+        if filament_type is not None
+        else str(filament_type_id)
+    )
+
+    price = choose_price(catalogue.get(filament_type_id, ()), variant)
+    if price is None:
+        wanted = f"a {variant} " if variant else "a "
+        return MaterialPerGram(
+            cost_per_gram=None,
+            overridden=False,
+            basis="catalogue",
+            incomplete_reasons=(
+                f"filament type {name} has no spool on this line and {wanted}catalogue "
+                f"price in force, so its filament cost cannot be derived",
+            ),
+        )
+    return MaterialPerGram(
+        cost_per_gram=price.per_gram_books,
+        overridden=False,
+        catalogue=price,
+        basis="catalogue",
+        incomplete_reasons=price.reasons,
+    )
+
+
+def material_cost_per_gram(
+    material: object,
+    catalogue: Optional[Mapping[Any, Any]] = None,
+) -> MaterialPerGram:
     """Resolve what one gram of a bill-of-materials line costs.
 
     The line's own ``cost_per_gram`` is an operator override and is used as
     typed. A line without one costs at its spool's landed per-gram figure,
     with the parent purchase's allocated shipping and tax and the unusable
     remainder taken into account (FR-008 to FR-008d).
+
+    A line with no spool but a filament type costs at the type's catalogue
+    price in force (spec 017): ``catalogue`` is the map the cost read resolved
+    beside its policy (``CostPolicy.catalogue``). A spool, when present, wins.
     """
     override = _as_decimal(getattr(material, "cost_per_gram", None))
     if override is not None:
-        return MaterialPerGram(cost_per_gram=override, overridden=True)
+        return MaterialPerGram(cost_per_gram=override, overridden=True, basis="override")
 
     spool = getattr(material, "spool", None) if _relationship_loaded(material, "spool") else None
     if spool is None:
+        if (
+            getattr(material, "spool_id", None) is None
+            and getattr(material, "filament_type_id", None) is not None
+        ):
+            return _catalogue_per_gram(material, catalogue or {})
         return MaterialPerGram(
             cost_per_gram=None,
             overridden=False,
@@ -355,6 +411,7 @@ def material_cost_per_gram(material: object) -> MaterialPerGram:
         overridden=False,
         spool=spool,
         incomplete_reasons=landed.incomplete_reasons,
+        basis="spool",
     )
 
 

@@ -233,3 +233,46 @@ describe('BOMEditor material line label', () => {
     expect(screen.queryByText(/undefined/)).not.toBeInTheDocument()
   })
 })
+
+// Spec 017: a line that names a filament type and no spool is costed from the
+// type's catalogue price, and says so.
+describe('BOMEditor catalogue line', () => {
+  it('names the filament type and marks the line "catalogue"', async () => {
+    mockSpoolsApiList.mockResolvedValue({ spools: [], total: 0, page: 1, page_size: 100 })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BOMEditor
+          modelId={MODEL_ID}
+          materials={[
+            {
+              id: 'line-2',
+              spool_id: null,
+              filament_type_id: 'ft-9',
+              catalogue_variant: 'refill',
+              filament_type: {
+                id: 'ft-9',
+                brand: 'Bambu Lab',
+                color: 'Black',
+                color_hex: '000000',
+                material_type_code: 'PETG',
+              },
+              basis: 'catalogue',
+              weight_grams: '3514.60',
+              cost_per_gram: null,
+              resolved_cost_per_gram: null,
+              line_cost: null,
+              created_at: '2026-11-30T00:00:00Z',
+              updated_at: '2026-11-30T00:00:00Z',
+            },
+          ]}
+        />
+      </QueryClientProvider>
+    )
+
+    expect(await screen.findByText('Bambu Lab PETG Black')).toBeInTheDocument()
+    expect(screen.getByText('catalogue')).toBeInTheDocument()
+    expect(screen.getByText(/refill · priced in the cost/)).toBeInTheDocument()
+    expect(screen.queryByText(/cost unknown/)).not.toBeInTheDocument()
+  })
+})

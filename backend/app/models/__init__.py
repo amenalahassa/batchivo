@@ -68,6 +68,7 @@ from app.models.production_run_plate import ProductionRunPlate
 
 # Inventory
 from app.models.filament_purchase import FilamentPurchase
+from app.models.filament_catalogue_price import FilamentCataloguePrice
 from app.models.filament_type import FilamentType
 from app.models.spool import Spool
 from app.models.inventory_transaction import InventoryTransaction, TransactionType
@@ -245,6 +246,7 @@ __all__ = [
     # Inventory
     "FilamentPurchase",
     "FilamentType",
+    "FilamentCataloguePrice",
     "Spool",
     "InventoryTransaction",
     "TransactionType",

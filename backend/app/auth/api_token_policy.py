@@ -38,6 +38,11 @@ _BRIEFS = "app.api.v1.design_briefs"
 _CALIBRATIONS = "app.api.v1.calibrations"
 _TESTS = "app.api.v1.print_test_results"
 _REVIEWS = "app.api.v1.preflight_reviews"
+_FILAMENT_TYPES = "app.api.v1.filament_types"
+_PRODUCTS = "app.api.v1.products"
+_CHANNELS = "app.api.v1.sales_channels"
+_FEES = "app.api.v1.fee_rules"
+_SETTINGS = "app.api.v1.settings"
 
 TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     # Ideas (007)
@@ -148,6 +153,33 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     ("POST", f"{_REVIEWS}.add_note"): "write",
     # Names and codes (014).
     ("PUT", f"{_REVIEWS}.set_review_codes"): "write",
+    # Filament catalogue prices and costing (017). The operator's agent has only
+    # a token, and pricing a product is the whole chain below, so two routes this
+    # policy otherwise keeps JWT-only are opened, each narrowly: removing one
+    # bill-of-materials line (a DELETE that touches nothing else; the tool is
+    # flagged destructive) and the tenant details, whose books currency the
+    # agent must set -- the endpoint still requires the token owner's Admin role.
+    ("GET", f"{_FILAMENT_TYPES}.list_filament_types"): "read",
+    ("POST", f"{_FILAMENT_TYPES}.batch_create_filament_types"): "write",
+    ("POST", f"{_FILAMENT_TYPES}.create_catalogue_price"): "write",
+    ("GET", f"{_FILAMENT_TYPES}.list_catalogue_prices"): "read",
+    ("POST", f"{_MODELS}.add_model_material"): "write",
+    ("DELETE", f"{_MODELS}.remove_model_material"): "write",
+    ("GET", f"{_MODELS}.get_model_cost_profile"): "read",
+    ("PUT", f"{_MODELS}.update_model_cost_profile"): "write",
+    ("GET", f"{_MODELS}.get_model_cost"): "read",
+    ("GET", f"{_PRODUCTS}.list_products"): "read",
+    ("GET", f"{_PRODUCTS}.get_product_cost"): "read",
+    ("POST", f"{_PRODUCTS}.add_product_pricing"): "write",
+    # Solving persists nothing; it is a POST only because it takes a body.
+    ("POST", f"{_PRODUCTS}.solve_product_price"): "read",
+    ("GET", f"{_PRODUCTS}.get_product_margin"): "read",
+    ("GET", f"{_CHANNELS}.list_sales_channels"): "read",
+    ("POST", f"{_CHANNELS}.create_sales_channel"): "write",
+    ("GET", f"{_FEES}.list_fee_rules"): "read",
+    ("POST", f"{_FEES}.create_fee_rule"): "write",
+    ("GET", f"{_SETTINGS}.get_tenant_settings"): "read",
+    ("PUT", f"{_SETTINGS}.update_tenant_settings"): "write",
 }
 
 

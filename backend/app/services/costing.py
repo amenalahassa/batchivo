@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from app.services.provenance import FieldOrigin
 
 from app.observability.tracing import traced
-from app.schemas.model import CostBreakdown, CostLine, ModelCostBreakdown
+from app.schemas.model import CatalogueSource, CostBreakdown, CostLine, ModelCostBreakdown
 from app.schemas.product import ProductCostBreakdown
 from app.services.channel_economics import ChannelEconomics, channel_defaults
 from app.services.fee_engine import (
@@ -233,10 +233,43 @@ class _RawLine:
     as_of: Optional[date] = None
     pending: bool = False
     confidence: Optional[Decimal] = None
+    #: On filament lines: spool, catalogue, override or mixed (spec 017).
+    basis: Optional[str] = None
 
     @property
     def risk_class(self) -> str:
         return "at_risk" if self.key in AT_RISK_KEYS else "not_at_risk"
+
+
+def _merged_basis(bases: Sequence[Optional[str]]) -> Optional[str]:
+    """One basis for a line built from several: the shared one, else ``mixed``."""
+    found = {basis for basis in bases if basis is not None}
+    if not found:
+        return None
+    if len(found) == 1:
+        return found.pop()
+    return "mixed"
+
+
+def _catalogue_source(price: Any) -> CatalogueSource:
+    """The breakdown's account of one catalogue price it costed filament at."""
+    return CatalogueSource(
+        price_id=price.price_id,
+        filament_type_id=price.filament_type_id,
+        label=price.label,
+        variant=price.variant,
+        amount=price.amount,
+        currency_code=price.currency_code,
+        unit=price.unit,
+        net_weight_grams=price.net_weight_grams,
+        cost_per_gram=price.per_gram_books,
+        fx_rate=price.fx_rate,
+        fx_note=price.fx_note,
+        source_name=price.source_name,
+        source_url=price.source_url,
+        observed_at=price.observed_at,
+        provenance=price.provenance,
+    )
 
 
 @dataclass
@@ -250,6 +283,8 @@ class _ItemLines:
     expected_yield: Decimal = ONE
     failure_mode: str = "per_part"
     incomplete_reasons: list[str] = field(default_factory=list)
+    #: Catalogue prices the filament was costed at, by price id (spec 017).
+    catalogue_sources: dict[uuid.UUID, CatalogueSource] = field(default_factory=dict)
 
     def amount(self, key: str) -> Decimal:
         return sum((line.amount for line in self.lines if line.key == key), ZERO)
@@ -495,6 +530,11 @@ def _material_origins(
                 origins, pending, "model_material", getattr(material, "id", None), "cost_per_gram"
             )
         ]
+    if resolved.catalogue is not None:
+        # A store price is as trustworthy as its own provenance, from the day
+        # it was seen (spec 017, FR-008).
+        price = resolved.catalogue
+        return [_Origin(source=price.provenance, as_of=price.observed_at)]
     spool = resolved.spool
     if spool is None:
         return []
@@ -512,7 +552,9 @@ def _material_origins(
     return found
 
 
-def _average_cost_per_gram(model: "Model") -> Optional[Decimal]:
+def _average_cost_per_gram(
+    model: "Model", catalogue: Optional[Mapping[Any, Any]] = None
+) -> Optional[Decimal]:
     """Weighted average landed cost per gram across the bill of materials.
 
     Used for purge, which is filament consumed off the part: it has no bill-of
@@ -524,7 +566,7 @@ def _average_cost_per_gram(model: "Model") -> Optional[Decimal]:
     total_weight = ZERO
     total_cost = ZERO
     for material in materials:
-        per_gram = material_cost_per_gram(material).cost_per_gram
+        per_gram = material_cost_per_gram(material, catalogue).cost_per_gram
         if per_gram is None:
             continue
         weight = _as_decimal(getattr(material, "weight_grams", None), ZERO) or ZERO
@@ -616,19 +658,33 @@ def _item_lines(
     )
 
     # ------------------------------------------------------------- material
-    average_per_gram = _average_cost_per_gram(model)
+    catalogue = policy.catalogue
+    average_per_gram = _average_cost_per_gram(model, catalogue)
     config_weight = _as_decimal(getattr(config, "material_weight_grams", None))
 
     material_origins: list[_Origin] = [plate_origin]
+    material_bases: list[Optional[str]] = []
+
+    def note_basis(resolved: MaterialPerGram) -> None:
+        """Record what a costed line's figure came from, and any store price used."""
+        if resolved.cost_per_gram is None:
+            return
+        material_bases.append(resolved.basis)
+        if resolved.catalogue is not None:
+            result.catalogue_sources[resolved.catalogue.price_id] = _catalogue_source(
+                resolved.catalogue
+            )
+
     if config_weight is not None and average_per_gram is not None:
         # The per-printer row records the weight for ONE item, measured on that
         # machine, so it is not divided by the plate count.
         material_cost = config_weight * average_per_gram
         for material in getattr(model, "materials", None) or []:
-            resolved = material_cost_per_gram(material)
+            resolved = material_cost_per_gram(material, catalogue)
             result.incomplete_reasons.extend(
                 f"material: {reason}" for reason in resolved.incomplete_reasons
             )
+            note_basis(resolved)
             material_origins.extend(_material_origins(material, resolved, origins, pending))
         material_origins.append(
             _origin_of(
@@ -642,13 +698,14 @@ def _item_lines(
     else:
         material_cost = ZERO
         for material in getattr(model, "materials", None) or []:
-            resolved = material_cost_per_gram(material)
+            resolved = material_cost_per_gram(material, catalogue)
             for reason in resolved.incomplete_reasons:
                 result.incomplete_reasons.append(f"material: {reason}")
             if resolved.cost_per_gram is None:
                 # Not costed as zero (FR-019): the reason above makes the total
                 # a floor, and the line carries what could be derived.
                 continue
+            note_basis(resolved)
             weight = _as_decimal(getattr(material, "weight_grams", None), ZERO) or ZERO
             material_cost += weight * resolved.cost_per_gram
             material_id = getattr(material, "id", None)
@@ -668,6 +725,7 @@ def _item_lines(
                 material_at.as_of,
                 material_at.pending,
                 material_at.confidence,
+                basis=_merged_basis(material_bases),
             )
         )
 
@@ -694,6 +752,7 @@ def _item_lines(
                     waste_at.as_of,
                     waste_at.pending,
                     waste_at.confidence,
+                    basis=_merged_basis(material_bases),
                 )
             )
 
@@ -951,8 +1010,10 @@ def _rounded_lines(raw: Sequence[_RawLine]) -> list[CostLine]:
     """
     merged: dict[str, Decimal] = {}
     origins: dict[str, list[_Origin]] = {}
+    bases: dict[str, list[Optional[str]]] = {}
     for line in raw:
         merged[line.key] = merged.get(line.key, ZERO) + line.amount
+        bases.setdefault(line.key, []).append(line.basis)
         origins.setdefault(line.key, []).append(
             _Origin(line.source, line.as_of, line.pending, line.confidence)
         )
@@ -976,6 +1037,7 @@ def _rounded_lines(raw: Sequence[_RawLine]) -> list[CostLine]:
                 as_of=origin.as_of,
                 has_pending_revision=origin.pending,
                 confidence=origin.confidence,
+                basis=_merged_basis(bases[key]),  # type: ignore[arg-type]
             )
         )
     return lines
@@ -989,6 +1051,7 @@ def _assemble(
     failure_divisor: Decimal,
     incomplete_reasons: Sequence[str],
     machine_hours: Optional[Decimal] = None,
+    catalogue_sources: Sequence[CatalogueSource] = (),
 ) -> CostBreakdown:
     """Build the served breakdown from raw lines, rounding once.
 
@@ -1021,6 +1084,7 @@ def _assemble(
         observed_share=observed.quantize(Decimal("0.0001")),
         assumed_share=assumed.quantize(Decimal("0.0001")),
         incomplete_reasons=list(dict.fromkeys(incomplete_reasons)),
+        catalogue_sources=list({source.price_id: source for source in catalogue_sources}.values()),
     )
 
 
@@ -1311,6 +1375,7 @@ class CostingService:
             failure_divisor=raw.failure_divisor,
             incomplete_reasons=raw.incomplete_reasons,
             machine_hours=raw.print_hours_per_item,
+            catalogue_sources=list(raw.catalogue_sources.values()),
         )
 
     @staticmethod
@@ -1360,6 +1425,7 @@ class CostingService:
         reasons: list[str] = []
         modes: set[str] = set()
         yields: set[Decimal] = set()
+        catalogue_sources: list[CatalogueSource] = []
 
         def absorb(breakdown: CostBreakdown, quantity: Decimal) -> None:
             nonlocal inherited_premium, inherited_at_risk, inherited_machine_hours
@@ -1376,8 +1442,10 @@ class CostingService:
                         as_of=line.as_of,
                         pending=line.has_pending_revision,
                         confidence=line.confidence,
+                        basis=line.basis,
                     )
                 )
+            catalogue_sources.extend(breakdown.catalogue_sources)
             inherited_premium += breakdown.failure_premium * quantity
             inherited_at_risk += breakdown.at_risk_subtotal * quantity
             reasons.extend(breakdown.incomplete_reasons)
@@ -1465,6 +1533,7 @@ class CostingService:
             failure_divisor=ONE,
             incomplete_reasons=reasons,
             machine_hours=inherited_machine_hours,
+            catalogue_sources=catalogue_sources,
         )
 
         if inherited_premium <= ZERO:

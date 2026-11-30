@@ -116,6 +116,11 @@ class CostPolicy:
     #: row-level ``decided`` says somebody wrote the row; this says which
     #: figures they chose, so a carried-forward default is not relabelled.
     decided_levers: Mapping[str, Mapping[str, Optional[str]]] = field(default_factory=dict)
+    #: Catalogue prices in force on the policy's date, per filament type, per
+    #: gram in the books currency (spec 017). Resolved beside the policy
+    #: because the engine issues no queries; a bill-of-materials line with no
+    #: spool costs from it. Empty for a policy built without a session.
+    catalogue: Mapping[Any, tuple[Any, ...]] = field(default_factory=dict)
 
     @property
     def source(self) -> str:
@@ -303,10 +308,15 @@ async def resolve_cost_policy(
     as_of: Optional[date] = None,
 ) -> CostPolicy:
     """The policy snapshot the cost engine should use for this tenant."""
+    from app.services.catalogue_price import resolve_in_force
+
     row = await resolve_policy_row(db, tenant, as_of)
-    if row is None:
-        return legacy_cost_policy(tenant)
-    return cost_policy_from_row(row)
+    policy = legacy_cost_policy(tenant) if row is None else cost_policy_from_row(row)
+    # Catalogue prices in force on the same day as the policy (spec 017), so
+    # every cost read -- cost, margin, solve, ladder, scenario, queue -- costs
+    # a spool-less line the same way (Constitution III).
+    catalogue = await resolve_in_force(db, tenant, as_of or _today())
+    return replace(policy, catalogue=catalogue) if catalogue else policy
 
 
 def _validate(values: dict[str, Any]) -> None:

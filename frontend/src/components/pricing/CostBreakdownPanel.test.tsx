@@ -295,3 +295,43 @@ describe('a line whose figure is under review (task T153)', () => {
     expect(screen.queryByTestId('provenance-pending-revision')).not.toBeInTheDocument()
   })
 })
+
+describe('CostBreakdownPanel catalogue origin (spec 017)', () => {
+  it('marks a catalogue-costed line and lists the price behind it', () => {
+    render(
+      <CostBreakdownPanel
+        breakdown={breakdown({
+          lines: [line({ basis: 'catalogue' })],
+          catalogue_sources: [
+            {
+              price_id: 'p-1',
+              filament_type_id: 'ft-1',
+              label: 'Bambu Lab PETG Black',
+              variant: 'refill',
+              amount: '17.9900',
+              currency_code: 'CAD',
+              unit: 'per_spool',
+              net_weight_grams: '1000.00',
+              cost_per_gram: '0.01799',
+              source_name: 'Bambu Lab CA store',
+              source_url: 'https://ca.store.bambulab.com/',
+              observed_at: '2026-11-30',
+              provenance: 'observed',
+            },
+          ],
+        })}
+      />,
+    )
+    expect(screen.getByTestId('cost-line-material-catalogue')).toHaveTextContent('catalogue')
+    const sources = screen.getByTestId('catalogue-sources')
+    expect(sources).toHaveTextContent('Bambu Lab PETG Black (refill)')
+    expect(sources).toHaveTextContent('seen 2026-11-30')
+    expect(within(sources).getByRole('link', { name: 'Bambu Lab CA store' })).toBeInTheDocument()
+  })
+
+  it('shows no catalogue marker for a spool-costed line', () => {
+    render(<CostBreakdownPanel breakdown={breakdown({ lines: [line({ basis: 'spool' })] })} />)
+    expect(screen.queryByTestId('cost-line-material-catalogue')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('catalogue-sources')).not.toBeInTheDocument()
+  })
+})

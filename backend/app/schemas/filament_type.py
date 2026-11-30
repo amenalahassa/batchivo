@@ -4,7 +4,9 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.filament_catalogue_price import CataloguePriceResponse
 
 
 class FilamentTypeBase(BaseModel):
@@ -89,6 +91,11 @@ class FilamentTypeResponse(FilamentTypeBase):
     material_type_code: str = Field(..., description="Material code (PLA, PETG, etc.)")
     material_type_name: str = Field(..., description="Material full name")
 
+    catalogue_prices: list[CataloguePriceResponse] = Field(
+        default_factory=list,
+        description="Current catalogue price of each variant (spec 017)",
+    )
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -113,6 +120,10 @@ class FilamentTypeAggregatedResponse(BaseModel):
     has_sample: bool
     spool_count: int
     labeled_count: int
+    catalogue_prices: list[CataloguePriceResponse] = Field(
+        default_factory=list,
+        description="Current catalogue price of each variant (spec 017)",
+    )
 
     model_config = ConfigDict(from_attributes=False)
 
@@ -203,3 +214,55 @@ class BatchCreateResponse(BaseModel):
     results: list[dict]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class FilamentTypeBatchItem(BaseModel):
+    """One filament type to find or create, without any spool (spec 017)."""
+
+    material_type_id: Optional[UUID] = Field(None, description="Material type ID")
+    material_type_code: Optional[str] = Field(
+        None, min_length=1, max_length=20, description="Material code (PLA, PETG, TPU, ...)"
+    )
+    brand: str = Field(..., min_length=1, max_length=100)
+    color: str = Field(..., min_length=1, max_length=50)
+    color_hex: Optional[str] = Field(None, max_length=9)
+    finish: Optional[str] = Field(None, max_length=50)
+    pattern: Optional[str] = Field(None, max_length=50)
+    spool_type: Optional[str] = Field(None, max_length=50)
+    diameter: float = Field(1.75, gt=0, le=5)
+    density: Optional[float] = Field(None, gt=0, le=10)
+    extruder_temp: Optional[int] = Field(None, ge=150, le=400)
+    bed_temp: Optional[int] = Field(None, ge=0, le=150)
+    translucent: bool = Field(False)
+    glow: bool = Field(False)
+    notes: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _material(self) -> "FilamentTypeBatchItem":
+        if self.material_type_id is None and not self.material_type_code:
+            raise ValueError("give material_type_id or material_type_code")
+        return self
+
+
+class FilamentTypeBatchRequest(BaseModel):
+    """Filament types to find or create in one call (no spools are created)."""
+
+    items: list[FilamentTypeBatchItem] = Field(..., min_length=1, max_length=200)
+
+
+class FilamentTypeBatchResult(BaseModel):
+    """One filament type found or created."""
+
+    filament_type_id: UUID
+    brand: str
+    color: str
+    material_type_code: str
+    created: bool
+
+
+class FilamentTypeBatchResponse(BaseModel):
+    """What a types batch found and created."""
+
+    items: list[FilamentTypeBatchResult]
+    created: int
+    existing: int

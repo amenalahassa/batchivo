@@ -35,6 +35,7 @@ from app.schemas.model_cost_profile import (
     ModelCostProfileUpdate,
 )
 from app.schemas.model import (
+    BOMCatalogueLine,
     BOMSpoolSuggestion,
     CostBreakdown,
     ModelComponentCreate,
@@ -49,6 +50,7 @@ from app.schemas.model import (
     ModelUpdate,
 )
 from app.core import clock
+from app.services.catalogue_price import filament_type_label
 from app.services.cost_resolution import model_cost_breakdown, with_landed_cost
 from app.services.item_dimensions import dimensions_out
 from app.services.production_run import realised_unit_costs
@@ -604,8 +606,27 @@ async def get_model_production_defaults(
 
     # Build BOM material suggestions with current spool inventory
     bom_suggestions = []
+    catalogue_lines = []
     for model_material in model.materials:
         spool = model_material.spool
+        if spool is None:
+            # A line costed from a catalogue price (spec 017) has no spool to
+            # suggest; production lists it so a spool can be chosen for it.
+            ft = model_material.filament_type
+            if ft is not None:
+                catalogue_lines.append(
+                    BOMCatalogueLine(
+                        material_id=model_material.id,
+                        filament_type_id=ft.id,
+                        label=filament_type_label(ft),
+                        color_hex=ft.color_hex,
+                        weight_grams=model_material.weight_grams,
+                        weight_grams_per_item=grams_per_item(
+                            model, line_grams=model_material.weight_grams
+                        ),
+                    )
+                )
+            continue
         ft = spool.filament_type
         material_type = ft.material_type if ft else None
 
@@ -640,6 +661,7 @@ async def get_model_production_defaults(
         prints_per_plate=model.prints_per_plate,
         print_minutes_per_item=minutes_per_item(model),
         bom_materials=bom_suggestions,
+        catalogue_lines=catalogue_lines,
     )
 
 
@@ -776,13 +798,23 @@ async def add_model_material(
             detail="Model not found",
         )
 
-    # Verify spool exists and belongs to tenant
-    spool = await db.get(Spool, material_data.spool_id)
-    if not spool or spool.tenant_id != tenant.id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Spool not found",
-        )
+    # Verify the spool and/or filament type exist and belong to the tenant.
+    # model_materials has no tenant_id of its own, so this check is what keeps a
+    # line from naming another tenant's spool or filament type.
+    if material_data.spool_id is not None:
+        spool = await db.get(Spool, material_data.spool_id)
+        if not spool or spool.tenant_id != tenant.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Spool not found",
+            )
+    if material_data.filament_type_id is not None:
+        filament_type = await db.get(FilamentType, material_data.filament_type_id)
+        if not filament_type or filament_type.tenant_id != tenant.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Filament type not found",
+            )
 
     # Create material entry
     material = ModelMaterial(

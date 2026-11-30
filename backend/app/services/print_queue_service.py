@@ -984,10 +984,11 @@ def _material_code(material: ModelMaterial) -> Optional[str]:
     """The material code ("PLA") a bill-of-materials line prints in, if known.
 
     The code lives on the material type, reached through the line's spool and
-    the spool's filament type; any link may be missing.
+    the spool's filament type -- or, for a line with no spool, the filament
+    type it names (spec 017); any link may be missing.
     """
     spool = material.spool
-    filament_type = spool.filament_type if spool else None
+    filament_type = spool.filament_type if spool else getattr(material, "filament_type", None)
     material_type = filament_type.material_type if filament_type else None
     return material_type.code if material_type else None
 

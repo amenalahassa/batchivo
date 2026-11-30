@@ -14,33 +14,70 @@ from app.config import get_settings
 settings = get_settings()
 from app.models.filament_type import FilamentType
 from app.models.material import MaterialType
+from app.models.model_material import ModelMaterial
 from app.models.spool import Spool
+from app.schemas.filament_catalogue_price import (
+    CataloguePriceCreate,
+    CataloguePriceListResponse,
+    CataloguePriceResponse,
+)
 from app.schemas.filament_type import (
     BatchCreateRequest,
+    BatchEntryRequest,
     BatchCreateResponse,
     BulkCreateRequest,
     BulkCreateResponse,
     FilamentTypeAggregatedListResponse,
     FilamentTypeAggregatedResponse,
+    FilamentTypeBatchRequest,
+    FilamentTypeBatchResponse,
+    FilamentTypeBatchResult,
     FilamentTypeCreate,
     FilamentTypeListResponse,
     FilamentTypeResponse,
     FilamentTypeUpdate,
     SpoolInSheetResponse,
 )
+from app.services import catalogue_price as catalogue
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 
-def filament_type_to_response(ft: FilamentType) -> dict:
-    """Convert FilamentType model to response dict."""
+def filament_type_to_response(ft: FilamentType, prices=()) -> dict:
+    """Convert FilamentType model to response dict, with its current catalogue prices."""
+    data = {key: value for key, value in ft.__dict__.items() if key != "catalogue_prices"}
     return {
-        **ft.__dict__,
+        **data,
         "material_type_code": ft.material_type.code if ft.material_type else "UNKNOWN",
         "material_type_name": ft.material_type.name if ft.material_type else "Unknown",
+        "catalogue_prices": [CataloguePriceResponse.model_validate(p) for p in prices],
     }
+
+
+async def _respond(db, tenant_id: UUID, ft: FilamentType) -> FilamentTypeResponse:
+    """One filament type as the API returns it, current catalogue prices included."""
+    prices = await catalogue.current_prices_by_type(db, tenant_id, [ft.id])
+    return FilamentTypeResponse(**filament_type_to_response(ft, prices.get(ft.id, [])))
+
+
+async def _tenant_filament_type(db, tenant_id: UUID, filament_type_id: UUID) -> FilamentType:
+    """The tenant's filament type, or 404."""
+    ft = (
+        await db.execute(
+            select(FilamentType).where(
+                FilamentType.id == filament_type_id,
+                FilamentType.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not ft:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"FilamentType {filament_type_id} not found",
+        )
+    return ft
 
 
 async def _next_spool_ids(db, tenant_id: UUID, count: int) -> list[str]:
@@ -130,7 +167,7 @@ async def create_filament_type(
     await db.refresh(ft)
 
     logger.info(f"Created FilamentType {ft.id} for tenant {tenant.id}")
-    return FilamentTypeResponse(**filament_type_to_response(ft))
+    return await _respond(db, tenant.id, ft)
 
 
 @router.get("", response_model=FilamentTypeListResponse)
@@ -173,7 +210,11 @@ async def list_filament_types(
     result = await db.execute(query)
     filament_types = result.scalars().all()
 
-    responses = [FilamentTypeResponse(**filament_type_to_response(ft)) for ft in filament_types]
+    prices = await catalogue.current_prices_by_type(db, tenant.id, [ft.id for ft in filament_types])
+    responses = [
+        FilamentTypeResponse(**filament_type_to_response(ft, prices.get(ft.id, [])))
+        for ft in filament_types
+    ]
 
     return FilamentTypeListResponse(
         total=total,
@@ -248,10 +289,20 @@ async def list_filament_types_aggregated(
     result = await db.execute(query)
     rows = result.mappings().all()
 
+    prices = await catalogue.current_prices_by_type(db, tenant.id, [row["id"] for row in rows])
+
     logger.info(f"Listed {total} filament types aggregated for tenant {tenant.id}")
     return FilamentTypeAggregatedListResponse(
         total=total,
-        filament_types=[FilamentTypeAggregatedResponse(**dict(row)) for row in rows],
+        filament_types=[
+            FilamentTypeAggregatedResponse(
+                **dict(row),
+                catalogue_prices=[
+                    CataloguePriceResponse.model_validate(p) for p in prices.get(row["id"], [])
+                ],
+            )
+            for row in rows
+        ],
         page=page,
         page_size=page_size,
     )
@@ -388,6 +439,131 @@ async def batch_create(
     return BatchCreateResponse(results=results)
 
 
+@router.post(
+    "/types-batch",
+    response_model=FilamentTypeBatchResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def batch_create_filament_types(
+    data: FilamentTypeBatchRequest,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> FilamentTypeBatchResponse:
+    """Find or create filament types in one call, without creating spools (spec 017).
+
+    The key is brand + colour + material, as everywhere else (DATA-04): a type
+    that already exists is reported, and its empty optional fields filled, not
+    duplicated. A material may be named by id or by code.
+    """
+    materials = (await db.execute(select(MaterialType))).scalars().all()
+    by_code = {m.code.upper(): m for m in materials}
+    by_id = {m.id: m for m in materials}
+
+    resolved = []
+    for index, item in enumerate(data.items):
+        if item.material_type_id is not None:
+            material = by_id.get(item.material_type_id)
+        else:
+            material = by_code.get((item.material_type_code or "").strip().upper())
+        if material is None:
+            wanted = item.material_type_id or item.material_type_code
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    f"items[{index}]: unknown material {wanted}; known codes: "
+                    f"{', '.join(sorted(by_code))}"
+                ),
+            )
+        resolved.append((item, material))
+
+    results: list[FilamentTypeBatchResult] = []
+    for item, material in resolved:
+        existing = (
+            await db.execute(
+                select(FilamentType.id).where(
+                    FilamentType.tenant_id == tenant.id,
+                    FilamentType.brand == item.brand,
+                    FilamentType.color == item.color,
+                    FilamentType.material_type_id == material.id,
+                )
+            )
+        ).scalar_one_or_none()
+        fields = item.model_dump(exclude={"material_type_id", "material_type_code"})
+        fields["material_type_id"] = material.id
+        ft = await _find_or_create_filament_type(db, tenant.id, BatchEntryRequest(**fields))
+        results.append(
+            FilamentTypeBatchResult(
+                filament_type_id=ft.id,
+                brand=ft.brand,
+                color=ft.color,
+                material_type_code=material.code,
+                created=existing is None,
+            )
+        )
+    await db.commit()
+
+    created = sum(1 for result in results if result.created)
+    logger.info(
+        f"types-batch: {created} created, {len(results) - created} existing for tenant {tenant.id}"
+    )
+    return FilamentTypeBatchResponse(
+        items=results, created=created, existing=len(results) - created
+    )
+
+
+@router.post(
+    "/{filament_type_id}/catalogue-prices",
+    response_model=CataloguePriceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_catalogue_price(
+    filament_type_id: UUID,
+    data: CataloguePriceCreate,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> CataloguePriceResponse:
+    """Record a store price for a filament type variant (spec 017, FR-001/002).
+
+    Supersedes the current price of the same variant; never edits one. An
+    observation older than the price in force is a 409.
+    """
+    ft = await _tenant_filament_type(db, tenant.id, filament_type_id)
+    try:
+        price = await catalogue.record_price(db, tenant, ft, data, user=user)
+    except catalogue.CataloguePriceConflict as exc:
+        # Raised before anything is written, so there is nothing to roll back.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+    await db.commit()
+    await db.refresh(price)
+    return CataloguePriceResponse.model_validate(price)
+
+
+@router.get(
+    "/{filament_type_id}/catalogue-prices",
+    response_model=CataloguePriceListResponse,
+)
+async def list_catalogue_prices(
+    filament_type_id: UUID,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    db: TenantDB,
+    variant: Optional[str] = Query(None, description="Only this variant"),
+    include_history: bool = Query(True, description="False: current prices only"),
+) -> CataloguePriceListResponse:
+    """A filament type's catalogue prices, newest first (spec 017, FR-003)."""
+    await _tenant_filament_type(db, tenant.id, filament_type_id)
+    prices = await catalogue.list_prices(
+        db, tenant, filament_type_id, variant=variant, include_history=include_history
+    )
+    return CataloguePriceListResponse(
+        items=[CataloguePriceResponse.model_validate(p) for p in prices], total=len(prices)
+    )
+
+
 @router.get("/{filament_type_id}/spools", response_model=list[SpoolInSheetResponse])
 async def list_spools_for_filament_type(
     filament_type_id: UUID,
@@ -448,7 +624,7 @@ async def get_filament_type(
             detail=f"FilamentType {filament_type_id} not found",
         )
 
-    return FilamentTypeResponse(**filament_type_to_response(ft))
+    return await _respond(db, tenant.id, ft)
 
 
 @router.put("/{filament_type_id}", response_model=FilamentTypeResponse)
@@ -496,7 +672,7 @@ async def update_filament_type(
     await db.refresh(ft)
 
     logger.info(f"Updated FilamentType {filament_type_id} for tenant {tenant.id}")
-    return FilamentTypeResponse(**filament_type_to_response(ft))
+    return await _respond(db, tenant.id, ft)
 
 
 @router.delete("/{filament_type_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -525,6 +701,22 @@ async def delete_filament_type(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"FilamentType {filament_type_id} not found",
+        )
+
+    referenced = (
+        await db.execute(
+            select(func.count())
+            .select_from(ModelMaterial)
+            .where(ModelMaterial.filament_type_id == filament_type_id)
+        )
+    ).scalar_one()
+    if referenced:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"FilamentType {filament_type_id} is used by {referenced} bill-of-materials "
+                f"line(s); remove those lines first"
+            ),
         )
 
     await db.delete(ft)

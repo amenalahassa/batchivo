@@ -125,6 +125,45 @@ async def books_to_channel(
     return await books_to_sale(db, tenant, getattr(channel, "currency_code", None), as_of)
 
 
+async def catalogue_to_books(
+    db: AsyncSession,
+    tenant: "Tenant",
+    price_currency: Optional[str],
+    as_of: date,
+) -> CostConversion:
+    """The conversion that brings a store price into the books (spec 017).
+
+    The other direction from a quote: a catalogue price is entered in the
+    store's currency and becomes a cost input in the books currency, at the
+    rate in force on the costing date. No rate is never parity: the line is
+    then reported as incomplete by its caller.
+    """
+    books = books_currency(tenant)
+    source = _code(price_currency) or books
+    if source == books:
+        return CostConversion(source, books, ONE, as_of, "parity")
+
+    resolved = await fx_service.resolve_rate(db, source, books, as_of=as_of)
+    if resolved is None:
+        return CostConversion(
+            source,
+            books,
+            None,
+            reasons=(
+                f"no exchange rate from {source} to {books} is recorded, so a catalogue "
+                f"price in {source} cannot be costed in the books; enter one by hand under "
+                f"exchange rates",
+            ),
+        )
+    reasons: tuple[str, ...] = ()
+    if resolved.is_stale:
+        reasons = (
+            f"converted from {source} to {books} at the last known rate, from "
+            f"{resolved.as_of}: {resolved.reason}",
+        )
+    return CostConversion(source, books, resolved.rate, resolved.as_of, resolved.source, reasons)
+
+
 def cost_in_sale_currency(item: "OrderItem", amount_in_books: Decimal) -> Optional[Decimal]:
     """A settled line's book-currency cost, in the currency it was sold in.
 
@@ -148,5 +187,6 @@ __all__ = [
     "books_currency",
     "books_to_channel",
     "books_to_sale",
+    "catalogue_to_books",
     "cost_in_sale_currency",
 ]

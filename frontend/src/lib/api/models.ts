@@ -55,7 +55,20 @@ export interface CostBreakdown {
 
 export interface ModelMaterial {
   id: string
-  spool_id: string
+  /** Null for a line costed from a filament type's catalogue price (spec 017). */
+  spool_id: string | null
+  /** The filament type a spool-less line names, if any. */
+  filament_type_id?: string | null
+  catalogue_variant?: string | null
+  filament_type?: {
+    id: string
+    brand: string
+    color: string
+    color_hex?: string | null
+    material_type_code?: string | null
+  } | null
+  /** What the line is costed from: override, spool or catalogue. */
+  basis?: 'override' | 'spool' | 'catalogue' | null
   weight_grams: string
   /** The operator's override; null costs the line from the spool. */
   cost_per_gram: string | null

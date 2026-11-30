@@ -7,6 +7,7 @@ import { TestTube2 } from 'lucide-react'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { CataloguePriceSummary } from './CataloguePriceSummary'
 import {
   Tooltip,
   TooltipContent,
@@ -102,6 +103,9 @@ export function FilamentTypeCard({
           ) : (
             <Badge variant="outline">No sample</Badge>
           )}
+        </div>
+        <div className="mt-2">
+          <CataloguePriceSummary prices={filamentType.catalogue_prices} />
         </div>
       </CardContent>
     </Card>
