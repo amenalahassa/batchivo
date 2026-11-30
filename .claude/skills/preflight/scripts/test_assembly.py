@@ -121,3 +121,26 @@ def test_removal_follows_reverse_order():
                        {"name": "cheville", "parts": ["PEG"], "removable": True,
                         "path": [{"translate": [0, 0, 30]}]}])
     assert [A.verdict(r)[0] for r in res["steps"][1:]] == ["ok", "ok"]
+
+
+def test_flex_max_accepts_a_detent_but_not_a_wall():
+    def case(bump_h):
+        bump = trimesh.creation.icosphere(subdivisions=3, radius=1.5)   # un cran en dôme
+        bump.apply_translation((8, 0, 10 + bump_h - 1.5))
+        meshes = {"BASE": box((40, 40, 10), (0, 0, 5)), "PLATE": box((10, 10, 2), (0, 0, 11)),
+                  "BUMP": bump if bump_h < 1 else box((1, 10, bump_h), (8, 0, 10 + bump_h / 2))}
+        res = run(meshes, [{"name": "socle", "parts": ["BASE", "BUMP"]},
+                           {"name": "plaque", "parts": ["PLATE"], "removable": True,
+                            "flex": ["BUMP"], "flex_max_mm": 0.5,
+                            "path": [{"translate": [10, 0, 0]}]}])
+        return A.verdict(res["steps"][1])[0]
+
+    assert case(0.3) == "à vérifier"   # un cran de 0,3 mm : la pièce force un peu et passe
+    assert case(3.0) == "bloquant"     # un vrai mur, même déclaré souple, bloque
+
+
+def test_penetration_depth_is_measured_not_overestimated():
+    plate = box((10, 10, 2), (0, 0, 11))
+    dome = trimesh.creation.icosphere(subdivisions=3, radius=1.5)
+    dome.apply_translation((0, 0, 10 + 0.3 - 1.5))          # dépasse de 0,3 sous la plaque
+    assert 0.2 < A.penetration_mm(plate, np.eye(4), dome) < 0.4

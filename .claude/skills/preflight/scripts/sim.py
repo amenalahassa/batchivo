@@ -376,6 +376,35 @@ def pivot_constraint_attrs(cfg):
     return f'solref="{tc:g} 1" solimp="0.99 0.999 0.0001"'
 
 
+def excluded_pairs(cfg, frame, pivots):
+    """Paires de corps du cadre dont on ignore les contacts."""
+    if not cfg.get("self_collision"):
+        return list(itertools.combinations(sorted(frame), 2))
+    linked = {tuple(sorted((p["body_a"], p["body_b"]))) for p in pivots}
+    return sorted(pr for pr in linked if pr[0] in frame and pr[1] in frame)
+
+
+def world_bbox_mm(m, d, skip_prefixes=("pl_", "hand", "hold")):
+    """Boîte englobante (mm) des maillages du cadre dans la pose courante : l'encombrement."""
+    import mujoco
+
+    pts = []
+    for g in range(m.ngeom):
+        if m.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH:
+            continue
+        body = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]) or ""
+        if body.startswith(skip_prefixes):
+            continue
+        mid = m.geom_dataid[g]
+        v = m.mesh_vert[m.mesh_vertadr[mid]:m.mesh_vertadr[mid] + m.mesh_vertnum[mid]]
+        pts.append(v @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g])
+    if not pts:
+        return None
+    allp = np.vstack(pts) * 1000
+    lo, hi = allp.min(axis=0), allp.max(axis=0)
+    return {"size": (hi - lo).round(1).tolist(), "min": lo.round(1).tolist(), "max": hi.round(1).tolist()}
+
+
 def write_mjcf(cfg, bodies, pivots):
     out = cfg["_out"]
     mu = val(cfg.get("friction", 0.3))
@@ -397,8 +426,10 @@ def write_mjcf(cfg, bodies, pivots):
                      f'{geoms}</body>')
     for p in cfg.get("payloads", []):
         world.append(_payload_xml(p))
-    # le mécanisme ne se cogne pas lui-même (enveloppes convexes trop grossières pour un jeu de 0,3 mm)
-    for a, b in itertools.combinations(sorted(frame), 2):
+    # le mécanisme ne se cogne pas lui-même (enveloppes convexes trop grossières pour un jeu de 0,3 mm),
+    # sauf `self_collision` (pliage) : seules les paires reliées par un pivot s'ignorent, les autres
+    # se touchent, et le pliage s'arrête quand les pièces se rencontrent au lieu de se traverser
+    for a, b in excluded_pairs(cfg, frame, pivots):
         excl.append(f'<exclude body1="b{a}" body2="b{b}"/>')
     for k, pv in enumerate(pivots):
         for n, pt in (("0", pv["p0"]), ("1", pv["p1"])):
@@ -505,6 +536,17 @@ def _utf8_stdout():
         sys.stdout.reconfigure(encoding="utf-8")  # console Windows cp1252 : « ↔ » des noms de pivots
 
 
+def push_scale(tt, push):
+    """Part de la poussée appliquée à tt (s après la mise en place) : 0 avant `start_s`, puis
+    montée linéaire sur `ramp_s`. Le geste d'une main se décompose : plier les genoux d'abord
+    (poussée sans délai), refermer ensuite (poussée retardée et progressive) ; tout d'un coup, la
+    poussée sur la face fait flamber un genou du mauvais côté."""
+    start, ramp = val(push.get("start_s", 0.0)), val(push.get("ramp_s", 0.0))
+    if tt < start:
+        return 0.0
+    return 1.0 if ramp <= 0 else min(1.0, (tt - start) / ramp)
+
+
 def cmd_run(cfg, video=False):
     import mujoco
 
@@ -588,7 +630,8 @@ def cmd_run(cfg, video=False):
                 d.xfrc_applied[:] = 0
                 if tt > 0:
                     for push in sc["push"]:
-                        d.xfrc_applied[_bid(push["body"], bodies) + 1, :3] = np.array(push["dir"]) * val(push["force_n"])
+                        d.xfrc_applied[_bid(push["body"], bodies) + 1, :3] = (
+                            np.array(push["dir"]) * val(push["force_n"]) * push_scale(tt, push))
             mujoco.mj_step(m, d)
             if released and released_t is None:
                 released_t = round(t, 3)
@@ -622,6 +665,8 @@ def cmd_run(cfg, video=False):
                      "payloads": _payload_state(m, d, cfg, start, ref)}
             for pl, st in entry["payloads"].items():
                 st["lost"] = st["drift_mm"] > lost_mm
+            if name.startswith("plier"):
+                entry["bbox_end_mm"] = world_bbox_mm(m, d)  # encombrement replié (rangement)
             if fold_track:
                 entry["fold_distance_mm"] = {"start": fold_track[0], "end": fold_track[-1],
                                              "change": round(fold_track[-1] - fold_track[0], 2),
@@ -674,6 +719,20 @@ def coacd_settings(cfg, members):
     return thr, mx
 
 
+def fea_solid(sol, job):
+    """Le solide d'un job FEA : volume (cm³, à 0,02 près) et, s'il y en a plusieurs, centre
+    (`near_mm`, à 10 mm). Message clair si une révision a changé le volume."""
+    for x in sol:
+        c = np.array([x.center().X, x.center().Y, x.center().Z])
+        if abs(x.volume / 1000 - job["volume_cm3"]) < 0.02 and (
+                not job.get("near_mm") or np.linalg.norm(c - job["near_mm"]) < 10):
+            return x
+    vols = sorted({round(x.volume / 1000, 2) for x in sol})
+    raise SystemExit(f"FEA {job['name']} : aucun solide de {job['volume_cm3']} cm³"
+                     f"{' près de ' + str(job['near_mm']) if job.get('near_mm') else ''} "
+                     f"(révision ?) ; volumes du STEP : {vols}")
+
+
 def cmd_fea(cfg):
     import gmsh
     import skfem
@@ -686,9 +745,7 @@ def cmd_fea(cfg):
     res = json.loads((out / "results.json").read_text(encoding="utf-8")) if (out / "results.json").exists() else {}
     report = []
     for job in cfg.get("fea", []):
-        s = next(x for x in sol if abs(x.volume / 1000 - job["volume_cm3"]) < 0.02
-                 and (not job.get("near_mm") or np.linalg.norm(
-                     np.array([x.center().X, x.center().Y, x.center().Z]) - job["near_mm"]) < 10))
+        s = fea_solid(sol, job)
         if job.get("crop_box_mm"):  # ne mailler que la zone utile (un crochet dans un grand module)
             lo, hi = np.array(job["crop_box_mm"][0], float), np.array(job["crop_box_mm"][1], float)
             s = s & Box(*(hi - lo)).moved(Location(tuple((lo + hi) / 2)))

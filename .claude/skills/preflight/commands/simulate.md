@@ -41,7 +41,9 @@ avant son accord.
 1. **Ce qu'il faut simuler.** Quels gestes et cas d'usage (plier, porter, balancer, lâcher,
    charger…) ? Quelles charges ? Quelles pièces inquiètent l'utilisateur ? Tu peux **suggérer**
    des scénarios tirés de `intent.yaml`, des constats de `check` et des liaisons du modèle. Pour
-   chacun, donne la raison.
+   chacun, donne la raison. Pour un produit pliable ou modulaire, propose toujours : le pliage
+   réaliste jusqu'à la butée, le rangement (replié, avec et sans modules) et la mise en place et
+   le retrait de chaque pièce amovible (vidéos de montage).
 2. **Le plan proposé**, en une liste courte :
    - scénarios, avec la charge et le mouvement de chacun ;
    - variantes (telle quelle, corrigée) ;
@@ -74,8 +76,12 @@ L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans
    - Lance :
      ```
      uv run --python 3.12 --with trimesh --with python-fcl --with numpy --with pyyaml --with scipy \
-       --with rtree python <skill>/scripts/assembly.py sim/assembly.yaml --out sim/out_assembly
+       --with rtree --with mujoco --with "imageio[ffmpeg]" python <skill>/scripts/assembly.py \
+       sim/assembly.yaml --out sim/out_assembly --video sim/out_assembly/videos
      ```
+   - `--video` filme chaque pièce amovible : elle se pose (le geste à l'envers), reste en place,
+     puis s'enlève. Ces vidéos vont dans la revue (variante « montage ») : l'opérateur voit la
+     mise en place et le retrait du plateau et de chaque module, pas seulement un verdict.
    - Ce que le test vérifie :
      - aucune pièce n'est en interférence une fois montée ;
      - chaque geste passe au montage, contre les pièces déjà posées ;
@@ -88,6 +94,9 @@ L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans
      physiques.
    - Un clip qui passe en pliant (`flex`) reste « à vérifier » : sa flexion se vérifie au calcul
      de `kb/assembly.md`, ou avec une éprouvette.
+   - Un cran (petite bosse qui clique) se déclare `flex: [pièce]` avec `flex_max_mm` : au-delà de
+     cette profondeur, le contact redevient un blocage, ce qui garde le test des crochets de la
+     même pièce.
    - Une version alternative (autre accroche) a son propre `assembly_<variante>.yaml`.
 1. **Configuration** : copier `<skill>/templates/sim.yaml` dans `work/<slug>/sim/sim.yaml`.
    - Chaque valeur porte sa provenance (`observed`, `measured`, `policy` ou `assumed`) et sa
@@ -141,11 +150,23 @@ L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans
    | `porter` | tenue statique à la main | force à la prise, pic par pivot |
    | `balancer` | marche, oscillation de la main | pics dynamiques, charges qui glissent ou tombent (`lost`) |
    | `lacher` | chute depuis la hauteur prévue | pic d'impact par pivot (dépend de la raideur de contact : tendance, pas valeur) |
-   | `plier` | pliage et dépliage à la main | `fold_distance_mm.change` ; proche de 0 = mécanisme bloqué |
+   | `plier` | pliage et dépliage à la main | `fold_distance_mm.change` ; proche de 0 = mécanisme bloqué ; `bbox_end_mm` = encombrement replié |
 
    Les amplitudes, fréquences, hauteurs et forces de main viennent d'une source, ou sont marquées
    `assumed`.
    - `without_payloads: true` pour `plier` : on plie à vide.
+   - **Un pliage réaliste** (retour de l'utilisateur, porteur d'escalade) :
+     - `self_collision: true` : les pièces se touchent (seules les paires reliées par un pivot
+       s'ignorent) ; le pliage s'arrête quand les bras sont pliés, au lieu que les faces se
+       traversent ;
+     - le geste de la main en entier : la poussée sur la face, **et** le sens où l'on plie les
+       genoux (une petite poussée sur chaque maillon vers où il doit aller, par exemple vers le
+       centre) ; sans elle, chaque genou part au hasard ;
+     - `pivot_stiffness: stiff` pour lire le mouvement ;
+     - une variante **rangée avec** les modules et une **sans** (`ignore`), pour l'encombrement
+       replié de chacune (`bbox_end_mm`) ;
+     - regarde la vidéo jusqu'au bout : une face qui passe de l'autre côté d'une autre est un
+       mouvement impossible, donc une erreur du modèle.
    - `fold_measure` suit la distance entre deux corps dans **tous** les scénarios
      (`max_change`), pour repérer un cadre qui se referme en marchant.
    - **Vidéos** : `sim.py render sim.yaml` fait comme `run` et enregistre chaque scénario dans

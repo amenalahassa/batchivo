@@ -19,7 +19,15 @@ montage sur les maillages des pièces, sans physique :
 La quincaillerie non imprimée (têtes de vis, écrous) se déclare dans `hardware` : des cylindres
 ou des boîtes fixes, toujours présents. Une pièce souple qui passe en pliant (clip, languette) se
 déclare par `flex: [codes]` dans son étape : ses contacts avec ces pièces sont comptés à part
-(« passe en pliant : flexion à vérifier »), pas comme un blocage.
+(« passe en pliant : flexion à vérifier »), pas comme un blocage. Avec `flex_max_mm` (un cran de
+0,3 mm, par exemple), seul un contact de moins de cette profondeur compte comme une flexion. Un
+crochet qui heurte vraiment la même pièce reste un blocage. La profondeur se mesure avec des points
+semés sur les deux surfaces, par leur distance signée dans l'autre pièce (`penetration_mm`) : la
+profondeur de FCL surestime (0,5 mm pour 0,2), et une seconde érosion déforme les arêtes
+chanfreinées.
+
+`--video <dossier>` filme chaque étape amovible (montage, pause, retrait) avec MuJoCo : la pièce
+qui bouge en orange, les pièces déjà posées en gris (voir `assembly_video.py`).
 
 Un contact se juge sur la pièce mobile érodée de `erode_mm` (0,1 mm par défaut) : deux faces
 posées l'une sur l'autre (jeu nul) ne comptent pas comme une collision, une vraie interpénétration
@@ -159,9 +167,52 @@ def manager(meshes: dict[str, trimesh.Trimesh], names) -> trimesh.collision.Coll
     return m
 
 
-def sweep(moving: trimesh.Trimesh, obstacles, poses, flex=(), flexed=None):
+_SAMPLES: dict = {}
+
+
+def _samples(mesh: trimesh.Trimesh, n: int) -> np.ndarray:
+    # semés une fois par pièce (le geste rejoue la même pièce à chaque pas) ; la clé inclut la forme :
+    # un id() peut être réutilisé par une autre pièce une fois la première libérée
+    key = (id(mesh), len(mesh.vertices), tuple(np.round(mesh.bounds, 4).ravel()), n)
+    if key not in _SAMPLES:
+        pts, _ = trimesh.sample.sample_surface_even(mesh, n, seed=0)
+        _SAMPLES[key] = np.vstack([pts, mesh.vertices])
+    return _SAMPLES[key]
+
+
+def penetration_mm(moving: trimesh.Trimesh, T: np.ndarray, other: trimesh.Trimesh,
+                   n: int = 4000) -> float:
+    """Profondeur (mm) dont `moving`, placée par T, entre dans `other` : le plus grand
+    enfoncement d'un point de l'une dans l'autre, dans les deux sens."""
+    a = trimesh.transform_points(_samples(moving, n), T)
+    lo, hi = a.min(axis=0) - 1, a.max(axis=0) + 1
+    b = _samples(other, n * 4)
+    b = b[np.all((b >= lo) & (b <= hi), axis=1)]
+    moved = moving.copy()
+    moved.apply_transform(T)
+    return float(max(0.0, _depth_into(other, a), _depth_into(moved, b)))
+
+
+def _depth_into(mesh: trimesh.Trimesh, pts: np.ndarray) -> float:
+    """Plus grand enfoncement de `pts` dans `mesh`. Maillage étanche : intérieur par rayons
+    (`contains`), puis distance à la surface ; sinon distance signée, dont le signe se trompe près
+    des arêtes vives (0,8 mm trouvés au bord d'un rebord chanfreiné qui ne touchait pas)."""
+    if not len(pts):
+        return 0.0
+    if mesh.is_watertight:
+        inside = pts[mesh.contains(pts)]
+        if not len(inside):
+            return 0.0
+        _, dist, _ = trimesh.proximity.closest_point(mesh, inside)
+        return float(dist.max())
+    return float(trimesh.proximity.signed_distance(mesh, pts).max())
+
+
+def sweep(moving: trimesh.Trimesh, obstacles, poses, flex=(), flexed=None, flex_max=None,
+          flex_meshes=None):
     """Premier contact le long des poses : None si le geste passe, sinon (pose, pièces touchées).
-    Les contacts avec une pièce de `flex` ne bloquent pas : ils s'ajoutent à `flexed`."""
+    Les contacts avec une pièce de `flex` ne bloquent pas : ils s'ajoutent à `flexed`. Avec
+    `flex_max` (mm), un contact flex plus profond que `flex_max` est un blocage."""
     if obstacles is None:
         return None
     for T, label in poses[1:]:
@@ -169,6 +220,10 @@ def sweep(moving: trimesh.Trimesh, obstacles, poses, flex=(), flexed=None):
         if not hit:
             continue
         hard = sorted(n for n in names if n not in flex)
+        if flex_max is not None and flex_meshes:
+            too_deep = {n for n in names if n in flex
+                        and penetration_mm(moving, T, flex_meshes[n]) > flex_max}
+            hard = sorted(set(hard) | too_deep)
         if flexed is not None:
             flexed.update(n for n in names if n in flex)
         if hard:
@@ -218,9 +273,13 @@ def run(cfg: dict, base: Path) -> dict:
         if s.get("path"):
             poses = path_poses(s["path"], st, sd)
             flex, flexed = tuple(s.get("flex", ())), set()
-            rec["insert"] = sweep(moving, manager(meshes, placed), poses, flex, flexed)
+            fmax = s.get("flex_max_mm")
+            fm = {n: meshes[n] for n in flex}
+            rec["insert"] = sweep(moving, manager(meshes, placed), poses, flex, flexed, fmax, fm)
             if rec["removable"]:
-                rec["remove"] = sweep(moving, manager(meshes, at_removal), poses, flex, flexed)
+                rec["remove"] = sweep(moving, manager(meshes, at_removal), poses, flex, flexed, fmax, fm)
+            if fmax:
+                rec["flex_max_mm"] = fmax
             rec["flexed"] = sorted(flexed)
             rot = total_rotation_deg(s["path"])
             rec["flip"] = rec["removable"] and s.get("no_flip", True) and rot > flip
@@ -277,6 +336,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("config", help="assembly.yaml")
     ap.add_argument("--out", default=None, help="dossier de sortie (défaut : celui du yaml)")
+    ap.add_argument("--video", default=None, help="dossier des vidéos de montage (MuJoCo)")
     a = ap.parse_args(argv)
     cfg_path = Path(a.config).resolve()
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
@@ -285,6 +345,11 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     (out / "assembly.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     write_md(res, out / "assembly.md")
+    if a.video:
+        from assembly_video import render_videos
+
+        for f in render_videos(cfg, cfg_path.parent, res, Path(a.video).resolve()):
+            print("vidéo", f)
     worst = 0
     for r in res["steps"]:
         g, why = verdict(r)

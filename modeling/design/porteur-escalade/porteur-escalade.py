@@ -212,7 +212,7 @@ def build(style=None):
         m = SOLIDS[n] if n != "module_gourde" else gourde()
         m = st["module"](m, n) if "module" in st else m
         # après le style : ses congés d'arêtes concaves rajoutent de la matière dans la fente
-        pieces.append((trim_hooks(m), n))
+        pieces.append((G.module_detents(trim_hooks(m), n), n))   # cran après la taille des crochets
     for extra, label in st.get("extras", lambda: [])():
         pieces.append((extra, label))
     return pieces

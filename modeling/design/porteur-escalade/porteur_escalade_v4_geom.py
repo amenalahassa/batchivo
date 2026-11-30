@@ -539,6 +539,8 @@ def part_solid(name, blocks):
         shape = tray_cuts(shape)
     if name in HOOK_X:
         shape = lip_chamfers(shape, name)
+    if name.startswith("barre_bas"):
+        shape = detent_holes(shape, FACE_OF[name])
     if name == "module_ecouteurs":
         shape = earbud_ramp(shape)
     if name.startswith("bras"):
@@ -565,6 +567,40 @@ def bayonet_face(shape, f):
     dt = bay["detent"]
     for sx in (-1, 1):
         shape = shape + _cap(sx * dt["x"], f * (hI + Yw_in) / 2, H_ch, dt["diameter"], dt["height"])
+    return shape
+
+
+# Cran des modules (revue simulation f659d9f2, question 1) : une calotte sur la plaque du module,
+# face à l'âme de la barre basse, sous chaque crochet haut, qui clique dans un trou de l'âme. Au repos
+# elle est dans le trou ; pour décrocher, on soulève de LIFT : la calotte sort du trou en forçant
+# un peu (0,3 mm d'engagement), puis passe dans l'ouverture de la fente basse.
+DET = v4["module_detent"]
+Z_DET = (w + web_mid - slot_w / 2) / 2          # milieu de l'âme libre sous la fente basse
+
+
+def _cap_y(x, y0, z, d, h, direction):
+    """Calotte de diamètre d et de hauteur h posée sur le plan y = y0, bombée vers `direction` (±1)."""
+    from build123d import Sphere
+
+    r = (d * d / 4 + h * h) / (2 * h)
+    ball = Pos(x, y0 + direction * (h - r), z) * Sphere(r)
+    return ball & (Pos(x, y0 + direction * h / 2, z) * Box(d + 1, h, d + 1))
+
+
+def module_detents(shape, part):
+    """Calottes du cran. Appelée APRÈS trim_hooks (porteur-escalade.py) : sa boîte, qui arrondit
+    les crochets dans l'épaisseur de l'âme, raserait la calotte."""
+    for x, f in HOOK_X[part]:
+        shape = shape + _cap_y(x, f * plate0, Z_DET, DET["diameter"], DET["height"], -f)
+    return shape
+
+
+def detent_holes(shape, f):
+    for part, sites in HOOK_X.items():
+        for x, ff in sites:
+            if ff == f:
+                shape = shape - Pos(x, f * (Yw_in + Yw_out) / 2, Z_DET) * Rot(90, 0, 0) * Cylinder(
+                    DET["hole"] / 2, Yw_out - Yw_in + 2)
     return shape
 
 

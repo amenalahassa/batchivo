@@ -173,3 +173,53 @@ def test_pivot_constraint_is_stiff_but_stable():
     assert sim.pivot_constraint_attrs(stiff) == 'solref="0.0005 1" solimp="0.99 0.999 0.0001"'
     # pas de temps plus grand : la constante de temps suit (≥ 2,5 pas)
     assert sim.pivot_constraint_attrs({**stiff, "timestep_s": 1e-3}).startswith('solref="0.0025 1"')
+
+
+def test_excluded_pairs_self_collision_keeps_only_pivot_pairs():
+    pivots = [{"body_a": 0, "body_b": 2}, {"body_a": 2, "body_b": 3}, {"body_a": 3, "body_b": 1}]
+    frame = {0, 1, 2, 3}
+    assert len(sim.excluded_pairs({}, frame, pivots)) == 6          # défaut : rien ne se touche
+    pairs = sim.excluded_pairs({"self_collision": True}, frame, pivots)
+    assert pairs == [(0, 2), (1, 3), (2, 3)]                         # les faces 0 et 1 se touchent
+
+
+def test_world_bbox_of_a_box_mesh(tmp_path):
+    mujoco = pytest.importorskip("mujoco")
+    import trimesh
+
+    trimesh.creation.box(extents=(10, 20, 30)).export(tmp_path / "b.stl")
+    xml = (f'<mujoco><compiler meshdir="{tmp_path.as_posix()}"/><asset><mesh name="b" file="b.stl" '
+           'scale=".001 .001 .001"/></asset><worldbody><body name="b0" pos="0.1 0 0"><freejoint/>'
+           '<geom type="mesh" mesh="b"/></body></worldbody></mujoco>')
+    m = mujoco.MjModel.from_xml_string(xml)
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    bb = sim.world_bbox_mm(m, d)
+    assert np.allclose(bb["size"], [10, 20, 30], atol=0.2)
+    assert abs(bb["min"][0] - 95) < 0.2
+
+
+def test_fea_solid_explains_a_stale_volume():
+    class V:
+        def __init__(self, x, y, z):
+            self.X, self.Y, self.Z = x, y, z
+
+    class S:
+        def __init__(self, vol, c):
+            self.volume, self._c = vol * 1000, V(*c)
+
+        def center(self):
+            return self._c
+
+    sol = [S(88.94, (0, -83.5, 78)), S(88.94, (0, 83.5, 78)), S(4.2, (81, -40, 5))]
+    assert sim.fea_solid(sol, {"name": "o", "volume_cm3": 88.94, "near_mm": [0, 83.5, 78]}) is sol[1]
+    with pytest.raises(SystemExit, match="88.94"):
+        sim.fea_solid(sol, {"name": "o", "volume_cm3": 88.38})
+
+
+def test_push_scale_delays_and_ramps():
+    assert sim.push_scale(0.1, {}) == 1.0
+    p = {"start_s": 0.3, "ramp_s": 0.5}
+    assert sim.push_scale(0.2, p) == 0.0
+    assert abs(sim.push_scale(0.55, p) - 0.5) < 1e-9
+    assert sim.push_scale(2.0, p) == 1.0
