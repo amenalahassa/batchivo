@@ -128,12 +128,13 @@ def pivot_span(lo, hi):
     """Étendue (le long de l'axe) des deux points d'ancrage d'une liaison pivot.
 
     Pièces emboîtées (axe à travers une chape) : le recouvrement des deux pièces. Pièces empilées
-    (deux maillons l'un sur l'autre, jeu axial au genou) : pas de recouvrement, l'axe traverse les
+    (deux maillons l'un sur l'autre, jeu axial au genou) : pas de recouvrement, ou à peine (l'ergot
+    d'un clip qui dépasse de 0,5 mm), l'axe traverse les
     deux, donc on prend toute leur épaisseur. Deux ancrages trop proches font une rotule, qui laisse
     le mécanisme se tordre hors de son plan.
     """
     t0, t1 = max(lo), min(hi)
-    if t1 - t0 < 0.5:
+    if t1 - t0 < 2.0:  # moins de 2 mm de recouvrement (ergot d'un clip qui dépasse) : empilés
         t0, t1 = min(lo), max(hi)
     return t0, t1
 

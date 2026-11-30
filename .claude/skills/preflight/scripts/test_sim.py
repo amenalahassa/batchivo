@@ -143,6 +143,8 @@ def test_pivot_span_overlap_or_whole_stack():
     assert sim.pivot_span([0.0, 2.0], [10.0, 6.0]) == (2.0, 6.0)
     # maillons empilés avec 0,2 mm de jeu : toute l'épaisseur des deux, pas une rotule
     assert sim.pivot_span([3.0, 7.1], [6.9, 11.0]) == (3.0, 11.0)
+    # ergot du clip qui descend de 0,5 mm dans le maillon du dessous : toujours empilés
+    assert sim.pivot_span([3.0, 6.4], [6.9, 11.0]) == (3.0, 11.0)
 
 
 def test_resolve_geometry_reads_object_centers(tmp_path):
