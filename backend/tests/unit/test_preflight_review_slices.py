@@ -69,11 +69,14 @@ def test_stl_sniffing():
 
 def test_anchor_rules():
     assert AnchorIn(part_key="unit_00", position=[1, 2, 3]).position == [1.0, 2.0, 3.0]
+    # A point clicked on a plate's bed, in mm.
+    assert AnchorIn(plate_key="a#1", position=[10, 20, 0.4]).position == [10.0, 20.0, 0.4]
     for bad in (
         {},
         {"part_key": "a", "plate_key": "a#1"},
         {"part_key": "a", "object_name": "o"},
-        {"plate_key": "a#1", "position": [1, 2, 3]},
+        {"plate_key": "a#1", "position": [1, 2, 3], "normal": [0, 0, 1]},
+        {"plate_key": "a#1", "position": [0.5, 0.5]},
         {"part_key": "a", "normal": [0, 0, 1]},
         {"part_key": "a", "position": [1, float("nan"), 3]},
         {"plate_key": "no-index"},

@@ -169,9 +169,10 @@ def _time(seconds: Optional[float]) -> Optional[float]:
 
 
 class AnchorIn(BaseModel):
-    """Where an item sits: a part (a point), a plate (an object, a layer), a video (a time) or a
-    sketch of the review's idea (a point in [0, 1] of the image), with an optional Preflight code.
-    A code alone is an anchor too: on the piece holding it, or on nothing for a sub-model."""
+    """Where an item sits: a part (a point), a plate (an object, a layer, a point on the bed in
+    mm), a video (a time) or a sketch of the review's idea (a point in [0, 1] of the image), with
+    an optional Preflight code. A code alone is an anchor too: on the piece holding it, or on
+    nothing for a sub-model."""
 
     part_key: Optional[str] = Field(None, pattern=KEY_PATTERN)
     plate_key: Optional[str] = Field(None, pattern=PLATE_KEY_PATTERN)
@@ -230,8 +231,10 @@ class AnchorIn(BaseModel):
             raise ValueError("a video anchor has a time and a label only")
         if self.part_key and (self.object_name or self.layer):
             raise ValueError("object_name and layer belong to a plate anchor")
-        if self.plate_key and (self.position or self.normal):
-            raise ValueError("position and normal belong to a part anchor")
+        if self.plate_key and self.normal:
+            raise ValueError("a plate anchor has a point on the bed but no normal")
+        if self.plate_key and self.position and len(self.position) != 3:
+            raise ValueError("a point on a plate is three numbers [x, y, z] in mm on the bed")
         if self.normal and not self.position:
             raise ValueError("a normal needs a position")
         return self

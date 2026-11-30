@@ -100,6 +100,52 @@ export function objectsOnPlate(item: ReviewItem | null | undefined, plateKey: st
   return names
 }
 
+/**
+ * The object of a plate under a point of the bed: the smallest footprint holding
+ * it, so a small coupon placed inside a large part's bounding box is found.
+ */
+export function objectAt<T extends { name: string; bbox: [number, number, number, number] }>(
+  objects: T[],
+  x: number,
+  y: number
+): T | null {
+  let best: T | null = null
+  let bestArea = Infinity
+  for (const object of objects) {
+    const [x0, y0, x1, y1] = object.bbox
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue
+    const area = (x1 - x0) * (y1 - y0)
+    if (area < bestArea) {
+      best = object
+      bestArea = area
+    }
+  }
+  return best
+}
+
+/**
+ * Where an item's pin sits on a plate: the point clicked when the note was made,
+ * else the centre of the first object it names; null when it names neither.
+ */
+export function pinOnPlate(
+  item: ReviewItem,
+  plate: Pick<ReviewPlate, 'key' | 'objects'>
+): [number, number, number] | null {
+  let fallback: [number, number, number] | null = null
+  for (const anchor of item.anchors) {
+    if (anchor.plate_key !== plate.key) continue
+    if (anchor.position && anchor.position.length === 3) return anchor.position
+    if (!fallback && anchor.object_name) {
+      const object = plate.objects.find((o) => o.name === anchor.object_name)
+      if (object) {
+        const [x0, y0, x1, y1] = object.bbox
+        fallback = [(x0 + x1) / 2, (y0 + y1) / 2, 1]
+      }
+    }
+  }
+  return fallback
+}
+
 /** The layer an item points at on a plate, if any (1-based, as the slicer counts). */
 export function layerOnPlate(item: ReviewItem | null | undefined, plateKey: string): number | null {
   for (const anchor of item?.anchors ?? []) {

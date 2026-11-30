@@ -12,7 +12,9 @@ import {
   itemTouchesPlate,
   itemsOfKind,
   layerOnPlate,
+  objectAt,
   objectsOnPlate,
+  pinOnPlate,
   partKeysOf,
   placeLabelFor,
   itemTouchesSketch,
@@ -137,5 +139,32 @@ describe('reviewText', () => {
     expect(eventHeadline(anEvent({ author: null }))).toBe('Quelqu’un')
     expect(warningText('not_support_traditional_timelapse')).toMatch(/Timelapse/)
     expect(warningText('other')).toBe('other')
+  })
+})
+
+describe('picking on a plate', () => {
+  const plate = {
+    key: 'eprouvettes#1',
+    objects: [
+      { name: 'plate_01.stl', bbox: [19.5, 75.8, 236.5, 180.2] as [number, number, number, number] },
+      { name: 'coupon.stl', bbox: [30, 80, 60, 100] as [number, number, number, number] },
+    ],
+  }
+
+  it('finds the smallest footprint under the point, or none off every object', () => {
+    expect(objectAt(plate.objects, 40, 90)?.name).toBe('coupon.stl')
+    expect(objectAt(plate.objects, 200, 150)?.name).toBe('plate_01.stl')
+    expect(objectAt(plate.objects, 5, 5)).toBeNull()
+    expect(objectAt([], 1, 1)).toBeNull()
+  })
+
+  it('pins an item at its clicked point, else on its object, else nowhere', () => {
+    const at = (anchors: Partial<ReturnType<typeof anAnchor>>[]) =>
+      pinOnPlate(anItem({ anchors: anchors.map((a) => anAnchor({ part_key: null, ...a })) }), plate)
+    expect(at([{ plate_key: plate.key, object_name: 'plate_01.stl', position: [40, 41, 0.6] }])).toEqual([40, 41, 0.6])
+    expect(at([{ plate_key: plate.key, object_name: 'coupon.stl' }])).toEqual([45, 90, 1])
+    expect(at([{ plate_key: 'other#1', position: [1, 2, 3] }])).toBeNull()
+    expect(at([{ plate_key: plate.key, object_name: 'gone.stl' }])).toBeNull()
+    expect(at([{ plate_key: plate.key, layer: 4 }])).toBeNull()
   })
 })

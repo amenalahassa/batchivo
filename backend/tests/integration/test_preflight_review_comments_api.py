@@ -129,6 +129,56 @@ class TestNotesOnAPlate:
         missing = await _note(client, review, {"plate_key": plate["key"], "object_name": "nope"})
         assert missing.status_code == 422 and "no object" in missing.text
 
+    async def test_at_a_point_on_the_bed(self, client: AsyncClient):
+        """A click on a plate pins the note where it was made, even on an object that is not a
+        piece of the model (a test coupon): the point is kept with the object and layer."""
+        review = await _coded(client)
+        upload = await client.post(
+            f"{REVIEWS}/{review['id']}/slice-files",
+            data={"key": "eprouvettes", "label": "Éprouvettes"},
+            files={"file": ("e.gcode.3mf", sliced_3mf(), "application/octet-stream")},
+        )
+        plate = upload.json()["plates"][0]
+        obj = plate["objects"][0]["name"]
+        response = await _note(
+            client,
+            review,
+            {
+                "plate_key": plate["key"],
+                "object_name": obj,
+                "layer": 3,
+                "position": [40, 41.5, 0.6],
+            },
+        )
+        assert response.status_code == 201, response.text
+        anchor = response.json()["anchors"][0]
+        assert anchor["position"] == [40, 41.5, 0.6]
+        assert (anchor["object_name"], anchor["layer"]) == (obj, 3)
+        detail = await client.get(f"{REVIEWS}/{review['id']}")
+        kept = [a for i in detail.json()["items"] for a in i["anchors"] if a["plate_key"]]
+        assert kept[0]["position"] == [40, 41.5, 0.6]
+
+    @pytest.mark.parametrize(
+        ("extra", "detail"),
+        [
+            ({"position": [1, 2]}, None),
+            ({"position": [1, 2, 3], "normal": [0, 0, 1]}, "no normal"),
+            ({"position": [1, "x", 3]}, None),
+        ],
+    )
+    async def test_bad_points_on_a_plate_are_422(self, client: AsyncClient, extra, detail):
+        review = await _coded(client)
+        upload = await client.post(
+            f"{REVIEWS}/{review['id']}/slice-files",
+            data={"key": "cadre", "label": "Cadre"},
+            files={"file": ("cadre.gcode.3mf", sliced_3mf(), "application/octet-stream")},
+        )
+        plate = upload.json()["plates"][0]
+        response = await _note(client, review, {"plate_key": plate["key"], **extra})
+        assert response.status_code == 422, response.text
+        if detail:
+            assert detail in response.text
+
 
 class TestNotesOnASketch:
     async def test_sketches_of_the_idea_and_a_note_on_one(

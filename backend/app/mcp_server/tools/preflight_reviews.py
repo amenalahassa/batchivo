@@ -352,7 +352,7 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "and items [{kind finding|suggestion|question, number, title, body, severity "
             "blocking|high|medium|low|info, rule_ids, measured_value, answers (finding numbers, "
             "suggestions only), anchors [{part_key, position [x,y,z] mm, normal} or {plate_key "
-            "'<slice key>#<N>', object_name, layer} or {video_key, time_s, label} or "
+            "'<slice key>#<N>', object_name, layer, optional position [x,y,z] mm on the bed} or {video_key, time_s, label} or "
             "{code} alone; any anchor may carry the code it is about]}], "
             "simulation videos [{key, label, variant, variant_label, scenario, file (.mp4), "
             "json (default <file>.json), fea (default ../fea.json), poster}] and "
@@ -430,7 +430,7 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "video_key/time_s when made while watching a simulation video. The operator's notes "
             "(item kind note: comments on the 3D model, a plate, a sketch or the whole review) "
             "appear as their first comment; item_anchors says where each item sits: part_key "
-            "and position [x,y,z], plate_key/object_name/layer, sketch_entry_id and position "
+            "and position [x,y,z], plate_key/object_name/layer (and the clicked point on the bed, position [x,y,z] mm), sketch_entry_id and position "
             "[x,y] (0-1), video_key/time_s, and the Preflight code it is about. No anchor means "
             "the whole review. Resolve codes with codes.yaml before acting.",
             get_preflight_review_feedback,

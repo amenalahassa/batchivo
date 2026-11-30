@@ -26,7 +26,16 @@ self.onmessage = (event: MessageEvent<ParseRequest & { id: number }>) => {
 /** Trim views to their own buffers so only the needed bytes cross. */
 function compact(result: ParseResult): ParseResult {
   if (result.kind === 'toolpath') {
-    return { ...result, toolpath: { ...result.toolpath, positions: result.toolpath.positions.slice() } }
+    const { toolpath } = result
+    return {
+      ...result,
+      toolpath: {
+        ...toolpath,
+        positions: toolpath.positions.slice(),
+        features: toolpath.features.slice(),
+        objects: toolpath.objects.slice(),
+      },
+    }
   }
   if (result.kind === 'mesh') {
     return { ...result, mesh: { ...result.mesh, positions: result.mesh.positions.slice() } }

@@ -39,7 +39,30 @@ vi.mock('@/components/viewer/ReviewAssemblyView', () => ({
   ),
 }))
 vi.mock('@/components/viewer/ReviewPlateView', () => ({
-  default: ({ plate }: { plate: { key: string } }) => <div data-testid="slice">{plate.key}</div>,
+  default: ({
+    plate,
+    onPick,
+    draftPoint,
+  }: {
+    plate: { key: string }
+    onPick?: (pick: { position: number[]; layer: number; objectName: string | null }) => void
+    draftPoint?: number[] | null
+  }) => (
+    <div data-testid="slice">
+      {plate.key}
+      {draftPoint && <span data-testid="draft-point">{draftPoint.join(',')}</span>}
+      {onPick && (
+        <>
+          <button type="button" onClick={() => onPick({ position: [40, 41.5, 2.4], layer: 12, objectName: 'unit_00.stl' })}>
+            Clic sur l’objet
+          </button>
+          <button type="button" onClick={() => onPick({ position: [200, 10, 0.2], layer: 1, objectName: null })}>
+            Clic hors objet
+          </button>
+        </>
+      )}
+    </div>
+  ),
 }))
 
 const api = vi.hoisted(() => ({
@@ -349,6 +372,53 @@ describe('ReviewPage, comments and vocabulary (spec 015)', () => {
       body: 'Pont trop long',
       anchors: [{ plate_key: '2_cadre_sans#1', object_name: 'unit_00.stl', layer: 40, code: 'PSV3-P01' }],
     })
+  })
+
+  it('pins a plate comment on the object clicked in the viewer, at its point and layer', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tranchage' }))
+    await userEvent.click(screen.getByRole('button', { name: /Plaque 1/ }))
+    // Not commenting: a click on the plate picks nothing.
+    expect(screen.queryByRole('button', { name: 'Clic sur l’objet' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Commenter cette plaque' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Clic sur l’objet' }))
+    expect(screen.getByTestId('draft-point')).toHaveTextContent('40,41.5,2.4')
+    expect(screen.getByLabelText('Objet de la plaque')).toHaveValue('unit_00.stl')
+    expect(screen.getByLabelText('Code de la pièce')).toHaveValue('PSV3-P01')
+    expect(screen.getByText(/objet unit_00\.stl · couche 12 · au point cliqué/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Ton commentaire'), 'Éprouvette décollée')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    expect(api.addNote).toHaveBeenLastCalledWith('r1', {
+      body: 'Éprouvette décollée',
+      anchors: [
+        {
+          plate_key: '2_cadre_sans#1',
+          object_name: 'unit_00.stl',
+          position: [40, 41.5, 2.4],
+          layer: 12,
+          code: 'PSV3-P01',
+        },
+      ],
+    })
+  })
+
+  it('pins a plate comment at a point off any object, and the point can be removed', async () => {
+    render(<ReviewPage reviewId="r1" />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tranchage' }))
+    await userEvent.click(screen.getByRole('button', { name: /Plaque 1/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Commenter cette plaque' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Clic hors objet' }))
+    expect(screen.getByLabelText('Objet de la plaque')).toHaveValue('')
+    await userEvent.type(screen.getByLabelText('Ton commentaire'), 'Ligne de purge épaisse')
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    expect(api.addNote).toHaveBeenLastCalledWith('r1', {
+      body: 'Ligne de purge épaisse',
+      anchors: [{ plate_key: '2_cadre_sans#1', position: [200, 10, 0.2], layer: 1 }],
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Commenter cette plaque' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Clic hors objet' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Retirer le point' }))
+    expect(screen.queryByTestId('draft-point')).not.toBeInTheDocument()
   })
 
   it('shows the sketches and the vocabulary, whose codes focus the model', async () => {

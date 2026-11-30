@@ -111,6 +111,8 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
   const [plateObject, setPlateObject] = useState('')
   const [plateLayer, setPlateLayer] = useState('')
   const [plateCode, setPlateCode] = useState('')
+  // The point clicked on the plate's bed while commenting (mm), with the layer shown then.
+  const [platePoint, setPlatePoint] = useState<[number, number, number] | null>(null)
   const [sketchId, setSketchId] = useState<string | null>(null)
 
   const placeLabel = useMemo(() => (review ? placeLabelFor(review) : () => ''), [review])
@@ -218,6 +220,7 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
     setPlateObject('')
     setPlateLayer('')
     setPlateCode('')
+    setPlatePoint(null)
   }
   const cardProps = {
     onSeek,
@@ -522,6 +525,18 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                   selectedPlateKey={plateKey}
                   onSelectPlate={setPlateKey}
                   onSelectItem={selectItem}
+                  onPick={
+                    plateCommenting
+                      ? (pick) => {
+                          setPlatePoint(pick.position)
+                          setPlateLayer(String(pick.layer))
+                          setPlateObject(pick.objectName ?? '')
+                          const coded = pick.objectName ? objectPart(review, pick.objectName)?.code : null
+                          if (coded) setPlateCode(coded)
+                        }
+                      : undefined
+                  }
+                  draftPoint={plateCommenting ? platePoint : null}
                 />
               </div>
               <PlateList
@@ -529,7 +544,12 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                 items={items}
                 selectedPlateKey={plateKey}
                 highlightedPlates={highlightedPlates}
-                onSelectPlate={(key) => setPlateKey(key === plateKey ? null : key)}
+                onSelectPlate={(key) => {
+                  setPlateKey(key === plateKey ? null : key)
+                  // A point or object picked on another plate does not carry over.
+                  setPlatePoint(null)
+                  setPlateObject('')
+                }}
               />
             </div>
             <div className="space-y-3">
@@ -540,7 +560,14 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
               )}
               {plateRef && plateCommenting && (
                 <NoteComposer
-                  target={`${plateRef.file.label}, plaque ${plateRef.plate.plate_index}`}
+                  target={[
+                    `${plateRef.file.label}, plaque ${plateRef.plate.plate_index}`,
+                    plateObject && `objet ${plateObject}`,
+                    plateLayer && `couche ${plateLayer}`,
+                    platePoint && 'au point cliqué',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                   codes={codes}
                   code={plateCode}
                   onCodeChange={setPlateCode}
@@ -552,6 +579,7 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                       {
                         plate_key: plateRef.plate.key,
                         ...(plateObject ? { object_name: plateObject } : {}),
+                        ...(platePoint ? { position: platePoint } : {}),
                         ...(layer >= 1 ? { layer } : {}),
                         ...(code ? { code } : {}),
                       },
@@ -559,7 +587,12 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                     stopPlateComment()
                   }}
                 >
-                  <div className="flex flex-wrap gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {!platePoint && (
+                      <p className="w-full text-muted-foreground">
+                        Clique sur un objet dans la vue du plateau, ou choisis-le ici.
+                      </p>
+                    )}
                     <label className="flex items-center gap-1">
                       <span className="text-muted-foreground">Objet</span>
                       <select
@@ -592,6 +625,11 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
                         className="h-8 w-20 rounded border bg-background px-1"
                       />
                     </label>
+                    {platePoint && (
+                      <button type="button" className="underline" onClick={() => setPlatePoint(null)}>
+                        Retirer le point
+                      </button>
+                    )}
                   </div>
                 </NoteComposer>
               )}

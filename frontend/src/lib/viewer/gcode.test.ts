@@ -5,7 +5,15 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { decimate, layerDrawRanges, parseGcode, parseHeader } from './gcode'
+import {
+  decimate,
+  featureDrawRanges,
+  featureMarker,
+  layerDrawRanges,
+  parseGcode,
+  parseHeader,
+  splitByFeature,
+} from './gcode'
 import { plainGcode } from '@/test/fixtures/modelFiles'
 
 const seg = (path: ReturnType<typeof parseGcode>, i: number) =>
@@ -99,5 +107,92 @@ describe('layerDrawRanges', () => {
 
   it('draws nothing for a layer that does not exist', () => {
     expect(layerDrawRanges(path, 9)).toEqual({ below: [0, 0], top: [0, 0] })
+  })
+})
+
+describe('features', () => {
+  // A Bambu Studio plate: the start G-code's purge line (absolute E), then two layers.
+  const bambu = [
+    '; FEATURE: Custom',
+    'G90',
+    'G92 E0',
+    'G1 X10.1 Y20 Z0.28 F5000.0',
+    'G1 X10.1 Y200.0 Z0.28 F1500.0 E15 ;Draw the first line',
+    'G1 X10.4 Y200.0 Z0.28 F5000.0',
+    'G1 X10.4 Y20 Z0.28 F1500.0 E30 ;Draw the second line',
+    'G92 E0',
+    'M83',
+    '; CHANGE_LAYER',
+    '; Z_HEIGHT: 0.2',
+    '; FEATURE: Brim',
+    'G1 Z.2',
+    'G1 X50 Y50 E.5',
+    '; FEATURE: Outer wall',
+    'G1 X60 Y50 E.5',
+    '; CHANGE_LAYER',
+    '; FEATURE: Support',
+    'G1 Z.4',
+    'G1 X70 Y50 E.5',
+    '; FEATURE: Outer wall',
+    'G1 X80 Y50 E.5',
+  ].join('\n')
+
+  it('reads Bambu and Prusa/Cura markers', () => {
+    expect(featureMarker(' FEATURE: Prime tower')).toBe('Prime tower')
+    expect(featureMarker('TYPE:SUPPORT-INTERFACE')).toBe('SUPPORT-INTERFACE')
+    expect(featureMarker(' brim_type = auto_brim')).toBeNull()
+    expect(featureMarker('LAYER_CHANGE')).toBeNull()
+  })
+
+  it('tags each segment with its feature', () => {
+    const path = parseGcode(bambu)
+    const names = Array.from(path.features, (f) => path.featureNames[f])
+    expect(names).toEqual(['Custom', 'Custom', 'Brim', 'Outer wall', 'Support', 'Outer wall'])
+  })
+
+  it("counts the purge line with layer 1, so the layer count is the slicer's", () => {
+    const path = parseGcode(bambu)
+    expect(path.layers.map((l) => [Math.round(l.z * 100) / 100, l.start, l.count])).toEqual([
+      [0.2, 0, 4],
+      [0.4, 4, 2],
+    ])
+  })
+
+  it('tags Prusa ;TYPE: lines, and segments before any marker as unmarked', () => {
+    const path = parseGcode('M83\nG1 Z0.2\nG1 X1 Y0 E1\n;TYPE:Skirt/Brim\nG1 X2 Y0 E1\n')
+    expect(Array.from(path.features, (f) => path.featureNames[f])).toEqual(['', 'Skirt/Brim'])
+  })
+
+  it('keeps each segment its feature when the preview is reduced', () => {
+    const path = parseGcode(bambu)
+    const small = decimate(path, 3)
+    expect(small.features.length).toBe(small.segmentCount)
+    for (let i = 0; i < small.segmentCount; i++) {
+      const x = small.positions[i * 6]
+      const y = small.positions[i * 6 + 1]
+      let original = -1
+      for (let s = 0; s < path.segmentCount; s++) {
+        if (path.positions[s * 6] === x && path.positions[s * 6 + 1] === y) original = s
+      }
+      expect(small.features[i]).toBe(path.features[original])
+    }
+  })
+
+  it("splits by feature with each layer's range", () => {
+    const path = parseGcode(bambu)
+    const parts = splitByFeature(path)
+    expect(parts.map((p) => [p.name, Array.from(p.starts)])).toEqual([
+      ['Custom', [0, 2, 2]],
+      ['Brim', [0, 1, 1]],
+      ['Outer wall', [0, 1, 2]],
+      ['Support', [0, 0, 1]],
+    ])
+    const wall = parts[2]
+    expect(featureDrawRanges(wall, 1)).toEqual({ below: [0, 2], top: [2, 2] })
+    expect(featureDrawRanges(wall, 0)).toEqual({ below: [0, 0], top: [0, 2] })
+    expect(featureDrawRanges(wall, 5)).toEqual({ below: [0, 0], top: [0, 0] })
+    expect(Array.from(wall.positions.subarray(6, 12)).map((v) => Math.round(v * 100) / 100)).toEqual([
+      70, 50, 0.4, 80, 50, 0.4,
+    ])
   })
 })

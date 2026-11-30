@@ -94,7 +94,10 @@ export function parseModelFile({ buffer, filename, plate }: ParseRequest): Parse
 
 /** The buffers to transfer back to the page instead of copying them. */
 export function transferables(result: ParseResult): ArrayBuffer[] {
-  if (result.kind === 'toolpath') return [result.toolpath.positions.buffer as ArrayBuffer]
+  if (result.kind === 'toolpath') {
+    const { positions, features, objects } = result.toolpath
+    return [...new Set([positions.buffer, features.buffer, objects.buffer])] as ArrayBuffer[]
+  }
   if (result.kind === 'mesh') return [result.mesh.positions.buffer as ArrayBuffer]
   return []
 }

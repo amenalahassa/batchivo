@@ -11,6 +11,7 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import { usePlateImage } from '@/hooks/usePreflightReviews'
 import { cn } from '@/lib/utils'
 import type { ReviewDetail, ReviewItem, ReviewPlate } from '@/types/preflightReview'
+import type { PlatePick } from '@/components/viewer/ReviewPlateView'
 
 import { objectPart } from './reviewCodes'
 import { countOn, itemTouchesPlate } from './reviewLogic'
@@ -44,6 +45,9 @@ interface SliceViewProps {
   selectedPlateKey: string | null
   onSelectPlate: (key: string) => void
   onSelectItem: (item: ReviewItem) => void
+  /** While commenting on the plate: a click on its bed picks a point, a layer and an object. */
+  onPick?: (pick: PlatePick) => void
+  draftPoint?: [number, number, number] | null
 }
 
 export function PlateList({
@@ -130,7 +134,15 @@ export function PlateList({
   )
 }
 
-export function SliceView({ review, items, selectedItem, selectedPlateKey, onSelectItem }: SliceViewProps) {
+export function SliceView({
+  review,
+  items,
+  selectedItem,
+  selectedPlateKey,
+  onSelectItem,
+  onPick,
+  draftPoint,
+}: SliceViewProps) {
   const ref = review.slice_files
     .flatMap((file) => file.plates.map((plate) => ({ file, plate })))
     .find((p) => p.plate.key === selectedPlateKey)
@@ -151,6 +163,8 @@ export function SliceView({ review, items, selectedItem, selectedPlateKey, onSel
         items={items}
         selectedItem={selectedItem}
         onSelectItem={onSelectItem}
+        onPick={onPick}
+        draftPoint={draftPoint}
       />
     </Suspense>
   )
