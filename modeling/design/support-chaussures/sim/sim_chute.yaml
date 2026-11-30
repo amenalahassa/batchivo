@@ -1,0 +1,395 @@
+name: support-chaussures
+variant: v2.2
+check:
+  review_id: d34238bb-34e5-44fd-bc1d-7117181455e8
+  validated: true
+  validated_on: '2026-11-30'
+  by: utilisateur (« tout est valide »)
+source: ../exports/support-chaussures.step
+source_version: commit 7cec219 (fente 1 mm)
+out: out_chute
+labels:
+  '122.34': montant
+  '121.28': montant
+  '229.44': traverse extérieure
+  '121.60': montant
+  '121.01': montant
+  '272.83': traverse milieu
+  '231.38': traverse extérieure
+  '109.65': entretoise
+  '47.36': latte
+  '15.76': tuile de côté
+  '19.90': tuile avant/arrière
+  '4.80': tuile avant/arrière
+  '105.78': barque
+  '2.42': goujon
+  '26.96': montant haut
+  '26.66': montant haut
+  '26.99': montant haut
+  '26.39': montant haut
+  '273.81': panier
+fuse_distance_mm:
+  value: 0.25
+  provenance: policy
+  source: 'jeu de montage 0,2 mm (fit.slide.clearance) : goujons et tuiles posés =
+    cadre'
+self_collision: true
+pivot_gap_max_mm:
+  value: 1.0
+  provenance: policy
+  source: jeu maximal d'une liaison
+density_g_cm3:
+  value: 1.27
+  provenance: observed
+  source: profil filament PETG Bambu
+mass_factor:
+  value: 0.581
+  provenance: measured
+  source: 3514.6 g tranchés (28 plateaux, hors bordure et purge) / volume × densité
+friction:
+  value: 0.3
+  provenance: assumed
+  source: PLA statique 0,12–0,38 (Tribology in Industry 2024) ; PETG et semelle [À
+    PRÉCISER]
+coacd_threshold: 0.04
+coacd_bodies:
+  montant:
+    threshold: 0.02
+    max_hulls: 160
+timestep_s: 0.0005
+detach:
+- latte
+- barque
+- panier
+standing: true
+wall:
+  point_mm:
+  - 0
+  - 300.5
+  - 0
+  normal:
+  - 0
+  - -1
+  - 0
+tilt_body:
+  solid: 0
+grip:
+  body:
+    solid: 0
+  point_mm:
+  - 0
+  - 150
+  - 200
+sliders:
+- name: n1_barque_baie_gauche
+  body:
+    solid: 18
+  parent:
+    solid: 0
+  axis:
+  - 0
+  - -1
+  - 0
+  range_mm:
+  - 0
+  - 200
+  damping: 0.5
+  frictionloss_n: 3.49
+- name: n1_barque_baie_droite
+  body:
+    solid: 28
+  parent:
+    solid: 0
+  axis:
+  - 0
+  - -1
+  - 0
+  range_mm:
+  - 0
+  - 200
+  damping: 0.5
+  frictionloss_n: 3.49
+- name: n2_barque_baie_gauche
+  body:
+    solid: 53
+  parent:
+    solid: 0
+  axis:
+  - 0
+  - -1
+  - 0
+  range_mm:
+  - 0
+  - 200
+  damping: 0.5
+  frictionloss_n: 3.49
+- name: n2_barque_baie_droite
+  body:
+    solid: 63
+  parent:
+    solid: 0
+  axis:
+  - 0
+  - -1
+  - 0
+  range_mm:
+  - 0
+  - 200
+  damping: 0.5
+  frictionloss_n: 3.49
+attached_masses:
+- name: eau barque baie gauche
+  body:
+    solid: 18
+  point_mm:
+  - -152.8
+  - 150.0
+  - 26.5
+  mass_kg:
+    value: 1.107
+    provenance: measured
+    source: 'calcul : intérieur de la barque jusqu''au bord, eau 1 kg/L'
+- name: eau barque baie droite
+  body:
+    solid: 28
+  point_mm:
+  - 147.2
+  - 150.0
+  - 26.5
+  mass_kg:
+    value: 1.107
+    provenance: measured
+    source: 'calcul : intérieur de la barque jusqu''au bord, eau 1 kg/L'
+- name: eau barque baie gauche
+  body:
+    solid: 53
+  point_mm:
+  - -152.8
+  - 150.0
+  - 338.5
+  mass_kg:
+    value: 1.107
+    provenance: measured
+    source: 'calcul : intérieur de la barque jusqu''au bord, eau 1 kg/L'
+- name: eau barque baie droite
+  body:
+    solid: 63
+  point_mm:
+  - 147.2
+  - 150.0
+  - 338.5
+  mass_kg:
+    value: 1.107
+    provenance: measured
+    source: 'calcul : intérieur de la barque jusqu''au bord, eau 1 kg/L'
+welds:
+- name: SCH-P11 latte 1 baie gauche n1
+  a:
+    solid: 10
+  b:
+    solid: 0
+- name: SCH-P14 latte 2 baie gauche n1
+  a:
+    solid: 11
+  b:
+    solid: 0
+- name: SCH-P16 latte 3 baie gauche n1
+  a:
+    solid: 12
+  b:
+    solid: 0
+- name: SCH-P19 latte 4 baie gauche n1
+  a:
+    solid: 13
+  b:
+    solid: 0
+- name: SCH-P26 latte 1 baie droite n1
+  a:
+    solid: 20
+  b:
+    solid: 0
+- name: SCH-P29 latte 2 baie droite n1
+  a:
+    solid: 21
+  b:
+    solid: 0
+- name: SCH-P31 latte 3 baie droite n1
+  a:
+    solid: 22
+  b:
+    solid: 0
+- name: SCH-P34 latte 4 baie droite n1
+  a:
+    solid: 23
+  b:
+    solid: 0
+- name: SCH-P56 latte 1 baie gauche n2
+  a:
+    solid: 45
+  b:
+    solid: 0
+- name: SCH-P59 latte 2 baie gauche n2
+  a:
+    solid: 46
+  b:
+    solid: 0
+- name: SCH-P61 latte 3 baie gauche n2
+  a:
+    solid: 47
+  b:
+    solid: 0
+- name: SCH-P64 latte 4 baie gauche n2
+  a:
+    solid: 48
+  b:
+    solid: 0
+- name: SCH-P71 latte 1 baie droite n2
+  a:
+    solid: 55
+  b:
+    solid: 0
+- name: SCH-P74 latte 2 baie droite n2
+  a:
+    solid: 56
+  b:
+    solid: 0
+- name: SCH-P76 latte 3 baie droite n2
+  a:
+    solid: 57
+  b:
+    solid: 0
+- name: SCH-P79 latte 4 baie droite n2
+  a:
+    solid: 58
+  b:
+    solid: 0
+- name: SCH-P130 panier gauche n1
+  a:
+    solid: 64
+  b:
+    solid: 0
+- name: SCH-P131 panier droit n1
+  a:
+    solid: 65
+  b:
+    solid: 0
+video:
+  fps: 30
+  width: 1280
+  height: 720
+  azimuth: 220
+  elevation: -18
+  distance_factor: 2.2
+payloads:
+- name: botte n2 gauche 1
+  shape: box
+  size_mm:
+  - 120
+  - 290
+  - 230
+  pos_mm:
+  - -215.0
+  - 150.0
+  - 551.0
+  friction:
+    value: 0.5
+    provenance: assumed
+    source: semelle sur PETG [À PRÉCISER]
+  mass_kg:
+    value: 1.88
+    provenance: assumed
+    source: 'params boot_mass_kg : 7,5 kg par plateau / 4 bottes (fiche d''intention,
+      estimée)'
+  drop_mm: 50
+- name: botte n2 gauche 2
+  shape: box
+  size_mm:
+  - 120
+  - 290
+  - 230
+  pos_mm:
+  - -85.0
+  - 150.0
+  - 551.0
+  friction:
+    value: 0.5
+    provenance: assumed
+    source: semelle sur PETG [À PRÉCISER]
+  mass_kg:
+    value: 1.88
+    provenance: assumed
+    source: 'params boot_mass_kg : 7,5 kg par plateau / 4 bottes (fiche d''intention,
+      estimée)'
+  drop_mm: 50
+drop_height_mm:
+  value: 50
+  provenance: assumed
+  source: botte lâchée juste au-dessus des lattes [À PRÉCISER]
+exclude:
+- - pl_botte n2 gauche 1
+  - solid: 0
+- - pl_botte n2 gauche 2
+  - solid: 0
+scenarios:
+  botte_tombe:
+    settle_s: 0.0
+    duration_s: 0.6
+    record_from_start: true
+fea:
+- E_mpa:
+    value: 2116.8
+    provenance: observed
+    source: PolyLite PETG TDS V5.4, module d'Young XY (ISO 527) ; kb/materials.yaml
+  nu:
+    value: 0.35
+    provenance: assumed
+    source: polymère amorphe, valeur usuelle [À PRÉCISER]
+  strength_z_mpa:
+    value: 42.8
+    provenance: observed
+    source: 'PolyLite PETG TDS V5.4, traction Z (prudent : la flexion d''une pièce
+      à plat charge le plan des couches, 50,8 MPa XY)'
+  mesh_mm: 1.5
+  name: latte (shock)
+  volume_cm3: 47.36
+  near_mm:
+  - -150.0
+  - 110.0
+  - 68.0
+  fixed_box_mm:
+  - - - -299.0
+      - 99.0
+      - 63.5
+    - - -290.0
+      - 121.0
+      - 64.5
+  - - - -10.0
+      - 99.0
+      - 63.5
+    - - -1.0
+      - 121.0
+      - 64.5
+  load_box_mm:
+  - - -170.0
+    - 99.0
+    - 71.5
+  - - -130.0
+    - 121.0
+    - 72.5
+  direction:
+  - 0
+  - 0
+  - -1
+  load_factor:
+    value: 3.0
+    provenance: policy
+    source: preflight/atelier.yaml safety_policy.factor_by_duration.shock
+  drop:
+    mass_kg:
+      value: 1.88
+      provenance: assumed
+      source: 'params boot_mass_kg (une botte entière sur une latte : borne haute)'
+    height_mm:
+      value: 50
+      provenance: assumed
+      source: botte lâchée juste au-dessus des lattes [À PRÉCISER]

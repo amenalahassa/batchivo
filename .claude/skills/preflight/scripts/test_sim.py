@@ -1,5 +1,6 @@
 """Tests des fonctions pures de sim.py (sans MuJoCo ni build123d)."""
 import json
+import math
 
 import numpy as np
 import pytest
@@ -223,3 +224,151 @@ def test_push_scale_delays_and_ramps():
     assert sim.push_scale(0.2, p) == 0.0
     assert abs(sim.push_scale(0.55, p) - 0.5) < 1e-9
     assert sim.push_scale(2.0, p) == 1.0
+
+
+def _cabinet(tmp_path, pull_n):
+    """Meuble posé au sol (caisson 100 × 200 × 300 mm, 2 kg) avec un tiroir en coulisse de 50 mm
+    en haut, tiré vers l'avant (−Y). Basculement autour de l'arête avant : 2,2 kg × g × 0,1 m
+    = 2,2 N·m contre F × 0,27 m : 5 N tient, 60 N bascule."""
+    trimesh = pytest.importorskip("trimesh")
+    out = tmp_path / f"out{pull_n}"
+    (out / "meshes").mkdir(parents=True)
+    specs = [((100, 200, 300), (0, 0, 150), 2000.0), ((80, 180, 30), (0, 0, 270), 200.0)]
+    bodies = []
+    for b, (ext, c, g) in enumerate(specs):
+        box = trimesh.creation.box(extents=ext)
+        box.apply_translation(c)
+        box.export(out / "meshes" / f"body{b:02d}_h00.stl")
+        m = g / 1000
+        inertia = np.diag([m * (ext[1] ** 2 + ext[2] ** 2), m * (ext[0] ** 2 + ext[2] ** 2),
+                     m * (ext[0] ** 2 + ext[1] ** 2)]) / 12 * 1e-6
+        bodies.append({"id": b, "solids": [b], "members": [f"p{b}"], "names": [f"p{b}"], "mass_g": g,
+                       "com_mm": list(c), "inertia_kgm2": inertia.tolist(), "hulls": [f"body{b:02d}_h00.stl"],
+                       "bbox_mm": [[c[i] - ext[i] / 2 for i in range(3)], [c[i] + ext[i] / 2 for i in range(3)]],
+                       "stl": f"body{b:02d}.stl"})
+    (out / "bodies.json").write_text(json.dumps({"bodies": bodies, "pivots": []}), encoding="utf-8")
+    cfg = {"name": "meuble", "_out": out, "_dir": tmp_path, "friction": 0.5, "standing": True,
+           "wall": {"point_mm": [0, 101, 0], "normal": [0, -1, 0]},
+           "sliders": [{"name": "tiroir", "body": 1, "parent": 0, "axis": [0, -1, 0], "range_mm": [0, 50]}],
+           "check": {"review_id": "test", "validated": True},
+           "scenarios": {"tirer": {"settle_s": 0.2, "duration_s": 0.8,
+                                   "push": [{"body": 1, "dir": [0, -1, 0], "force_n": pull_n,
+                                             "point_mm": [0, -90, 270], "ramp_s": 0.1}]}}}
+    sim.write_mjcf(cfg, bodies, [])
+    return cfg, out
+
+
+def test_standing_furniture_drawer_hits_stop_without_tipping(tmp_path):
+    pytest.importorskip("mujoco")
+    cfg, out = _cabinet(tmp_path, 5.0)
+    assert sim.cmd_run(cfg) == 0
+    r = json.loads((out / "results.json").read_text(encoding="utf-8"))["scenarios"]["tirer"]
+    assert r["sliders"]["sl_tiroir"]["travel_mm"][1] == pytest.approx(50, abs=1)
+    assert r["sliders"]["sl_tiroir"]["stop_peak_n"] > 0
+    assert r["tilt_max_deg"] < 3
+    assert r["tipped"] is False
+    assert any(k.startswith("floor") or k.endswith("floor") for k in r["contact_peak_n"])
+
+
+def test_standing_furniture_tips_under_a_hard_pull(tmp_path):
+    pytest.importorskip("mujoco")
+    cfg, out = _cabinet(tmp_path, 60.0)
+    assert sim.cmd_run(cfg) == 0
+    r = json.loads((out / "results.json").read_text(encoding="utf-8"))["scenarios"]["tirer"]
+    assert r["tilt_max_deg"] > 10
+    # renversé : arrêt peu après (after_tip_s), pas une chute qui continue jusqu'à la fin
+    assert r["tipped"] is True and r["tipped_t"] is not None
+
+
+def test_tilt_deg():
+    assert sim.tilt_deg(np.eye(3)) == pytest.approx(0)
+    c, s_ = np.cos(np.radians(30)), np.sin(np.radians(30))
+    assert sim.tilt_deg([[1, 0, 0], [0, c, -s_], [0, s_, c]]) == pytest.approx(30)
+
+
+def test_speed_driven_pull_reaches_stop_gently(tmp_path):
+    pytest.importorskip("mujoco")
+    cfg, out = _cabinet(tmp_path, 5.0)
+    cfg["scenarios"]["tirer"]["push"][0]["speed_mm_s"] = 300
+    cfg["scenarios"]["tirer"]["duration_s"] = 1.0
+    sim.write_mjcf(cfg, json.loads((out / "bodies.json").read_text())["bodies"], [])
+    assert sim.cmd_run(cfg) == 0
+    r = json.loads((out / "results.json").read_text(encoding="utf-8"))["scenarios"]["tirer"]
+    assert r["sliders"]["sl_tiroir"]["travel_mm"][1] == pytest.approx(50, abs=1.5)
+    assert r["tilt_max_deg"] < 3
+
+
+def test_mjid_follows_names_when_sliders_are_nested():
+    mujoco = pytest.importorskip("mujoco")
+    xml = ('<mujoco><worldbody><body name="b0"><freejoint/><geom size=".01"/>'
+           '<body name="b2"><joint type="slide" axis="0 1 0"/><geom size=".01"/></body></body>'
+           '<body name="b1"><freejoint/><geom size=".01"/></body></worldbody></mujoco>')
+    m = mujoco.MjModel.from_xml_string(xml)
+    bodies = [{"id": k, "solids": [k]} for k in range(3)]
+    assert mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, sim._mjid(m, 2, bodies)) == "b2"
+    assert mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, sim._mjid(m, {"solid": 1}, bodies)) == "b1"
+
+
+# ============================================ force FEA depuis les soudures
+def test_fea_force_from_weld_takes_worst_scenario_and_sums_at_same_scenario():
+    res = {"scenarios": {
+        "a": {"weld_peak_n": {"l1": [10.0, 0.5], "l2": [4.0, 0.5]}},
+        "b": {"weld_peak_n": {"l1": [8.0, 0.5], "l2": [9.0, 0.5]}},
+        "chute": {"weld_peak_n": {"l1": [300.0, 0.1]}}}}
+    F, src = sim.fea_force({"name": "x", "force_from_weld": "l1", "from_scenarios": ["a", "b"]}, res)
+    assert F == 10.0 and "(a)" in src
+    F, src = sim.fea_force({"name": "x", "force_from_weld": ["l1", "l2"], "share": 0.5,
+                            "from_scenarios": ["a", "b"]}, res)
+    assert F == 8.5 and "(b)" in src          # 17 N au même scénario b, pas 10 + 9
+
+
+def test_fea_force_from_weld_unknown_name_stops():
+    with pytest.raises(SystemExit):
+        sim.fea_force({"name": "x", "force_from_weld": "nope"}, {"scenarios": {"a": {"weld_peak_n": {}}}})
+
+
+def test_fea_force_fixed_and_pivot():
+    assert sim.fea_force({"force_n": 12}, {})[0] == 12
+    res = {"scenarios": {"s": {"pivot_peak_n": {"crochet 1": 20.0}}}}
+    assert sim.fea_force({"force_from_pivot": "crochet"}, res)[0] == 10.0
+
+
+def test_fea_force_from_weld_max_of_identical_parts():
+    res = {"scenarios": {"a": {"weld_peak_n": {"l1": [10.0, 0.5], "l2": [14.0, 0.5]}}}}
+    F, src = sim.fea_force({"name": "x", "force_from_weld": ["l1", "l2"], "combine": "max"}, res)
+    assert F == 14.0 and "plus chargée" in src
+
+
+def test_box_mask_accepts_two_supports():
+    pts = np.array([[0, 0, 0], [5, 0, 0], [10, 0, 0]], float)
+    two = [[[-1, -1, -1], [1, 1, 1]], [[9, -1, -1], [11, 1, 1]]]
+    assert sim.box_mask(pts, two).tolist() == [True, False, True]
+    assert sim.box_mask(pts, two[0]).tolist() == [True, False, False]
+
+
+def test_drop_force_energy():
+    # h = 0 : charge posée d'un coup, 2 × le poids ; sinon m·g·(1 + √(1 + 2kh/mg))
+    assert sim.drop_force(1.0, 0.0, 10.0) == pytest.approx(2 * 9.81)
+    w = 1.88 * 9.81
+    assert sim.drop_force(1.88, 50, 16.0) == pytest.approx(w * (1 + math.sqrt(1 + 2 * 16 * 50 / w)))
+    assert sim.fea_force({"name": "x", "drop": {"mass_kg": 1, "height_mm": 1}}, {})[0] == 1.0
+
+
+def test_dropped_payload_is_not_lost_after_its_expected_fall():
+    mujoco = pytest.importorskip("mujoco")
+    m = mujoco.MjModel.from_xml_string(
+        '<mujoco><worldbody><geom type="plane" size="1 1 .1"/><body name="ref" pos=".5 0 0"><geom size=".01" contype="0" conaffinity="0"/></body>'
+        '<body name="pl_b" pos="0 0 .07"><freejoint/><geom type="box" size=".02 .02 .02"/></body>'
+        '</worldbody></mujoco>')
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    start = {"b": d.xpos[2] * 1000}
+    ref = (1, d.xipos[1] * 1000)
+    for _ in range(40):                      # en pleine chute : pas encore « perdue »
+        mujoco.mj_step(m, d)
+    assert sim._payload_state(m, d, {"payloads": [{"name": "b", "drop_mm": 50}]}, start, ref)["b"]["drift_mm"] < 1
+    for _ in range(2000):
+        mujoco.mj_step(m, d)
+    fell = sim._payload_state(m, d, {"payloads": [{"name": "b"}]}, start, ref)["b"]["drift_mm"]
+    ok = sim._payload_state(m, d, {"payloads": [{"name": "b", "drop_mm": 50}]}, start, ref)["b"]["drift_mm"]
+    assert fell == pytest.approx(50, abs=2) and ok < 2

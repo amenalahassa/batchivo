@@ -12,6 +12,46 @@ résultat sert à **cibler** les éprouvettes de `test`, pas à les remplacer.
 - Après `check` : géométrie en STEP, solides séparés. Après `slice` : masses réelles.
 - Pour une pièce simple sans liaison, `pf.py bend` suffit.
 
+## Tous les usages, pas seulement les objets portés
+
+Meuble posé (`standing`) : chaque scénario s'arrête `after_tip_s` (0,3 s) après que le corps
+`tilt_body` dépasse `tip_deg` (30° par défaut) ; `tipped` et `tipped_t` le disent. Après, le
+meuble couché n'est plus physique avec des enveloppes convexes. Charge lâchée au-dessus de sa
+place : `drop_mm` sur la charge, sa chute n'est pas comptée comme une perte.
+
+Un scénario combine des **actions** sur un produit **monté** d'une certaine façon. Aucun usage n'est
+hors champ : on le décrit avec ces briques.
+
+| Monté | Clé de `sim.yaml` | Exemples |
+|---|---|---|
+| Tenu à la main | `grip` (défaut) | porteur, sac, outil |
+| Posé au sol, contre un mur ou non | `standing: true`, `wall: {point_mm, normal}` | meuble, étagère, support, rack |
+| Vissé au mur ou au sol | `fixed: [{body}]` (soudé au monde) | patère, étagère murale, support d'écran |
+| Tenu par endroits pendant un geste | `holds` | pliage à deux mains |
+
+| Action | Clé | Ce qu'on lit |
+|---|---|---|
+| Main qui tient, balance, lâche | noms `porter`, `balancer`, `lacher` | force à la prise, pics par pivot, charges perdues |
+| Poussée ou traction sur n'importe quelle pièce, à un point donné | `push: [{body, dir, force_n, point_mm, start_s, ramp_s}]` | réaction, basculement |
+| Main qui tire à vitesse donnée (tiroir, barque, porte) | `push` + `speed_mm_s` (force plafonnée à `force_n`) | choc en butée |
+| Coulisse ou tiroir avec butées | `sliders: [{body, parent, axis, range_mm}]` | course réelle, force en butée (`stop_peak_n`) |
+| Pivot, charnière | détecté au `build` (jeu coaxial) | pics par pivot, pliage |
+| Charges posées, versées ou lâchées | `payloads` (+ hauteur), `record_from_start` | contacts charge→pièce→cadre, pertes |
+| Charge logée (eau, téléphone) | `attached_masses` | masse et centre de gravité réels |
+| Plusieurs actions à la suite | plusieurs `push` avec `start_s` | ouvrir puis charger, tirer puis accrocher |
+
+Lu dans **tous** les scénarios :
+- `contact_peak_n` : force normale entre chaque paire de pièces, et avec le sol et le mur. C'est le
+  chemin des efforts, par exemple botte → latte → traverse → sol.
+- `tilt_max_deg` : inclinaison du cadre (`tilt_body`). Au-delà de quelques degrés, le produit
+  bascule.
+- `sliders` : la course réelle et le choc en butée de chaque coulisse.
+- `fold_distance_mm`, si `fold_measure` est donné.
+
+Les valeurs d'essai viennent d'une norme quand il en existe une, citée en `policy`. Par exemple,
+ASTM F2057-23 pour le basculement d'un meuble de rangement : 10 lbf horizontaux en haut, 60 lb
+sur l'élément ouvert.
+
 ## Prérequis
 
 - Relis [`kb/pitfalls.md`](../kb/pitfalls.md) (erreurs déjà faites et leurs garde-fous).
@@ -178,6 +218,15 @@ L'utilisateur valide, retire ou ajoute des scénarios. Note le plan validé dans
 7. **Pièces critiques** : `sim.py fea sim.yaml`.
    - `fea[]` décrit chaque pièce : solide visé, zone encastrée, zone chargée, direction, et
      `force_from_pivot` pour reprendre le pic trouvé par `run`.
+   - Pièce posée et soudée au cadre (latte, panier) : `force_from_weld` (nom de la soudure, ou
+     liste : somme au même scénario, ou `combine: max` pour des pièces identiques), `share` pour
+     la part portée par la pièce calculée (une traverse porte la moitié de chaque latte).
+     `from_scenarios` écarte les scénarios hors usage (meuble renversé).
+   - Deux appuis : `fixed_box_mm` accepte une liste de boîtes (latte sur deux traverses).
+   - **Choc** (objet lâché) : `drop: {mass_kg, height_mm}` sans `force_n`. La force vient de
+     l'énergie, F = m·g·(1 + √(1 + 2·k·h / (m·g))), avec la raideur k de la pièce calculée au même
+     endroit. Ne pas reprendre le pic de contact du solveur pour un choc : il dépend de sa raideur
+     de contact.
    - Résistance : la valeur **Z** de la fiche du filament (`str.fea.isotropic`), multipliée par
      `anisotropy_factor` si la charge sépare les couches (`str.anisotropy.hook`, 0,55 pour le PLA).
    - `load_factor` vient de la politique de sécurité de l'atelier (`safety_policy`).

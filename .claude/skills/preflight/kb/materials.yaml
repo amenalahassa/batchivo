@@ -31,13 +31,15 @@ materials:
     hook_vertical_ratio: 0.46
     tensile_xy_mpa: 50.8
     tensile_z_mpa: 42.8
+    young_xy_mpa: 2116.8
+    young_z_mpa: 1898.7
     tensile_source_brand: "Polymaker PolyLite PETG"
     notes:
       - "Ramollit en voiture l'été."
       - "Se dégrade après environ un an en extérieur."
     sources:
       - {url: "https://www.cnckitchen.com/blog/comparing-pla-petg-amp-asa-feat-prusament", says: "80/85 °C sous charge ; vertical 46 % de la charge à plat"}
-      - {url: "https://polymaker.com/wp-content/uploads/lana-downloads/PolyLite_PETG_TDS_EN_V5.4.pdf", says: "traction 42,8 MPa en Z, 50,8 MPa en XY"}
+      - {url: "https://polymaker.com/wp-content/uploads/lana-downloads/PolyLite_PETG_TDS_EN_V5.4.pdf", says: "traction 42,8 MPa en Z, 50,8 MPa en XY ; module d'Young 2116,8 ± 68,1 MPa (XY), 1898,7 ± 98,5 MPa (Z), ISO 527 (V5.4)"}
       - {url: "https://forum.prusa3d.com/forum/english-forum-general-discussion-announcements-and-releases/my-petg-prints-deteriorate-in-outdoors-environments", says: "dégradation en extérieur après environ un an"}
   ASA:
     softening_under_load_c: 110

@@ -23,7 +23,12 @@ timestep_s: 0.0002
 detach: []          # libellés posés, jamais fusionnés
 attach_only: []     # paires d'indices de solides autorisées pour les pièces détachées
 loose_bodies: []    # corps qui ne sont pas du mécanisme (modules accrochés) : contacts actifs
-grip: {body: 0, point_mm: [0, 0, 0]}        # là où la main saisit
+grip: {body: 0, point_mm: [0, 0, 0]}        # là où la main saisit (inactif si standing)
+standing: false     # meuble posé au sol : pas de main ; sol sous le point le plus bas
+wall: null          # {point_mm, normal} : mur derrière un meuble (plan, normale vers la pièce)
+fixed: []           # [{body}] : pièces vissées au mur ou au sol (soudées au monde)
+sliders: []         # [{name, body, parent, axis, range_mm: [0, course], damping, frictionloss_n}]
+tilt_body: 0        # corps dont on suit l'inclinaison (basculement)
 fold_measure: []    # [corps A, corps B] : distance suivie dans tous les scénarios (cadre qui se referme)
 holds: []           # pour `plier` : [{body, point_mm}] tenus fixes
 payloads: []        # [{name, shape: box|cylinder, size_mm, pos_mm, mass_kg: {value, provenance, source}}]
@@ -35,10 +40,13 @@ scenarios:
              amplitude_mm: {value: "[À PRÉCISER]", provenance: assumed},
              frequency_hz: {value: "[À PRÉCISER]", provenance: assumed}}
   lacher: {settle_s: 0.5, duration_s: 1.0}
+  # tout scénario accepte `push` (point_mm, start_s, ramp_s, speed_mm_s) et record_from_start
   plier: {settle_s: 0.2, duration_s: 1.5, without_payloads: true, measure: [0, 1],
           push: [{body: 1, dir: [0, 1, 0], force_n: {value: "[À PRÉCISER]", provenance: assumed}}]}
 ignore: []          # indices de solides laissés hors simulation (pièce sans fixation dans la CAO)
 attached_masses: [] # charge portée par un corps : [{name, body, point_mm, mass_kg}] (téléphone dans son module)
 # Un corps se désigne par son indice, ou {solid: n} = le corps qui contient le solide CAO n (stable entre variantes).
-fea: []   # [{name, volume_cm3, near_mm, fixed_box_mm, load_box_mm, direction, force_from_pivot | force_n,
+# tip_deg: 30, after_tip_s: 0.3   # meuble posé : arrêt peu après le renversement
+fea: []   # [{name, volume_cm3, near_mm, fixed_box_mm (boîte ou liste), load_box_mm, direction,
+          #   force_from_pivot | force_from_weld (+ share, combine: max) | drop {mass_kg, height_mm} | force_n,
           #   from_scenarios, E_mpa, nu, strength_z_mpa, anisotropy_factor, load_factor, mesh_mm}]
