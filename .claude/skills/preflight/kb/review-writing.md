@@ -71,3 +71,33 @@ question, ou rien.
 
 Une suggestion qui répond à un constat reprend les options en détail. Une question n'a qu'une seule
 demande, avec les réponses possibles listées.
+
+## Publier une nouvelle revue : n'envoyer que ce qui a changé
+
+Une nouvelle revue (`publish_preflight_review`) **reprend par défaut la dernière revue de la même
+idée** (ou du même modèle, sans idée). Elle garde ce qu'elle ne fournit pas elle-même :
+- les pièces et leurs maillages STL, dont la pièce « assemblage » ;
+- les fichiers tranchés et leurs plateaux ;
+- les vidéos de simulation, avec leur JSON et leur FEA ;
+- le rapport de simulation et les codes.
+
+L'opérateur voit donc tout le modèle dans la dernière revue. L'en-tête de la revue indique
+« Reprend la revue X » et ce qui est repris sans changement.
+
+Règles :
+- **N'envoyer que ce qui a changé.** Une étape `slice` envoie les fichiers tranchés, et rien
+  d'autre si la CAO n'a pas bougé. Une étape `simulate` envoie ses vidéos et son rapport.
+  Renvoyer un STL ou une vidéo inchangé ne sert à rien.
+- **Une clé renvoyée remplace celle de la revue précédente** (pièce, fichier tranché, vidéo). Il
+  faut garder les mêmes clés d'une revue à l'autre (`rack_01`, `assemblage`, `plate_03`).
+  Une pièce renvoyée sans `file_path` garde son ancien maillage. Il faut renvoyer le STL dès que
+  la géométrie a changé.
+- **Une clé disparue se publie sans reprise.** Si une pièce ou un plateau n'existe plus, publier
+  avec `carry_over: false`, puis envoyer tout ce qui reste valable. Sinon, l'ancienne pièce
+  resterait affichée.
+- **Les constats, questions et fils ne sont pas repris.** Ils appartiennent à leur revue. Il faut
+  republier ceux qui restent ouverts, et répondre dans l'ancienne revue à ceux qui sont réglés.
+- **Une autre revue source** se choisit avec `previous_review_id`, par exemple pour repartir d'une
+  revue de contrôle plutôt que de la dernière revue de tranchage.
+- La réponse de l'outil donne `previous_review_id` et `carried_at_create` (pièces, fichiers
+  tranchés et vidéos repris). Il faut les vérifier avant d'annoncer la revue.

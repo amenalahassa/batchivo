@@ -310,3 +310,31 @@ export function videoTitle(video: ReviewVideo): string {
   const variant = video.variant_label || video.variant
   return variant ? `${scenario} · ${variant}` : scenario
 }
+
+/** What a review took over from the previous one and still shows unchanged. */
+export interface CarriedCounts {
+  parts: number
+  sliceFiles: number
+  videos: number
+}
+
+export function carriedCounts(review: ReviewDetail): CarriedCounts {
+  return {
+    parts: review.parts.filter((p) => p.carried).length,
+    sliceFiles: review.slice_files.filter((s) => s.carried).length,
+    videos: (review.videos ?? []).filter((v) => v.carried).length,
+  }
+}
+
+/** "Repris sans changement : 3 pièces, 29 fichiers tranchés et 4 vidéos", or null. */
+export function carriedText({ parts, sliceFiles, videos }: CarriedCounts): string | null {
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
+  const bits = [
+    parts > 0 && plural(parts, 'pièce', 'pièces'),
+    sliceFiles > 0 && plural(sliceFiles, 'fichier tranché', 'fichiers tranchés'),
+    videos > 0 && plural(videos, 'vidéo', 'vidéos'),
+  ].filter((b): b is string => Boolean(b))
+  if (bits.length === 0) return null
+  const list = bits.length === 1 ? bits[0] : `${bits.slice(0, -1).join(', ')} et ${bits[bits.length - 1]}`
+  return `Repris sans changement : ${list}`
+}

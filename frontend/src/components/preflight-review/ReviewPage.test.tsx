@@ -97,6 +97,23 @@ describe('ReviewPage', () => {
     expect(await screen.findByRole('heading', { name: 'Porte-sac v3' })).toBeInTheDocument()
     expect(screen.getByText('Trois points à revoir.')).toBeInTheDocument()
     expect(await screen.findByTestId('assembly')).toHaveTextContent('unit_00||')
+    expect(screen.queryByTestId('carried-from')).not.toBeInTheDocument()
+  })
+
+  it('says which review it took over and shows that review’s model', async () => {
+    api.get.mockResolvedValue(
+      aReview({
+        previous_review_id: 'r0',
+        previous_review_title: 'Contrôle v2',
+        parts: [aPart({ carried: true })],
+        slice_files: [aSliceFile({ carried: true }), aSliceFile({ id: 's2', key: 'b', carried: false })],
+      }),
+    )
+    render(<ReviewPage reviewId="r1" />)
+    const line = await screen.findByTestId('carried-from')
+    expect(line).toHaveTextContent('Reprend la revue Contrôle v2 · Repris sans changement : 1 pièce et 1 fichier tranché')
+    expect(within(line).getByRole('link', { name: 'Contrôle v2' })).toHaveAttribute('href', '/preflight-reviews/$reviewId')
+    expect(await screen.findByTestId('assembly')).toHaveTextContent('unit_00||')
   })
 
   it('opens the standalone part when a suggestion sits only there', async () => {

@@ -73,6 +73,9 @@ Un écart = une alerte : gravité, valeur mesurée, valeur attendue, règle, cor
   - `codes.yaml` → `review_part_keys` garde la correspondance clé de revue → code.
   - Quand l'utilisateur répond avec un code (ex. « PSV3-P07.2:col »), le résoudre par
     `codes.yaml` avant d'agir.
+  - Une nouvelle revue reprend la précédente de la même idée (pièces, maillages, tranches,
+    vidéos, codes) : n'envoyer que ce qui a changé, avec les mêmes clés
+    ([`kb/review-writing.md`](../kb/review-writing.md#publier-une-nouvelle-revue--nenvoyer-que-ce-qui-a-changé)).
 - Mode Batchivo : chaque alerte devient une **note épinglée** à l'endroit mesuré (position,
   normale ; couche si G-code), avec `source: preflight`, `rule_id`, gravité et valeur mesurée. Les
   notes ouvertes de la version précédente sont résolues ou reportées.

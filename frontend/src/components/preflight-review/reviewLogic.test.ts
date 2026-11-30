@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   answeredFindings,
+  carriedCounts,
+  carriedText,
   findPlate,
   itemTouchesPart,
   itemTouchesPlate,
@@ -124,6 +126,20 @@ describe('reviewLogic', () => {
     })
     expect(itemTouchesSketch(note, 'sk2')).toBe(true)
     expect(sketchPins([note], 'sk1')).toEqual([{ item: note, x: 0.2, y: 0.4 }])
+  })
+})
+
+describe('carried over from the previous review', () => {
+  it('counts what is shown unchanged and says it in French', () => {
+    const review = aReview()
+    expect(carriedText(carriedCounts(review))).toBeNull()
+    expect(carriedText({ parts: 3, sliceFiles: 29, videos: 4 })).toBe(
+      'Repris sans changement : 3 pièces, 29 fichiers tranchés et 4 vidéos',
+    )
+    expect(carriedText({ parts: 0, sliceFiles: 1, videos: 0 })).toBe('Repris sans changement : 1 fichier tranché')
+    expect(
+      carriedCounts(aReview({ parts: review.parts.map((p) => ({ ...p, carried: true })), videos: undefined })),
+    ).toEqual({ parts: review.parts.length, sliceFiles: 0, videos: 0 })
   })
 })
 

@@ -26,6 +26,33 @@ Reviews are listed under **/preflight-reviews** and in an idea's
 | **Questions (Q)** | What the agent needs you to decide. |
 | **Report** | The Markdown report of the analysis, for reference. |
 
+## A new review starts from the last one
+
+Each Preflight step (check, slicing, simulation) publishes a new review. A new
+review **takes over the last review of the same idea** (or of the same model,
+when it has no idea). It keeps everything that the step did not publish again:
+
+- the parts and their meshes, including the assembly;
+- the sliced files and their plates;
+- the simulation videos, with their results and FEA table;
+- the simulation report and the codes.
+
+So the latest review always shows the whole model, and you don't have to
+reopen older reviews. Under the title, the review says **Reprend la revue X**,
+with a link to X. It also says what was carried over unchanged, for example
+"Repris sans changement : 3 pièces, 29 fichiers tranchés et 4 vidéos".
+
+- Something published again under the same key (a part, a sliced file, a
+  video) **replaces** the copy that was carried over.
+- **Findings, suggestions, questions and their threads are not carried
+  over.** They are the decisions of the review they were made in.
+- Carried-over files are **not copied**. Both reviews point to the same stored
+  file. A file is removed from storage only when no review uses it any more,
+  so deleting an older review never breaks a newer one.
+
+The agent can start an empty review (`carry_over: false`) or take over a
+different review than the last one (`previous_review_id`).
+
 ## Going through a review
 
 - **Modèle 3D.** The assembly is drawn with each finding pinned where it
@@ -124,7 +151,7 @@ most recent review of that model that has codes.
 
 | Tool | Does |
 |------|------|
-| `publish_preflight_review` | Publishes a whole review from a manifest (parts and meshes, sliced files, items and anchors), with its codes from `codes_path` or `codes`. |
+| `publish_preflight_review` | Publishes a review from a manifest (parts and meshes, sliced files, videos, items and anchors), with its codes from `codes_path` or `codes`. By default it takes over the last review of the same idea or model, so send only what changed; `carry_over: false` starts empty, `previous_review_id` picks the source. It returns `previous_review_id` and `carried_at_create`. |
 | `update_preflight_review_codes` | Sets the codes of an existing review from the Preflight `codes.yaml` (`codes_path`, or its content as `codes`). `review_part_keys` maps the review's part keys to piece codes. Running it again with the same file changes nothing. |
 | `upload_preflight_review_part`, `upload_preflight_review_slice`, `add_preflight_review_items` | Add to an existing review. Anchors: `{part_key, position}`, `{plate_key, object_name, layer}`, `{video_key, time_s, label}`. |
 | `upload_preflight_review_video` | Adds a scenario video. The tool reads its results and events from the `.json` beside it, and the FEA table from `../fea.json`. |

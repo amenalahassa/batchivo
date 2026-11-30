@@ -17,6 +17,12 @@ A simulation video (spec 013) is the mp4 that ``sim.py render`` writes in
 Names and codes (spec 014) come from Preflight's ``codes.yaml``: the model, its
 sub-models, each piece and body (PSV3, PSV3-S2, PSV3-P03, PSV3-P03.2), mapped to
 the review's parts by ``review_part_keys``.
+
+A new review takes over the previous review of its idea (or model) by default:
+parts and meshes, sliced files and plates, videos, the simulation report and
+codes it does not supply; never items. Publish only what changed; a key given
+again replaces the one taken over. ``carry_over=False`` starts empty;
+``previous_review_id`` names another review to take over.
 """
 
 import json
@@ -122,8 +128,11 @@ async def publish_review(
             "summary",
             "report_md",
             "sim_report_md",
+            "previous_review_id",
         )
     }
+    if manifest.get("carry_over") is not None:
+        body["carry_over"] = bool(manifest["carry_over"])
     for path_key, text_key in (("report_path", "report_md"), ("sim_report_path", "sim_report_md")):
         if manifest.get(path_key) and not body.get(text_key):
             body[text_key] = Path(_local(base_dir, manifest[path_key])).read_text(encoding="utf-8")
@@ -182,8 +191,15 @@ async def publish_review(
         added = await step(
             "add items", client.post(f"{BASE}/{review_id}/items", json={"items": items})
         )
+    carried = {
+        "parts": sum(1 for p in review.get("parts", []) if p.get("carried")),
+        "slice_files": sum(1 for s in review.get("slice_files", []) if s.get("carried")),
+        "videos": sum(1 for v in review.get("videos", []) if v.get("carried")),
+    }
     return {
         "review_id": review_id,
+        "previous_review_id": review.get("previous_review_id"),
+        "carried_at_create": carried,
         "parts": len(parts),
         "meshes_uploaded": meshes,
         "slice_files": len(slices),
@@ -214,8 +230,12 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         sim_report_path: Optional[str] = None,
         codes: Optional[dict[str, Any]] = None,
         codes_path: Optional[str] = None,
+        carry_over: bool = True,
+        previous_review_id: Optional[str] = None,
     ) -> Any:
         manifest = {
+            "carry_over": carry_over,
+            "previous_review_id": previous_review_id,
             "codes": codes,
             "codes_path": codes_path,
             "videos": videos,
@@ -358,8 +378,12 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "json (default <file>.json), fea (default ../fea.json), poster}] and "
             "sim_report_path (sim/sim.md), and names and codes: codes (content of Preflight's "
             "codes.yaml) or codes_path (codes.yaml), applied to the parts its "
-            "review_part_keys names. Relative file paths are read from base_dir. Returns the "
-            "review id and counts.",
+            "review_part_keys names. Relative file paths are read from base_dir. "
+            "By default the new review takes over the newest review of the same idea (or model): "
+            "its parts and meshes, sliced files and plates, videos, sim report and codes, never "
+            "its items; send only what changed, a key sent again replaces the one taken over. "
+            "carry_over=false starts empty; previous_review_id takes over another review. "
+            "Returns the review id, the review it took over, what it carried and counts.",
             publish_preflight_review,
         ),
         write_tool(

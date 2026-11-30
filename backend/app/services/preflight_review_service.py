@@ -18,6 +18,11 @@ Rules:
   content of ``codes.yaml`` and sets them on the parts its ``review_part_keys`` names.
 - Files go through ``ImageStorage`` under the ``preflight_reviews`` owner type and
   are served to signed-in users of the shop only.
+- A new review takes over the previous review of its idea (or model): parts and
+  meshes, sliced files and plates, videos, the simulation report and the codes it
+  does not supply itself; never items. Taken-over rows are ``carried`` and share
+  the stored files; supplying a carried key again replaces that row. A stored file
+  is deleted only when no row of the shop references it any more.
 """
 
 import logging
@@ -82,6 +87,19 @@ SLICE_MAX_BYTES = 100 * 1024 * 1024
 VIDEO_MAX_BYTES = 200 * 1024 * 1024
 POSTER_MAX_BYTES = 5 * 1024 * 1024
 POSTER_TYPES = {b"\x89PNG": ("image/png", ".png"), b"\xff\xd8\xff": ("image/jpeg", ".jpg")}
+# What supplying a carried part's key again replaces (the mesh stays until a new upload).
+REPLACED_PART_FIELDS = (
+    "label",
+    "kind",
+    "placement",
+    "members",
+    "figures",
+    "sort_order",
+    "code",
+    "name",
+    "submodel_code",
+    "bodies",
+)
 
 
 class ReviewError(Exception):
@@ -197,6 +215,12 @@ class PreflightReviewService:
     async def create(self, data: ReviewCreate) -> PreflightReview:
         await self._owned(Idea, data.idea_id, "Idea")
         await self._owned(Model, data.model_id, "Model")
+        if data.previous_review_id is not None and not data.carry_over:
+            raise ReviewError("previous_review_id needs carry_over")
+        if data.parts:
+            self._check_new_keys([], [p.key for p in data.parts], "part")
+            self._check_part_codes([], [p.code for p in data.parts if p.code])
+        source = await self._source_review(data)
         review = PreflightReview(
             tenant_id=self.tenant.id,
             idea_id=data.idea_id,
@@ -213,14 +237,112 @@ class PreflightReviewService:
         )
         self.db.add(review)
         await self.db.flush()
-        if data.parts:
-            self._check_new_keys([], [p.key for p in data.parts], "part")
-            self._check_part_codes([], [p.code for p in data.parts if p.code])
-            for part in data.parts:
-                self.db.add(self._new_part(review, part))
+        if source is not None:
+            self._carry(review, source, data)
             await self.db.flush()
-        logger.info(f"Created Preflight review {review.id} for tenant {self.tenant.id}")
+        if data.parts:
+            await self.add_parts(await self.get(review.id), data.parts)
+        logger.info(
+            f"Created Preflight review {review.id} for tenant {self.tenant.id}"
+            + (f", taking over review {source.id}" if source is not None else "")
+        )
         return review
+
+    async def _source_review(self, data: ReviewCreate) -> Optional[PreflightReview]:
+        """The review a new one takes over: the one named, else the newest of its idea/model."""
+        if not data.carry_over:
+            return None
+        if data.previous_review_id is not None:
+            return await self.get(data.previous_review_id)
+        query = select(PreflightReview.id).where(PreflightReview.tenant_id == self.tenant.id)
+        if data.idea_id is not None:
+            query = query.where(PreflightReview.idea_id == data.idea_id)
+        elif data.model_id is not None:
+            query = query.where(PreflightReview.model_id == data.model_id)
+        else:
+            return None
+        found = await self.db.scalar(
+            query.order_by(PreflightReview.created_at.desc(), PreflightReview.id.desc()).limit(1)
+        )
+        return await self.get(found) if found is not None else None
+
+    def _carry(self, review: PreflightReview, source: PreflightReview, data: ReviewCreate) -> None:
+        """Copy the source's rows into the new review; the stored files are shared, not copied."""
+        review.previous_review_id = source.id
+        if data.sim_report_md is None:
+            review.sim_report_md = source.sim_report_md
+        if data.model_code is None:
+            review.model_code = source.model_code
+            review.model_name = data.model_name or source.model_name
+            if not data.submodels:
+                review.submodels = list(source.submodels or [])
+        same = ("label", "sort_order", "file_url", "original_filename", "file_size")
+        for part in source.parts:
+            self.db.add(
+                PreflightReviewPart(
+                    tenant_id=self.tenant.id,
+                    review_id=review.id,
+                    key=part.key,
+                    kind=part.kind,
+                    placement=part.placement,
+                    members=list(part.members or []),
+                    figures=dict(part.figures or {}),
+                    code=part.code,
+                    name=part.name,
+                    submodel_code=part.submodel_code,
+                    bodies=list(part.bodies or []),
+                    carried=True,
+                    **{name: getattr(part, name) for name in same},
+                )
+            )
+        for sliced in source.slice_files:
+            copy = PreflightReviewSliceFile(
+                tenant_id=self.tenant.id,
+                review_id=review.id,
+                key=sliced.key,
+                variant=sliced.variant,
+                slicer=sliced.slicer,
+                carried=True,
+                **{name: getattr(sliced, name) for name in same},
+            )
+            copy.plates = [
+                PreflightReviewPlate(
+                    tenant_id=self.tenant.id,
+                    review_id=review.id,
+                    plate_index=plate.plate_index,
+                    key=plate.key,
+                    print_time_s=plate.print_time_s,
+                    weight_g=plate.weight_g,
+                    support_used=plate.support_used,
+                    layer_count=plate.layer_count,
+                    max_z_mm=plate.max_z_mm,
+                    warnings=list(plate.warnings or []),
+                    objects=list(plate.objects or []),
+                    image_url=plate.image_url,
+                )
+                for plate in sliced.plates
+            ]
+            self.db.add(copy)
+        for video in source.videos:
+            self.db.add(
+                PreflightReviewVideo(
+                    tenant_id=self.tenant.id,
+                    review_id=review.id,
+                    key=video.key,
+                    variant=video.variant,
+                    variant_label=video.variant_label,
+                    scenario=video.scenario,
+                    poster_url=video.poster_url,
+                    duration_s=video.duration_s,
+                    fps=video.fps,
+                    camera=dict(video.camera) if video.camera is not None else None,
+                    results=dict(video.results or {}),
+                    events=list(video.events or []),
+                    fea=list(video.fea or []),
+                    carried=True,
+                    **{name: getattr(video, name) for name in same},
+                )
+            )
 
     async def update(self, review: PreflightReview, data: ReviewUpdate) -> None:
         changes = data.model_dump(exclude_unset=True)
@@ -250,8 +372,32 @@ class PreflightReviewService:
             )
         )
         self.db.expunge(review)
-        for url in urls:
-            await self.storage.delete_image(url)
+        await self._release(urls)
+
+    async def _release(self, urls: Iterable[Optional[str]]) -> None:
+        """Delete the stored files no row of the shop references any more (a review that
+        took over another shares its files)."""
+        columns = (
+            PreflightReviewPart.file_url,
+            PreflightReviewSliceFile.file_url,
+            PreflightReviewPlate.image_url,
+            PreflightReviewVideo.file_url,
+            PreflightReviewVideo.poster_url,
+        )
+        for url in dict.fromkeys(u for u in urls if u):
+            used = False
+            for column in columns:
+                table = column.class_
+                found = await self.db.scalar(
+                    select(table.id)
+                    .where(table.tenant_id == self.tenant.id, column == url)
+                    .limit(1)
+                )
+                if found is not None:
+                    used = True
+                    break
+            if not used:
+                await self.storage.delete_image(url)
 
     async def list_reviews(
         self,
@@ -341,12 +487,34 @@ class PreflightReviewService:
             taken.add(key)
 
     async def add_parts(self, review: PreflightReview, parts: list[PartIn]) -> list:
-        self._check_new_keys([p.key for p in review.parts], [p.key for p in parts], "part")
-        self._check_part_codes(
-            [p.code for p in review.parts if p.code], [p.code for p in parts if p.code]
+        """Add parts; a key carried from the previous review is replaced in place (its mesh
+        stays until a new one is uploaded)."""
+        carried = {p.key: p for p in review.parts if p.carried}
+        self._check_new_keys(
+            [p.key for p in review.parts if not p.carried], [p.key for p in parts], "part"
         )
-        rows = [self._new_part(review, part) for part in parts]
-        self.db.add_all(rows)
+        new_codes = [p.code for p in parts if p.code]
+        replaced = {p.key for p in parts if p.key in carried}
+        # A carried part gives up a code that a supplied part now takes.
+        for row in carried.values():
+            if row.key in replaced or (row.code and row.code in new_codes):
+                row.code = None
+        self._check_part_codes(
+            [p.code for p in review.parts if p.code and p.key not in replaced], new_codes
+        )
+        await self.db.flush()
+        rows = []
+        for part in parts:
+            if part.key in carried:
+                row = carried[part.key]
+                fresh = self._new_part(review, part)
+                for name in REPLACED_PART_FIELDS:
+                    setattr(row, name, getattr(fresh, name))
+                row.carried = False
+            else:
+                row = self._new_part(review, part)
+                self.db.add(row)
+            rows.append(row)
         await self.db.flush()
         return rows
 
@@ -363,9 +531,9 @@ class PreflightReviewService:
         part.file_url = stored["file_url"]
         part.file_size = stored["file_size"]
         part.original_filename = (upload.filename or "")[:255] or None
+        part.carried = False
         await self.db.flush()
-        if previous:
-            await self.storage.delete_image(previous)
+        await self._release([previous])
 
     async def open_part_file(self, review: PreflightReview, key: str) -> tuple[bytes, str]:
         part = self._part(review, key)
@@ -402,7 +570,9 @@ class PreflightReviewService:
         upload: UploadFile,
         sort_order: int = 0,
     ) -> PreflightReviewSliceFile:
-        self._check_new_keys([s.key for s in review.slice_files], [key], "sliced file")
+        self._check_new_keys(
+            [s.key for s in review.slice_files if not s.carried], [key], "sliced file"
+        )
         if not (upload.filename or "").lower().endswith(".3mf"):
             raise ReviewError("A sliced file must be a Bambu Studio .gcode.3mf")
         content = await _read_upload(upload, SLICE_MAX_BYTES)
@@ -413,6 +583,7 @@ class PreflightReviewService:
         stored = await self._store(
             content, ".3mf", "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
         )
+        await self._drop_carried(review, review.slice_files, key)
         sliced = PreflightReviewSliceFile(
             tenant_id=self.tenant.id,
             review_id=review.id,
@@ -463,6 +634,18 @@ class PreflightReviewService:
         await self.db.flush()
         return sliced
 
+    async def _drop_carried(self, review: PreflightReview, rows: list, key: str) -> None:
+        """Remove the carried row of this key, which the file being added replaces."""
+        old = next((r for r in rows if r.key == key and r.carried), None)
+        if old is None:
+            return
+        urls = [old.file_url, getattr(old, "poster_url", None)]
+        urls += [p.image_url for p in getattr(old, "plates", [])]
+        rows.remove(old)
+        await self.db.delete(old)
+        await self.db.flush()
+        await self._release(urls)
+
     async def open_slice_file(self, review: PreflightReview, key: str) -> tuple[bytes, str]:
         sliced = self._slice_file(review, key)
         return await self._open(sliced.file_url), sliced.original_filename or f"{key}.gcode.3mf"
@@ -497,7 +680,7 @@ class PreflightReviewService:
         fea: Optional[list] = None,
         poster: Optional[UploadFile] = None,
     ) -> PreflightReviewVideo:
-        self._check_new_keys([v.key for v in review.videos], [key], "video")
+        self._check_new_keys([v.key for v in review.videos if not v.carried], [key], "video")
         if not (upload.filename or "").lower().endswith(".mp4"):
             raise ReviewError("A simulation video must be an .mp4 file")
         content = await _read_upload(upload, VIDEO_MAX_BYTES)
@@ -512,6 +695,7 @@ class PreflightReviewService:
             if poster_type is None:
                 raise ReviewError("A poster must be a PNG or JPEG image")
         stored = await self._store(content, ".mp4", "video/mp4")
+        await self._drop_carried(review, review.videos, key)
         poster_url = None
         if poster_bytes is not None and poster_type is not None:
             saved = await self._store(poster_bytes, poster_type[1], poster_type[0])
@@ -570,6 +754,7 @@ class PreflightReviewService:
             results=dict(video.results or {}),
             events=list(video.events or []),
             fea=list(video.fea or []),
+            carried=video.carried,
         )
 
     def _video_at(
@@ -936,6 +1121,7 @@ class PreflightReviewService:
             name=part.name,
             submodel_code=part.submodel_code,
             bodies=list(part.bodies or []),
+            carried=part.carried,
         )
 
     @staticmethod
@@ -949,6 +1135,7 @@ class PreflightReviewService:
             sort_order=sliced.sort_order,
             original_filename=sliced.original_filename,
             file_size=sliced.file_size,
+            carried=sliced.carried,
             plates=[
                 PlateResponse(
                     id=p.id,
@@ -1073,6 +1260,7 @@ class PreflightReviewService:
             counts=counts[review.id]["all"] if review.id in counts else StatusCounts(),
             model_code=review.model_code,
             model_name=review.model_name,
+            previous_review_id=review.previous_review_id,
         )
 
     async def vocabulary(self, model_id: uuid.UUID) -> ModelVocabulary:
@@ -1128,8 +1316,17 @@ class PreflightReviewService:
         )
         summary = self._summary(review, counts, people)
         by_kind = counts.get(review.id, {})
+        previous_title = None
+        if review.previous_review_id is not None:
+            previous_title = await self.db.scalar(
+                select(PreflightReview.title).where(
+                    PreflightReview.id == review.previous_review_id,
+                    PreflightReview.tenant_id == self.tenant.id,
+                )
+            )
         return ReviewDetail(
             **summary.model_dump(),
+            previous_review_title=previous_title,
             report_md=review.report_md,
             sim_report_md=review.sim_report_md,
             submodels=list(review.submodels or []),

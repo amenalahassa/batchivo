@@ -31,6 +31,8 @@ export interface ReviewPart {
   name?: string | null
   submodel_code?: string | null
   bodies?: CodedBody[]
+  /** Taken over from the previous review, not published again by this one. */
+  carried?: boolean
 }
 
 export interface CodedBody {
@@ -82,6 +84,8 @@ export interface ReviewSliceFile {
   original_filename: string | null
   file_size: number
   plates: ReviewPlate[]
+  /** Taken over from the previous review, not published again by this one. */
+  carried?: boolean
 }
 
 export interface ReviewAnchor {
@@ -196,6 +200,8 @@ export interface ReviewVideo {
   results: SimResults
   events: SimEvent[]
   fea: FeaRow[]
+  /** Taken over from the previous review, not published again by this one. */
+  carried?: boolean
 }
 
 export interface ReviewEvent {
@@ -249,10 +255,14 @@ export interface ReviewSummary {
   counts: StatusCounts
   model_code?: string | null
   model_name?: string | null
+  /** The review this one took over (its parts, sliced files, videos, codes, sim report). */
+  previous_review_id?: string | null
 }
 
 export interface ReviewDetail extends ReviewSummary {
   report_md: string | null
+  /** The title of the review this one took over, while it exists. */
+  previous_review_title?: string | null
   sim_report_md?: string | null
   submodels?: Submodel[]
   counts_by_kind: Partial<Record<ItemKind, StatusCounts>>

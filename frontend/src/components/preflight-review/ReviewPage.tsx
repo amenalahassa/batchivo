@@ -35,6 +35,8 @@ import {
   timeOnVideo,
   videoKeysOf,
   videoTitle,
+  carriedCounts,
+  carriedText,
 } from './reviewLogic'
 import type { SeekRequest } from './ReviewVideoPlayer'
 import { SimulationView } from './SimulationView'
@@ -58,6 +60,25 @@ import { ModelVocabulary } from './ModelVocabulary'
 const AssemblyView = lazy(() => import('@/components/viewer/ReviewAssemblyView'))
 
 type Tab = 'model' | 'slice' | 'simulation' | 'sketch' | 'vocabulary' | 'report'
+
+/** "Reprend la revue X": the review this one took over, and what it still shows unchanged. */
+function CarriedFrom({ review }: { review: ReviewDetail }) {
+  if (!review.previous_review_id) return null
+  const unchanged = carriedText(carriedCounts(review))
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="carried-from">
+      Reprend la revue{' '}
+      <Link
+        to="/preflight-reviews/$reviewId"
+        params={{ reviewId: review.previous_review_id }}
+        className="font-medium text-foreground hover:underline"
+      >
+        {review.previous_review_title ?? 'précédente'}
+      </Link>
+      {unchanged && <> · {unchanged}</>}
+    </p>
+  )
+}
 
 function Totals({ review }: { review: ReviewDetail }) {
   const plates = review.slice_files.flatMap((f) => f.plates)
@@ -282,6 +303,7 @@ export function ReviewPage({ reviewId }: { reviewId: string }) {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold">{review.title}</h1>
         {review.source_label && <p className="text-sm text-muted-foreground">{review.source_label}</p>}
+        <CarriedFrom review={review} />
         {review.summary && <p className="text-sm">{review.summary}</p>}
         <Totals review={review} />
         {codes.length > 0 && (

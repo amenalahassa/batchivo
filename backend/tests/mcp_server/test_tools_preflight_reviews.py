@@ -82,6 +82,8 @@ async def test_publish_runs_every_step(mock_api, mcp_client, tmp_path):
         result = await client.call_tool("publish_preflight_review", arguments)
     assert result_json(result) == {
         "review_id": REVIEW,
+        "previous_review_id": None,
+        "carried_at_create": {"parts": 0, "slice_files": 0, "videos": 0},
         "parts": 2,
         "meshes_uploaded": 1,
         "slice_files": 1,
@@ -92,11 +94,46 @@ async def test_publish_runs_every_step(mock_api, mcp_client, tmp_path):
     }
     body = json.loads(create.calls[0].request.content)
     assert body["report_md"] == "# Porte-sac" and body["idea_id"] == IDEA
+    assert body["carry_over"] is True and body.get("previous_review_id") is None
     assert [p["key"] for p in body["parts"]] == ["unit_00", "joint"]
     assert "file_path" not in body["parts"][0]
     assert b"unit_00.stl" in mesh.calls[0].request.content
     assert b"supports" in sliced.calls[0].request.content
     assert json.loads(items.calls[0].request.content)["items"][0]["number"] == 1
+
+
+async def test_publish_takes_over_the_previous_review(mock_api, mcp_client):
+    """Only what changed is sent; the API says what the new review carried over."""
+    previous = "78787878-7878-4878-8878-787878787878"
+    create = mock_api.post(BASE).respond(
+        201,
+        json={
+            "id": REVIEW,
+            "previous_review_id": previous,
+            "parts": [{"key": "assemblage", "carried": True}, {"key": "rack", "carried": False}],
+            "slice_files": [{"key": "rack", "carried": True}],
+            "videos": [],
+        },
+    )
+    arguments = {
+        "title": "v2.3",
+        "idea_id": IDEA,
+        "previous_review_id": previous,
+        "parts": [{"key": "rack", "label": "Rack rev B"}],
+    }
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool("publish_preflight_review", arguments)
+    out = result_json(result)
+    assert out["previous_review_id"] == previous
+    assert out["carried_at_create"] == {"parts": 1, "slice_files": 1, "videos": 0}
+    body = json.loads(create.calls[0].request.content)
+    assert body["previous_review_id"] == previous and body["carry_over"] is True
+
+    async with mcp_client(["write"]) as client:
+        await client.call_tool(
+            "publish_preflight_review", {"title": "neuve", "idea_id": IDEA, "carry_over": False}
+        )
+    assert json.loads(create.calls[1].request.content)["carry_over"] is False
 
 
 async def test_publish_names_the_failed_step(mock_api, mcp_client, tmp_path):

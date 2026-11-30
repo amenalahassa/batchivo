@@ -101,6 +101,11 @@ class ReviewCreate(BaseModel):
     model_name: Optional[str] = Field(None, max_length=200)
     submodels: list[SubmodelIn] = Field(default_factory=list, max_length=100)
     parts: list[PartIn] = Field(default_factory=list, max_length=500)
+    # Take over what the previous review had (parts, sliced files, videos, codes,
+    # sim report; never items): by default the newest review of the same idea, or of
+    # the same model when no idea is given; ``previous_review_id`` names another one.
+    carry_over: bool = True
+    previous_review_id: Optional[UUID] = None
 
 
 class ReviewUpdate(BaseModel):
@@ -341,6 +346,7 @@ class PartResponse(BaseModel):
     name: Optional[str] = None
     submodel_code: Optional[str] = None
     bodies: list[dict] = Field(default_factory=list)
+    carried: bool = False
 
 
 class SubmodelResponse(BaseModel):
@@ -374,6 +380,7 @@ class SliceFileResponse(BaseModel):
     original_filename: Optional[str]
     file_size: int
     plates: list[PlateResponse]
+    carried: bool = False
 
 
 class AnchorResponse(BaseModel):
@@ -423,6 +430,7 @@ class VideoResponse(BaseModel):
     results: dict
     events: list[dict]
     fea: list[dict]
+    carried: bool = False
 
 
 class EventResponse(BaseModel):
@@ -476,6 +484,7 @@ class ReviewSummary(BaseModel):
     counts: StatusCounts
     model_code: Optional[str] = None
     model_name: Optional[str] = None
+    previous_review_id: Optional[UUID] = None
 
 
 class ReviewList(BaseModel):
@@ -485,6 +494,8 @@ class ReviewList(BaseModel):
 
 class ReviewDetail(ReviewSummary):
     report_md: Optional[str]
+    # The title of the review this one took over, while it exists.
+    previous_review_title: Optional[str] = None
     sim_report_md: Optional[str] = None
     submodels: list[SubmodelResponse] = Field(default_factory=list)
     counts_by_kind: dict[str, StatusCounts]

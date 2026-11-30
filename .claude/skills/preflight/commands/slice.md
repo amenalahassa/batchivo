@@ -73,6 +73,9 @@ Note le découpage validé dans `slice/slice.md` (pièces, plateaux, orientation
 6. Disposition : nombre d'exemplaires du plan ; affectation AMS selon les bobines chargées (Batchivo).
 7. Écris `slice/` (variantes + `slice.md`). Mode Batchivo : enregistre la configuration retenue
    (temps, poids, températures, couche, remplissage, supports, réglages) pour l'imprimante.
+   Revue Batchivo : publier une nouvelle revue avec **seulement** les `slice_files` (mêmes clés
+   que la revue précédente) ; elle reprend le modèle 3D, l'assemblage, les vidéos et les codes de
+   la dernière revue de l'idée (`kb/review-writing.md`, « Publier une nouvelle revue »).
 
 ## Sortie
 

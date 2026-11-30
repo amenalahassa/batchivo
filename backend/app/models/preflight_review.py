@@ -11,6 +11,12 @@ decision, written in the same transaction by the service.
 Geometry and slicer readings are measurements, not money: floats are the right
 type here. A plate's figures are a reading of its uploaded file, which cannot be
 replaced, so they cannot go stale.
+
+A new review takes over the previous review of its idea or model
+(``previous_review_id``): its parts, sliced files with their plates, videos,
+simulation report and codes, never its items. A row taken over is ``carried``
+and shares its stored files with the row it came from, until the new review
+supplies the same key.
 """
 
 import uuid
@@ -86,6 +92,10 @@ class PreflightReview(Base, UUIDMixin, TimestampMixin):
     created_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # The review this one took over (parts, sliced files, videos, codes, sim report).
+    previous_review_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("preflight_reviews.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     parts: Mapped[list["PreflightReviewPart"]] = relationship(
         back_populates="review",
@@ -141,6 +151,10 @@ class PreflightReviewPart(Base, UUIDMixin, TimestampMixin):
     name: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
     submodel_code: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     bodies: Mapped[list] = mapped_column(_JSON, nullable=False, default=list)
+    # Taken over from the previous review and not supplied again by this one.
+    carried: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     review: Mapped[PreflightReview] = relationship(back_populates="parts")
 
@@ -175,6 +189,10 @@ class PreflightReviewSliceFile(Base, UUIDMixin, TimestampMixin):
     file_url: Mapped[str] = mapped_column(String(500), nullable=False)
     original_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Taken over from the previous review and not supplied again by this one.
+    carried: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     review: Mapped[PreflightReview] = relationship(back_populates="slice_files")
     plates: Mapped[list["PreflightReviewPlate"]] = relationship(
@@ -248,6 +266,10 @@ class PreflightReviewVideo(Base, UUIDMixin, TimestampMixin):
     results: Mapped[dict] = mapped_column(_JSON, nullable=False, default=dict)
     events: Mapped[list] = mapped_column(_JSON, nullable=False, default=list)
     fea: Mapped[list] = mapped_column(_JSON, nullable=False, default=list)
+    # Taken over from the previous review and not supplied again by this one.
+    carried: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     review: Mapped[PreflightReview] = relationship(back_populates="videos")
 
