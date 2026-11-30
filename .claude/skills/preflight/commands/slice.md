@@ -48,11 +48,22 @@ Note le découpage validé dans `slice/slice.md` (pièces, plateaux, orientation
    `curr_bed_type` dans le process (PETG : « Textured PEI Plate »). Les pièces qui ne tiennent
    qu'en diagonale se placent avant la CLI (`--arrange 0`), l'arrangement automatique ne les
    tourne pas ; exemple : `modeling/design/support-chaussures/slice.py`.
+   **Profils** : aplatir avec `scripts/bambu_profiles.py` (héritage + fichiers « template » de
+   Bambu 2.x) puis `check_machine(machine, "A1")` : sans les templates, le G-code de démarrage
+   est le générique (pas de mise à niveau ni de purge de la machine).
 4. Compare **temps, matière, volume de supports** (lus dans le 3MF tranché). Retiens la variante
    la moins coûteuse qui respecte le plan ; explique le choix. Le slicer ne prédit pas la
    résistance : ne le prétends pas.
-5. Disposition : nombre d'exemplaires du plan ; affectation AMS selon les bobines chargées (Batchivo).
-6. Écris `slice/` (variantes + `slice.md`). Mode Batchivo : enregistre la configuration retenue
+5. **Contrôle des plateaux** : `scripts/check_plates.py <*.gcode.3mf> --roles roles.json
+   --variants variants.json --out slice/` lit le G-code réellement produit (bordure, supports,
+   purge), mesure chaque pièce au plateau et applique les règles `plate.*` de `kb/rules.yaml` :
+   pièce haute et étroite sur un plateau mobile, longue pièce PETG sans bordure, fente qui se
+   soude au premier niveau. Il dit aussi si un plateau en diagonale est plein, propose les
+   fusions de plateaux et compare « tout d'un coup » à « éprouvettes → premier exemplaire →
+   série » (matière exposée avant validation). Vérifier dans le G-code qu'une bordure existe :
+   la bordure automatique peut n'en mettre aucune ; `brim_ears` ne sort pas en CLI.
+6. Disposition : nombre d'exemplaires du plan ; affectation AMS selon les bobines chargées (Batchivo).
+7. Écris `slice/` (variantes + `slice.md`). Mode Batchivo : enregistre la configuration retenue
    (temps, poids, températures, couche, remplissage, supports, réglages) pour l'imprimante.
 
 ## Sortie

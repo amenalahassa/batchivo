@@ -11,7 +11,7 @@
   (sans arrangement automatique, qui ne tourne pas les pièces).
 
 Usage : python slice.py [rack|eprouvettes|all] [--only N]
-Sorties : slice/<lot>/plate_NN.stl, plate_NN.gcode.3mf, slice/<lot>/plates.json.
+Sorties : slice/<lot>/plate_NN/<code>.stl (un objet par pièce), plate_NN.gcode.3mf, plates.json.
 """
 
 import argparse
@@ -41,29 +41,17 @@ MARGIN = 6.0                                   # écart entre pièces sur un pla
 P = yaml.safe_load((W / "params.yaml").read_text(encoding="utf-8"))
 SL = P["slice"]
 
-# --- profils aplatis ------------------------------------------------------------------------------
-_index = {}
+# --- profils aplatis (skill preflight : bambu_profiles.py) ---------------------------------------
+sys.path.insert(0, str(ROOT / ".claude" / "skills" / "preflight" / "scripts"))
+import bambu_profiles as bp  # noqa: E402
 
-
-def index():
-    if not _index:
-        for root in (SYSTEM, USER):
-            for f in root.rglob("*.json"):
-                try:
-                    d = json.loads(f.read_text(encoding="utf-8"))
-                except (json.JSONDecodeError, UnicodeDecodeError):
-                    continue
-                if isinstance(d, dict) and "name" in d:
-                    _index[d["name"]] = d
-    return _index
+_idx = {}
 
 
 def flatten(name):
-    d = dict(index()[name])
-    parent = d.pop("inherits", None)
-    base = flatten(parent) if parent else {}
-    base.update(d)
-    return base
+    if not _idx:
+        _idx.update(bp.load_index([SYSTEM, USER]))
+    return bp.flatten(_idx, name)
 
 
 def profiles():
@@ -72,6 +60,7 @@ def profiles():
     machine = flatten("Bambu Lab A1 0.4 nozzle")
     process = flatten("0.20mm Standard @BBL A1 - Calib")
     fil = flatten("Bambu PETG Basic @BBL A1 - Calibrated")
+    bp.check_machine(machine, "A1")          # G-code de démarrage de l'A1, pas le générique
     for d, kind in ((machine, "machine"), (process, "process"), (fil, "filament")):
         d["from"] = "system"
         d.pop("instantiation", None)
@@ -91,6 +80,11 @@ def profiles():
         # barque : 4 parois + 5 couches de fond (plan, solution d'étanchéité)
         "barque": {"wall_loops": "4", "bottom_shell_layers": "5", "top_shell_layers": "5"},
     }
+    # pièces longues en PETG (règle plate.petg.long-walls) : bordure extérieure, largeur du
+    # profil. Les oreilles (brim_ears) ne sortent pas en ligne de commande, même sur des coins
+    # à 90° ; mesuré sur le plateau 20 : bordure complète = 0,74 g pour 2 lattes (1,2 %).
+    for v in ("defaut", "structure", "latte", "barque"):   # tuiles et paniers aussi (> 15 cm)
+        variants[v]["brim_type"] = "outer_only"
     paths = {}
     mp = pdir / "machine.json"
     mp.write_text(json.dumps(machine, indent=1), encoding="utf-8")
@@ -133,37 +127,28 @@ def oriented(mesh, bed_dir):
 
 
 def layout(meshes):
-    """Place les pièces d'un plateau. Pièces longues : en diagonale, côte à côte ; sinon en
-    rangées. Renvoie un maillage unique centré sur le plateau, ou None si ça ne tient pas."""
-    long_ = any(m.extents[0] > BED - 2 * MARGIN for m in meshes)
+    """Pièces longues (qui ne tiennent qu'en diagonale) : placées ici, côte à côte en diagonale,
+    centrées sur le plateau. Renvoie la liste des maillages placés, ou None si ça ne tient pas."""
+    n = len(meshes)
+    widths = [m.extents[1] for m in meshes]
+    off = -(sum(widths) + MARGIN * (n - 1)) / 2
     placed = []
-    if long_:
-        n = len(meshes)
-        widths = [m.extents[1] for m in meshes]
-        off = -(sum(widths) + MARGIN * (n - 1)) / 2
-        for m, w in zip(meshes, widths):
-            mm = m.copy()
-            mm.apply_translation([-mm.extents[0] / 2, off - mm.bounds[0][1], 0])
-            off += w + MARGIN
-            mm.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 4, (0, 0, 1)))
-            placed.append(mm)
-    else:
-        x = y = row_h = 0.0
-        for m in sorted(meshes, key=lambda m: -m.extents[1]):
-            mm = m.copy()
-            if x + mm.extents[0] > BED - 2 * MARGIN:
-                x, y, row_h = 0.0, y + row_h + MARGIN, 0.0
-            mm.apply_translation([x - mm.bounds[0][0], y - mm.bounds[0][1], 0])
-            x += mm.extents[0] + MARGIN
-            row_h = max(row_h, mm.extents[1])
-            placed.append(mm)
-    allm = trimesh.util.concatenate(placed)
-    lo, hi = allm.bounds
-    allm.apply_translation([BED / 2 - (lo[0] + hi[0]) / 2, BED / 2 - (lo[1] + hi[1]) / 2, -lo[2]])
-    lo, hi = allm.bounds
+    for m, w in zip(meshes, widths):
+        mm = m.copy()
+        mm.apply_translation([-mm.extents[0] / 2, off - mm.bounds[0][1], 0])
+        off += w + MARGIN
+        mm.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 4, (0, 0, 1)))
+        placed.append(mm)
+    lo = np.min([m.bounds[0] for m in placed], axis=0)
+    hi = np.max([m.bounds[1] for m in placed], axis=0)
+    t = [BED / 2 - (lo[0] + hi[0]) / 2, BED / 2 - (lo[1] + hi[1]) / 2, -lo[2]]
+    for m in placed:
+        m.apply_translation(t)
+    lo = np.min([m.bounds[0] for m in placed], axis=0)
+    hi = np.max([m.bounds[1] for m in placed], axis=0)
     if lo[0] < 0 or lo[1] < 0 or hi[0] > BED or hi[1] > BED or hi[2] > BED:
         return None
-    return allm
+    return placed
 
 
 # --- lots ----------------------------------------------------------------------------------------
@@ -187,8 +172,16 @@ def rack_plates():
             var = "defaut"
         meshes = [oriented(trimesh.load(EX / f"{x['i']:03d}.stl"), x["bed_dir"]) for x in items]
         plates.append({"n": k + 1, "codes": codes_, "kinds": sorted(kinds), "variant": var,
-                       "meshes": meshes})
+                       "meshes": meshes, "roles": {c: {"kind": x["kind"], "role": ROLE[x["kind"]], "lot": "rack"}
+                                                   for c, x in zip(codes_, items)}})
     return plates
+
+
+# rôle de chaque type de pièce pour le contrôle des plateaux : « fit » = un ajustement à valider
+# (jeu, clip, languette, queue d'aronde), « load » = porte, « none » = ni l'un ni l'autre
+ROLE = {"montant": "fit", "montant haut": "fit", "traverse extérieure": "fit", "traverse milieu": "fit",
+        "barque": "fit", "goujon": "fit", "panier": "fit", "entretoise": "load", "latte": "load",
+        "tuile avant/arrière": "none", "tuile de côté": "none"}
 
 
 def eprouvette_plates():
@@ -196,7 +189,8 @@ def eprouvette_plates():
     meta = json.loads((ed / "eprouvettes.json").read_text(encoding="utf-8"))
     meshes = [oriented(trimesh.load(ed / f"{x['name']}.stl"), x["bed_dir"]) for x in meta]
     return [{"n": 1, "codes": [x["name"] for x in meta], "kinds": ["éprouvettes"],
-             "variant": "structure", "meshes": meshes}]
+             "variant": "structure", "meshes": meshes,
+             "roles": {x["name"]: {"kind": "éprouvette", "role": "fit", "lot": "eprouvettes"} for x in meta}}]
 
 
 def read_3mf_stats(path):
@@ -228,51 +222,52 @@ def run(lot, plates, only=None):
     d = OUT / lot
     d.mkdir(parents=True, exist_ok=True)
     res = []
+    roles, variants = {}, {}
+    for f in ("roles.json", "variants.json"):
+        if only and (d / f).exists():
+            (roles if f == "roles.json" else variants).update(json.loads((d / f).read_text(encoding="utf-8")))
     for pl in plates:
         if only and pl["n"] not in only:
             continue
         long_ = any(m.extents[0] > BED for m in pl["meshes"])   # ne tient qu'en diagonale
-        if not long_:
-            # pièces courtes : Bambu Studio les range (et ouvre un 2e plateau s'il le faut)
-            files = []
-            for k, m in enumerate(pl["meshes"]):
-                f = d / f"plate_{pl['n']:02d}_{k:02d}.stl"
-                m.export(f)
-                files.append(str(f))
-            out3 = d / f"plate_{pl['n']:02d}.gcode.3mf"
-            cmd = [str(BAMBU), "--arrange", "1", "--orient", "0",
-                   "--load-settings", f"{mp};{pp[pl['variant']]}", "--load-filaments", str(fp),
-                   "--slice", "0", "--export-3mf", str(out3)] + files
-            r = subprocess.run(cmd, cwd=d, capture_output=True, text=True, errors="replace", timeout=1800)
-            rj = d / "result.json"
-            err = json.loads(rj.read_text(encoding="utf-8")).get("error_string") if rj.exists() else None
-            st = read_3mf_stats(out3) if out3.exists() else {}
-            res.append({**{k: v for k, v in pl.items() if k != "meshes"}, "returncode": r.returncode,
-                        "file": out3.name if out3.exists() else None, "error": err or None, **st})
-            print(f"plateau {pl['n']:2d} {pl['variant']:9s} {len(pl['codes']):2d} pièces  "
-                  f"{st.get('prediction', 0) / 3600:5.2f} h  {st.get('weight', 0):6.1f} g  "
-                  f"{st.get('n_plates', 0)} plateau(x) rc={r.returncode} {err or ''}", flush=True)
-            continue
-        mesh = layout(pl["meshes"])
-        if mesh is None:
+        meshes = layout(pl["meshes"]) if long_ else pl["meshes"]
+        base = {k: v for k, v in pl.items() if k not in ("meshes", "process_over", "roles")}
+        roles.update(pl.get("roles", {}))
+        variants[f"plate_{pl['n']:02d}.gcode.3mf"] = pl["variant"]
+        if meshes is None:
             print(f"plateau {pl['n']} : ne tient pas", file=sys.stderr)
-            res.append({**{k: v for k, v in pl.items() if k != "meshes"}, "error": "hors plateau"})
+            res.append({**base, "error": "hors plateau"})
             continue
-        stl = d / f"plate_{pl['n']:02d}.stl"
-        mesh.export(stl)
+        # un objet par pièce, nommé par son code (le contrôle des plateaux et les notes s'y fient)
+        sub = d / f"plate_{pl['n']:02d}"
+        sub.mkdir(exist_ok=True)
+        for f in sub.glob("*.stl"):
+            f.unlink()
+        files = []
+        for code, m in zip(pl["codes"], meshes):
+            m.export(sub / f"{code}.stl")
+            files.append(f"plate_{pl['n']:02d}/{code}.stl")
+        proc = pp[pl["variant"]]
+        if pl.get("process_over"):
+            dd = json.loads(proc.read_text(encoding="utf-8"))
+            dd.update({k: str(v) for k, v in pl["process_over"].items()})
+            proc = sub / "process.json"
+            proc.write_text(json.dumps(dd, indent=1), encoding="utf-8")
         out3 = d / f"plate_{pl['n']:02d}.gcode.3mf"
-        cmd = [str(BAMBU), "--arrange", "0", "--orient", "0",
-               "--load-settings", f"{mp};{pp[pl['variant']]}", "--load-filaments", str(fp),
-               "--slice", "0", "--export-3mf", str(out3), str(stl)]
+        cmd = [str(BAMBU), "--arrange", "0" if long_ else "1", "--orient", "0",
+               "--load-settings", f"{mp};{proc}", "--load-filaments", str(fp),
+               "--slice", "0", "--export-3mf", out3.name] + files
         r = subprocess.run(cmd, cwd=d, capture_output=True, text=True, errors="replace", timeout=1800)
         rj = d / "result.json"
         err = json.loads(rj.read_text(encoding="utf-8")).get("error_string") if rj.exists() else None
         st = read_3mf_stats(out3) if out3.exists() else {}
-        res.append({**{k: v for k, v in pl.items() if k != "meshes"}, "returncode": r.returncode,
+        res.append({**base, "process_over": pl.get("process_over") or {}, "returncode": r.returncode,
                     "file": out3.name if out3.exists() else None, "error": err or None, **st})
-        h = st.get("prediction", 0) / 3600
         print(f"plateau {pl['n']:2d} {pl['variant']:9s} {len(pl['codes']):2d} pièces  "
-              f"{h:5.2f} h  {st.get('weight', 0):6.1f} g  rc={r.returncode} {err or ''}", flush=True)
+              f"{st.get('prediction', 0) / 3600:5.2f} h  {st.get('weight', 0):6.1f} g  "
+              f"{st.get('n_plates', 0)} plateau(x) rc={r.returncode} {err or ''}", flush=True)
+    (d / "roles.json").write_text(json.dumps(roles, ensure_ascii=False, indent=1), encoding="utf-8")
+    (d / "variants.json").write_text(json.dumps(variants, ensure_ascii=False, indent=1), encoding="utf-8")
     prev = {}
     pj = d / "plates.json"
     if pj.exists() and only:

@@ -255,3 +255,45 @@ rules:
     sources:
       - {url: "https://www.sovol3d.com/blogs/news/stl-vs-3mf-vs-step-which-3d-file-format-should-you-use-for-fdm-printing", says: "unités"}
       - {url: "https://forum.bambulab.com/t/poor-step-conversion-in-bambu-studio/59632", says: "STEP en basse qualité"}
+
+  # --- Plateaux (check_plates.py) --------------------------------------------------------------
+  - id: plate.bedslinger.tall
+    tags: [plate, adhesion]
+    statement: "Sur une imprimante à plateau mobile en Y (A1), une pièce haute à base étroite oscille et peut se détacher ; une bordure de 5 à 10 mm la tient. Le risque croît avec la hauteur et l'étroitesse de la base, surtout dans la direction Y."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://sparklab.unbc.ca/?p=672", says: "plateau Y de l'A1 : pièces fines et hautes oscillent ; bordure 5–10 mm, écart 0"}
+      - {url: "https://forum.bambulab.com/t/request-adaptive-speed-option-for-a1-a1-mini/113091", says: "oscillation des pièces hautes due au plateau mobile"}
+  - id: plate.brim.height-area
+    tags: [plate, adhesion]
+    statement: "La bordure automatique de Bambu Studio dépend, pièce par pièce, du rapport hauteur / surface au plateau et du matériau ; elle peut ne rien ajouter : vérifier dans le G-code qu'une pièce à risque a bien sa bordure."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://wiki.bambulab.com/en/software/bambu-studio/auto-brim", says: "bordure auto par pièce : plus haute et plus petite empreinte → plus large"}
+      - {url: "https://www.orcaslicer.com/wiki/print_settings/others/others_settings_brim.html", says: "calcul par rapport hauteur / surface et vitesse"}
+  - id: plate.petg.long-walls
+    tags: [plate, warping, petg]
+    statement: "En PETG, les longues lignes droites se contractent en refroidissant et soulèvent les coins des pièces longues ; parade : bordure ou oreilles aux coins, plateau propre, pas de courant d'air."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://forum.prusa3d.com/forum/prusa-core-one-how-do-i-print-this-printing-help/corners-lifting-on-l-shaped-print", says: "longues lignes droites qui se contractent et soulèvent les coins"}
+      - {url: "https://wiki.bambulab.com/en/filament-acc/filament/print-quality/warping-falling-off-collapsing", says: "causes du décollement : plateau sale, colle, température"}
+  - id: plate.first-layer.gap
+    tags: [plate, fit]
+    statement: "La première couche s'écrase et déborde (pied d'éléphant) : une fente plus étroite que le débordement, au contact du plateau, se referme et soude deux parties qui devaient bouger."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://forum.bambulab.com/t/not-flat-bottom/71629", says: "la compensation du pied d'éléphant (~0,15 mm) laisse un écart même à 0"}
+      - {url: "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/", says: "pied d'éléphant au plateau"}
+  - id: plate.first-article
+    tags: [plate, process]
+    statement: "Avant une série, imprimer une éprouvette ou un premier exemplaire de chaque pièce qui s'ajuste ou porte : une erreur de jeu ou de réglage ne se découvre qu'à l'essai, et elle se répète sur toute la série."
+    confidence: low
+    provenance: policy
+    verified: 2026-11
+    sources:
+      - {url: "https://cil.csit.carleton.ca/b/wp-content/uploads/2024/06/Understanding_the_Challenges_of_OpenSCAD_Users_for_3D_Printing.pdf", says: "les ajustements sont une source majeure d'itérations (voir fit.measure-first)"}
