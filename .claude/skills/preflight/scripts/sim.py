@@ -360,13 +360,17 @@ def _payload_xml(p):
 
 
 def pivot_constraint_attrs(cfg):
-    """Raideur des deux ancrages d'un pivot (contraintes `connect`).
+    """Raideur des deux ancrages d'un pivot (contraintes `connect`), réglée par `pivot_stiffness`.
 
-    Les ancrages d'un pivot imprimé sont à 4 ou 8 mm l'un de l'autre : avec la raideur par défaut
-    (solref 0,002, solimp 0,9–0,95), 0,5 mm d'écart suffit à incliner un maillon de plusieurs
-    degrés, et un mécanisme libre (pliage) s'affaisse hors de son plan. On raidit au plus près du
-    pas de temps (solref ≥ 2 pas, sinon MuJoCo est instable).
+    - "soft" (défaut) : solref 0,002. Pour lire des forces : les bras forment des boucles fermées
+      (contraintes redondantes) ; raidis, ils se tirent les uns contre les autres et les forces
+      lues deviennent fausses (700 N au lieu de ~50 sur le porteur).
+    - "stiff" : pour un mécanisme libre dont on veut le mouvement (`plier`). Ancrages à 4–8 mm :
+      avec la souplesse par défaut, 0,5 mm d'écart incline un maillon de plusieurs degrés et le
+      mécanisme s'affaisse hors de son plan. solref ≥ 2,5 pas de temps (stabilité).
     """
+    if cfg.get("pivot_stiffness", "soft") != "stiff":
+        return 'solref="0.002 1"'
     dt = val(cfg.get("timestep_s", 2e-4))
     tc = max(val(cfg.get("pivot_solref_s", 0.0005)), 2.5 * dt)
     return f'solref="{tc:g} 1" solimp="0.99 0.999 0.0001"'

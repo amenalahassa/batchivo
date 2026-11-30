@@ -167,6 +167,9 @@ def test_unlabeled_volumes_flags_revised_parts():
 
 
 def test_pivot_constraint_is_stiff_but_stable():
-    assert sim.pivot_constraint_attrs({"timestep_s": 2e-4}) == 'solref="0.0005 1" solimp="0.99 0.999 0.0001"'
+    # défaut souple : les forces lues dans des boucles fermées restent justes
+    assert sim.pivot_constraint_attrs({"timestep_s": 2e-4}) == 'solref="0.002 1"'
+    stiff = {"timestep_s": 2e-4, "pivot_stiffness": "stiff"}
+    assert sim.pivot_constraint_attrs(stiff) == 'solref="0.0005 1" solimp="0.99 0.999 0.0001"'
     # pas de temps plus grand : la constante de temps suit (≥ 2,5 pas)
-    assert sim.pivot_constraint_attrs({"timestep_s": 1e-3}).startswith('solref="0.0025 1"')
+    assert sim.pivot_constraint_attrs({**stiff, "timestep_s": 1e-3}).startswith('solref="0.0025 1"')
