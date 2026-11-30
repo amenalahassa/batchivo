@@ -44,7 +44,13 @@ Note le découpage validé dans `slice/slice.md` (pièces, plateaux, orientation
    `bambu-studio --arrange 1 --load-settings "machine.json;process.json" --load-filaments
    "filament.json" --slice 0 --export-3mf <variante>.gcode.3mf <modele>`
    La CLI n'écrit rien sur la console : lire `result.json` (dossier courant) pour le code et le
-   message d'erreur. Erreur -61 « Filaments are not compatible with the plate type » : régler
+   message d'erreur. Pas d'arrangement automatique (`--arrange 1` coupe un plateau de grandes
+   pièces en deux) : place les pièces toi-même sur leur ombre réelle, avec la bordure au bord et
+   entre les pièces (exemple : `place` dans `modeling/design/porteur-escalade/slice.py`), puis
+   `--arrange 0`. Fais-le **avant** de proposer le découpage : un plateau qui ne tient pas se dit
+   à l'utilisateur au moment de la validation, pas après. Écart entre pièces hautes à supports
+   arborescents : 20 mm (« G-code conflicts » à 11 mm) ; une couleur : `enable_prime_tower: 0`.
+   Erreur -61 « Filaments are not compatible with the plate type » : régler
    `curr_bed_type` dans le process (PETG : « Textured PEI Plate »). Les pièces qui ne tiennent
    qu'en diagonale se placent avant la CLI (`--arrange 0`), l'arrangement automatique ne les
    tourne pas ; exemple : `modeling/design/support-chaussures/slice.py`.
