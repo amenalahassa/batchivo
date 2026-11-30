@@ -43,6 +43,11 @@ Note le découpage validé dans `slice/slice.md` (pièces, plateaux, orientation
 3. Pour chaque variante :
    `bambu-studio --arrange 1 --load-settings "machine.json;process.json" --load-filaments
    "filament.json" --slice 0 --export-3mf <variante>.gcode.3mf <modele>`
+   La CLI n'écrit rien sur la console : lire `result.json` (dossier courant) pour le code et le
+   message d'erreur. Erreur -61 « Filaments are not compatible with the plate type » : régler
+   `curr_bed_type` dans le process (PETG : « Textured PEI Plate »). Les pièces qui ne tiennent
+   qu'en diagonale se placent avant la CLI (`--arrange 0`), l'arrangement automatique ne les
+   tourne pas ; exemple : `modeling/design/support-chaussures/slice.py`.
 4. Compare **temps, matière, volume de supports** (lus dans le 3MF tranché). Retiens la variante
    la moins coûteuse qui respecte le plan ; explique le choix. Le slicer ne prédit pas la
    résistance : ne le prétends pas.
