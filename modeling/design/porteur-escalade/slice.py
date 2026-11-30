@@ -241,5 +241,39 @@ def main():
     (OUT / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
 
 
+def eprouvettes():
+    """Les éprouvettes (eprouvettes.py) sur un plateau, réglage renforcé : même face posée et
+    mêmes réglages que les pièces dont elles sont découpées."""
+    ed = EX / "eprouvettes"
+    meta = json.loads((ed / "eprouvettes.json").read_text(encoding="utf-8"))
+    mp, fp, pp = profiles()
+    d = OUT / "eprouvettes"
+    d.mkdir(parents=True, exist_ok=True)
+    for f in d.glob("*.stl"):
+        f.unlink()
+    ms = [oriented(trimesh.load_mesh(ed / f"{x['name']}.stl"), bed_dir(x["orientation"])) for x in meta]
+    placed = place(ms)
+    if placed is None:
+        raise SystemExit("éprouvettes : ne tiennent pas sur un plateau")
+    files = []
+    for x, m in zip(meta, placed):
+        m.export(d / f"{x['name']}.stl")
+        files.append(f"{x['name']}.stl")
+    out3 = d / "eprouvettes.gcode.3mf"
+    out3.unlink(missing_ok=True)
+    (d / "result.json").unlink(missing_ok=True)
+    cmd = [str(BAMBU), "--arrange", "0", "--orient", "0", "--load-settings",
+           f"{mp};{pp['renforce']}", "--load-filaments", str(fp), "--slice", "0",
+           "--export-3mf", out3.name] + files
+    subprocess.run(cmd, cwd=d, capture_output=True, timeout=1800)
+    err = json.loads((d / "result.json").read_text(encoding="utf-8")).get("error_string")
+    st = stats(out3) if out3.exists() else {}
+    roles = {x["name"]: {"kind": "éprouvette", "role": "fit", "lot": "eprouvettes"} for x in meta}
+    (d / "roles.json").write_text(json.dumps(roles, ensure_ascii=False, indent=1), encoding="utf-8")
+    (d / "variants.json").write_text(json.dumps({out3.name: "renforce"}), encoding="utf-8")
+    print(f"éprouvettes : {st.get('prediction', 0) / 3600:.2f} h, {st.get('weight', 0):.1f} g, "
+          f"{st.get('n_plates', 0)} plateau(x) — {err}")
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(eprouvettes() if sys.argv[1:] == ["eprouvettes"] else main())
