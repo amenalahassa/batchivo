@@ -39,7 +39,10 @@ DEFAULT_POLICY = {
     "long_wall_mm": 150.0,      # longueur de base au-delà de laquelle les coins PETG se soulèvent
     "fuse_gap_mm": 0.5,         # fente de première couche qui peut se refermer
     "brim_search_mm": 12.0,
-    "part_gap_mm": 6.0,         # écart entre pièces côte à côte (comme MARGIN du tranchage)     # rayon de recherche d'une bordure autour d'une pièce
+    "part_gap_mm": 6.0,
+    "edge_mm": 1.0,
+    "top_min_mm": 0.5,          # slice.top.thickness (Simplify3D : dessus plein ≥ 0,5 mm)
+    "calibrated_marks": ["calib"],   # un profil de filament étalonné porte ce mot (atelier)             # marge au bord du plateau pour le rangement en diagonale         # écart entre pièces côte à côte (comme MARGIN du tranchage)     # rayon de recherche d'une bordure autour d'une pièce
     "bed_axis_moving": "y",
     "bed_mm": [256, 256],
 }
@@ -129,7 +132,52 @@ def read_3mf(path: Path) -> dict:
     pj = next((json.loads(z.read(n)) for n in names if re.fullmatch(r"Metadata/plate_\d+\.json", n)), {})
     info = z.read("Metadata/slice_info.config").decode("utf-8", "replace") if \
         "Metadata/slice_info.config" in names else ""
-    return {"objects": out, "gcode": gcode, "plate": pj, "slice_info": info}
+    try:
+        cfg = json.loads(z.read("Metadata/project_settings.config")) if             "Metadata/project_settings.config" in names else {}
+    except json.JSONDecodeError:
+        cfg = {}
+    return {"objects": out, "gcode": gcode, "plate": pj, "slice_info": info, "settings": cfg}
+
+
+def _first(v):
+    return v[0] if isinstance(v, list) and v else v
+
+
+def settings_checks(cfg: dict, policy: dict) -> tuple[list[dict], dict]:
+    """Réglages du tranchage lus dans le 3MF : épaisseur du dessus (slice.top.thickness),
+    ralentissement des couches courtes (slice.min-layer-time), profil de filament étalonné
+    (print.calibration)."""
+    flags, info = [], {}
+    if not cfg:
+        return flags, info
+    try:
+        lh = float(_first(cfg.get("layer_height", 0)) or 0)
+        top = max(int(_first(cfg.get("top_shell_layers", 0)) or 0) * lh,
+                  float(_first(cfg.get("top_shell_thickness", 0)) or 0))
+    except (TypeError, ValueError):
+        top = None
+    info["top_mm"] = round(top, 2) if top is not None else None
+    if top is not None and top < policy["top_min_mm"]:
+        flags.append({"rule": "slice.top.thickness", "severity": "attention", "object": "plateau",
+                      "measured": f"dessus de {top:.2f} mm", "fix": f"au moins {policy['top_min_mm']} mm "
+                      "(plus de couches du dessus, ou plus de remplissage)"})
+    cool = str(_first(cfg.get("slow_down_for_layer_cooling", "1")))
+    lt = _first(cfg.get("slow_down_layer_time", ""))
+    info["min_layer_time_s"] = lt
+    if cool in ("0", "false") or str(lt) in ("0", ""):
+        flags.append({"rule": "slice.min-layer-time", "severity": "attention", "object": "plateau",
+                      "measured": f"ralentissement {'désactivé' if cool in ('0', 'false') else 'à 0 s'}",
+                      "fix": "activer le ralentissement des couches courtes, ou imprimer plusieurs exemplaires"})
+    fil = str(_first(cfg.get("filament_settings_id", "")))
+    info.update({"filament": fil, "flow_ratio": _first(cfg.get("filament_flow_ratio")),
+                 "pressure_advance": _first(cfg.get("pressure_advance")) if
+                 str(_first(cfg.get("enable_pressure_advance", "0"))) == "1" else None})
+    marks = policy.get("calibrated_marks") or []
+    if marks and not any(k.lower() in fil.lower() for k in marks):
+        flags.append({"rule": "print.calibration", "severity": "attention", "object": "plateau",
+                      "measured": f"filament « {fil} » sans marque d'étalonnage",
+                      "fix": "étalonner (débit, température, rétraction) ou choisir le profil étalonné"})
+    return flags, info
 
 
 # ------------------------------------------------------------------------------------- G-code
@@ -291,24 +339,70 @@ def check_plate(path: Path, policy: dict, roles: dict, material: str = "PETG") -
         objs.append({"name": name, **role, **met, "brim": brim_ok,
                      "bbox_xy": [round(x, 1) for x in b], "flags": f})
         flags += [{**x, "object": name} for x in f]
+    sflags, sinfo = settings_checks(d.get("settings") or {}, policy)
+    flags += sflags
     waste = sum(use["waste_g"].values())
-    diag = diagonal_room(objs, bed, policy.get("part_gap_mm", 6.0))
-    return {"diagonal": diag,"file": path.name, "time_h": round(sum(pred) / 3600, 2), "grams": use["total_g"],
+    diag = diagonal_room(objs, _usable(policy), policy.get("part_gap_mm", 6.0))
+    return {"diagonal": diag, "settings": sinfo,"file": path.name, "time_h": round(sum(pred) / 3600, 2), "grams": use["total_g"],
             "waste_g": use["waste_g"], "waste_pct": round(100 * waste / use["total_g"], 1) if use["total_g"] else 0,
             "fill_pct": round(100 * foot / (bed[0] * bed[1]), 1), "objects": objs, "flags": flags,
             "by_feature_g": use["by_feature_g"]}
 
 
+def _usable(policy: dict) -> list[float]:
+    return [b - 2 * policy.get("edge_mm", 1.0) for b in policy["bed_mm"]]
+
+
 def diagonal_room(objs: list[dict], bed, gap: float) -> dict | None:
-    """Pièces plus longues que le plateau, posées côte à côte à 45° : un rectangle L × W tient
-    si (L + W) / √2 ≤ côté. Renvoie la place restante et si une pièce de plus tiendrait."""
+    """Pièces plus longues que le plateau, rangées en bandes parallèles à la diagonale
+    (pack_diagonal) : le plateau tient-il, et une pièce de plus de la même taille ?"""
+    import pack_diagonal as pd
+
     lo = [o.get("footprint_long_mm", o["base_long_mm"]) for o in objs]
     sh = [o.get("footprint_short_mm", o["base_short_mm"]) for o in objs]
     if not objs or max(lo) <= min(bed):
         return None
-    room = min(bed) * math.sqrt(2) - max(lo) - sum(sh) - gap * (len(objs) - 1)
-    w1 = max(sh)
-    return {"room_mm": round(room, 1), "one_more_fits": room >= w1 + gap}
+    side = min(bed)
+    parts = [{"id": str(k), "L": L, "W": W} for k, (L, W) in enumerate(zip(lo, sh))]
+    try:
+        pl = pd.pack(parts, side, gap)
+    except ValueError:
+        return {"fits": False, "one_more_fits": False}
+    k = max(range(len(parts)), key=lambda i: lo[i])
+    more = pd.fits_all(pl, [dict(parts[k], id="+")], side, gap) is not None if len(pl) == 1 else False
+    return {"fits": len(pl) == 1, "one_more_fits": more}
+
+
+def repack_estimate(plates: list[dict], bed, gap: float) -> list[dict]:
+    """Par réglage (variante) : nombre de plateaux actuel et nombre minimal trouvé en rangeant
+    en diagonale les pièces longues et en versant les plateaux « droits » dans les coins."""
+    import pack_diagonal as pd
+
+    side, out = min(bed), []
+    for v in sorted({p.get("variant") or "" for p in plates}):
+        same = [p for p in plates if (p.get("variant") or "") == v      # éprouvettes : à part
+                and not any(o.get("lot") == "eprouvettes" for o in p["objects"])]
+        diag = [p for p in same if p.get("diagonal")]
+        if not diag:
+            continue
+
+        def parts(ps):
+            return [{"id": f"{p['file']}:{k}", "L": o.get("footprint_long_mm", o["base_long_mm"]),
+                     "W": o.get("footprint_short_mm", o["base_short_mm"])}
+                    for p in ps for k, o in enumerate(p["objects"])]
+        try:
+            packed = pd.pack(parts(diag), side, gap)
+        except ValueError:
+            continue
+        kept = 0
+        for p in sorted([p for p in same if p not in diag], key=lambda p: len(p["objects"])):
+            t = pd.fits_all(packed, parts([p]), side, gap)
+            if t is None:
+                kept += 1
+            else:
+                packed = t
+        out.append({"variant": v, "plates_now": len(same), "plates_min": len(packed) + kept})
+    return out
 
 
 # ------------------------------------------------------------------------------------ ensemble
@@ -387,13 +481,18 @@ def report(plates: list[dict], pl: dict, policy: dict) -> str:
     L.append(f"| Par étapes (total exposé) | | | | {pe['grams_before_validation']} g |")
     diag = [p for p in plates if p.get("diagonal")]
     if diag:
-        L += ["", "## Plateaux en diagonale", "", "Pièces plus longues que le plateau, posées à 45° : "
-              "(L + largeurs) / √2 ≤ côté du plateau.", "",
-              "| Plateau | Pièces | Place restante | Une pièce de plus ? |", "|---|---|---|---|"]
+        L += ["", "## Plateaux en diagonale", "",
+              "Pièces plus longues que le plateau, en bandes parallèles à la diagonale : une bande à la "
+              "distance b de la diagonale accepte une longueur S·√2 − 2b (les courtes vont dans les coins).",
+              "", "| Plateau | Pièces | Tient | Une pièce de plus ? |", "|---|---|---|---|"]
         for p in diag:
             d = p["diagonal"]
-            L.append(f"| {p['file']} | {len(p['objects'])} | {d['room_mm']} mm | "
+            L.append(f"| {p['file']} | {len(p['objects'])} | {'oui' if d['fits'] else 'NON'} | "
                      f"{'oui' if d['one_more_fits'] else 'non (plein)'} |")
+    if pl.get("repack"):
+        L += ["", "## Nombre de plateaux par réglage", "", "| Réglage | Plateaux | Minimum trouvé |", "|---|---|---|"]
+        for r in pl["repack"]:
+            L.append(f"| {r['variant']} | {r['plates_now']} | {r['plates_min']} |")
     if pl["merge"]:
         L += ["", "## Plateaux à fusionner", "", "| Plateaux | Remplissage cumulé | Purge économisée |", "|---|---|---|"]
         for m in pl["merge"][:10]:
@@ -431,6 +530,7 @@ def main(argv=None) -> int:
         print(f"{f.name}: {p['time_h']} h, {p['grams']} g, pertes {p['waste_g']}, {len(p['flags'])} alerte(s)",
               flush=True)
     pl = plan(plates)
+    pl["repack"] = repack_estimate(plates, _usable(pol), pol.get("part_gap_mm", 6.0))
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "check_plates.json").write_text(json.dumps({"policy": pol, "plates": plates, "plan": pl},
                                                         ensure_ascii=False, indent=1), encoding="utf-8")

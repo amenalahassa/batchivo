@@ -61,7 +61,15 @@ Note le découpage validé dans `slice/slice.md` (pièces, plateaux, orientation
    soude au premier niveau. Il dit aussi si un plateau en diagonale est plein, propose les
    fusions de plateaux et compare « tout d'un coup » à « éprouvettes → premier exemplaire →
    série » (matière exposée avant validation). Vérifier dans le G-code qu'une bordure existe :
-   la bordure automatique peut n'en mettre aucune ; `brim_ears` ne sort pas en CLI.
+   la bordure automatique peut n'en mettre aucune ; `brim_ears` ne sort pas en CLI. Il lit aussi
+   les réglages du 3MF : dessus plein ≥ 0,5 mm (`slice.top.thickness`), ralentissement des
+   couches courtes actif (`slice.min-layer-time`), profil de filament étalonné
+   (`print.calibration`, policy `calibrated_marks`).
+   **Moins de plateaux** : les pièces plus longues que le plateau se rangent en bandes parallèles
+   à la diagonale (`scripts/pack_diagonal.py`) : une bande à la distance b de la diagonale
+   accepte une longueur S·√2 − 2b, donc les pièces courtes vont dans les coins. Verser les
+   plateaux « droits » de même réglage dans ces coins ; `check_plates` donne le minimum trouvé
+   par réglage (« Nombre de plateaux par réglage »).
 6. Disposition : nombre d'exemplaires du plan ; affectation AMS selon les bobines chargées (Batchivo).
 7. Écris `slice/` (variantes + `slice.md`). Mode Batchivo : enregistre la configuration retenue
    (temps, poids, températures, couche, remplissage, supports, réglages) pour l'imprimante.

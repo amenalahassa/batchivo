@@ -297,3 +297,71 @@ rules:
     verified: 2026-11
     sources:
       - {url: "https://cil.csit.carleton.ca/b/wp-content/uploads/2024/06/Understanding_the_Challenges_of_OpenSCAD_Users_for_3D_Printing.pdf", says: "les ajustements sont une source majeure d'itérations (voir fit.measure-first)"}
+  - id: dfam.feature.min-xy
+    tags: [design, check]
+    statement: "Un détail plus fin que 0,5 mm dans le plan (X-Y) ne s'imprime pas avec une buse de 0,4 ; viser au moins deux largeurs de ligne. Mesuré au contrôle (check_parts : thin_features)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://core-electronics.com.au/guides/designing-fdm-printed-parts-for-manufacture/", says: "plus petit détail X-Y : 0,5 mm"}
+      - {url: "https://www.xometry.com/resources/3d-printing/mini-guide-fdm-3d-printing/", says: "détails ≥ 2 × la largeur de ligne ; nervures ≥ 1,5 mm"}
+  - id: dfam.pin.min
+    tags: [design, check, strength]
+    statement: "Un plot ou picot isolé de moins de 5 mm n'a que des parois (pas de remplissage) et casse facilement ; sous 2 mm, l'éviter. Ajouter un congé à la base. Mesuré au contrôle (check_parts : thin_features → posts)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/", says: "picots < 5 mm : parois seules, fragiles ; congé à la base"}
+      - {url: "https://www.stratasys.com/siteassets/sdm/content---website-storage/design-guides/dg_sdm_fdm_0725a.pdf", says: "éviter les plots < 0,08 po (2 mm) et les trous taraudés < 0,15 po (3,8 mm)"}
+  - id: dfam.text.min
+    tags: [design]
+    statement: "Texte en relief ou gravé : épaisseur ou profondeur d'au moins 1 mm, hauteur des lettres 1,2 à 1,5 mm au minimum ; police grasse à chasse fixe. À vérifier à la conception (pas de mesure automatique)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.xometry.com/resources/3d-printing/mini-guide-fdm-3d-printing/", says: "texte en relief ≥ 1 mm ; hauteur ≥ 1 mm, 1,2–1,5 mm conseillé ; gravé : mêmes limites"}
+      - {url: "https://www.stratasys.com/siteassets/sdm/content---website-storage/design-guides/dg_sdm_fdm_0725a.pdf", says: "police grasse à chasse fixe, 24 pt ou plus"}
+  - id: dfam.fillet.stress
+    tags: [design, strength]
+    statement: "Un angle intérieur vif concentre l'effort ; un congé ou un chanfrein le répartit. Un angle ne peut de toute façon pas être plus vif que le rayon de la buse. Aucune source ne donne de rayon minimal pour les angles verticaux : rayon à choisir par calcul ou essai [À PRÉCISER]."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://ultimaker.com/wp-content/uploads/2024/06/How-to-design-for-FFF-1.pdf", says: "congés ou chanfreins dans les zones sollicitées ; angle ≥ rayon de buse"}
+      - {url: "https://www.stratasys.com/siteassets/sdm/content---website-storage/design-guides/dg_sdm_fdm_0725a.pdf", says: "les congés réduisent la concentration de contraintes"}
+  - id: slice.top.thickness
+    tags: [slice, check]
+    statement: "Le dessus plein doit faire au moins 0,5 mm, sinon des trous ou des bosses apparaissent au-dessus du remplissage ; s'ils persistent, passer de 3 à 5 couches ou augmenter le remplissage. Mesuré au tranchage (check_plates : réglages du 3MF)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.simplify3d.com/resources/print-quality-troubleshooting/gaps-in-top-layers/", says: "dessus plein ≥ 0,5 mm ; 3 → 5 couches ; remplissage 30 → 50 %"}
+  - id: slice.min-layer-time
+    tags: [slice, check, cooling]
+    statement: "Une petite couche imprimée trop vite n'a pas le temps de refroidir et s'affaisse : garder le ralentissement des couches courtes actif (temps minimal par couche), ou imprimer plusieurs exemplaires à la fois. Vérifié au tranchage (check_plates)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.simplify3d.com/resources/print-quality-troubleshooting/overheating/", says: "temps minimal par couche (ex. 15 s), plus de ventilation, plusieurs exemplaires"}
+      - {url: "https://ultimaker.com/wp-content/uploads/2024/06/How-to-design-for-FFF-1.pdf", says: "laisser refroidir les petits détails : plus lent ou buse plus fine"}
+  - id: print.calibration
+    tags: [print, process]
+    statement: "Avant une production, l'imprimante et le filament doivent être étalonnés dans l'ordre : cadre, PID, pas de l'extrudeur, première couche, débit, température et rétraction, accélération, avance de pression (pressure advance). Vérifié au tranchage : le profil de filament doit être le profil étalonné (check_plates, policy calibrated_marks)."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://teachingtechyt.github.io/calibration.html", says: "ordre des étalonnages ; cube à paroi simple pour le débit ; tours de température et de rétraction"}
+  - id: print.stringing.travel
+    tags: [print, quality]
+    statement: "Les fils entre pièces viennent des longs déplacements à vide au-dessus du vide : rétraction réglée (0,5 à 2 mm en extrusion directe), température un peu plus basse ; sur un plateau chargé, des pièces rapprochées réduisent les déplacements."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.simplify3d.com/resources/print-quality-troubleshooting/stringing-or-oozing/", says: "rétraction 0,5–2,0 mm en direct ; −5 à −10 °C ; longs déplacements à vide"}
+  - id: print.layer-shift
+    tags: [print, quality]
+    statement: "Un décalage de couches vient d'une vitesse ou accélération trop haute, de courroies ou de poulies desserrées ; pièce haute sur plateau mobile : réduire la vitesse plutôt que de compter sur la chance."
+    confidence: medium
+    verified: 2026-11
+    sources:
+      - {url: "https://www.simplify3d.com/resources/print-quality-troubleshooting/layer-shifting/", says: "vitesse −50 %, courroies, vis de poulie, moteurs qui chauffent"}

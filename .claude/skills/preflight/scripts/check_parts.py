@@ -12,6 +12,8 @@ Pour chaque solide du STEP (codes de codes.yaml) :
   (dfam.hole.vertical-undersize) dans l'orientation retenue ;
 - chanfrein au plateau (dfam.chamfer.bed) : arêtes du contact plateau tenues par une paroi
   verticale ;
+- détails fins (dfam.feature.min-xy, < 0,5 mm dans le plan) et plots isolés fragiles
+  (dfam.pin.min), sur des coupes horizontales, s'ils durent au moins 2 mm de haut ;
 puis, sur l'assemblage : interférences et jeux entre pièces voisines, et répartition des pièces
 par plateau.
 
@@ -185,6 +187,73 @@ def bed_chamfer(m) -> dict:
 
 # ---------------------------------------------------------------- trous (CAO)
 
+def thin_features(m, xy_min: float = 0.5, post_min: float = 2.0, post_weak: float = 5.0,
+                  persist_mm: float = 2.0, step: float = 0.4) -> dict:
+    """Détails trop fins dans le plan (dfam.feature.min-xy : < 0,5 mm ne s'imprime pas) et
+    plots isolés fragiles (dfam.pin.min : < 2 mm à éviter, < 5 mm = parois seules), sur des coupes
+    horizontales dans l'orientation d'impression. Seul ce qui dure au moins `persist_mm` de
+    hauteur au même endroit compte : un sommet de toit, un chanfrein ou une face inclinée donnent
+    des tranches fines sur une ou deux couches seulement, ce n'est pas un défaut."""
+    from shapely.affinity import affine_transform
+    from shapely.geometry import Polygon
+
+    z0, z1 = float(m.bounds[0][2]), float(m.bounds[1][2])
+    if z1 - z0 <= 0.2:
+        return {"fins": [], "posts": []}
+    zs = np.arange(z0 + step / 2, z1, step)
+    if len(zs) > 400:
+        zs = np.linspace(z0 + step / 2, z1 - step / 2, 400)
+    dz = float(zs[1] - zs[0]) if len(zs) > 1 else step
+    fins: dict = {}
+    posts: dict = {}
+
+    def to3(g, T):
+        c = affine_transform(g.centroid, [T[0, 0], T[0, 1], T[1, 0], T[1, 1], T[0, 3], T[1, 3]])
+        return round(c.x), round(c.y), c
+
+    for z in zs:
+        sec = m.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
+        if sec is None:
+            continue
+        p2, T = sec.to_2D()
+        for poly in p2.polygons_full:
+            if not isinstance(poly, Polygon) or poly.area < 1e-3:
+                continue
+            rest = poly.difference(poly.buffer(-xy_min / 2).buffer(xy_min / 2))
+            for g in getattr(rest, "geoms", [rest]):
+                if g.area >= xy_min ** 2:               # au-delà de l'arrondi d'un angle
+                    kx, ky, c = to3(g, T)
+                    f = fins.setdefault((kx, ky), {"xy": [round(c.x, 1), round(c.y, 1)], "zs": [],
+                                                   "area_mm2": 0.0})
+                    f["zs"].append(float(z - z0))
+                    f["area_mm2"] = max(f["area_mm2"], round(float(g.area), 2))
+            r = poly.minimum_rotated_rectangle
+            xs, ys = r.exterior.coords.xy
+            e = sorted(float(np.hypot(xs[k + 1] - xs[k], ys[k + 1] - ys[k])) for k in range(4))
+            if e[-1] < post_weak:
+                kx, ky, c = to3(poly, T)
+                q = posts.setdefault((kx, ky), {"xy": [round(c.x, 1), round(c.y, 1)], "zs": [],
+                                                "short_mm": e[0], "long_mm": e[-1]})
+                q["zs"].append(float(z - z0))
+                q["short_mm"], q["long_mm"] = min(q["short_mm"], e[0]), max(q["long_mm"], e[-1])
+
+    def lasting(d):
+        out = []
+        for v in d.values():
+            h = (len(v.pop("zs")) * dz) if v.get("zs") else 0.0
+            if h >= persist_mm:
+                out.append({**v, "height_mm": round(h, 1)})
+        return out
+
+    fl = lasting(fins)
+    pl = lasting(posts)
+    for q in pl:
+        q["short_mm"], q["long_mm"] = round(q["short_mm"], 2), round(q["long_mm"], 2)
+        q["severity"] = "attention" if q["short_mm"] < post_min else "info"
+    return {"fins": sorted(fl, key=lambda x: -x["area_mm2"])[:10],
+            "posts": sorted(pl, key=lambda x: x["short_mm"])[:10]}
+
+
 def holes(solid, R: np.ndarray, rmax: float = 6.0) -> list[dict]:
     """Trous cylindriques (faces cylindriques concaves) de rayon ≤ rmax, axe dans l'orientation."""
     from build123d import GeomType
@@ -345,6 +414,7 @@ def main() -> None:
             "walls": wall_findings(th, args.line),
             "holes": holes(s, R),
             "bed_chamfer": bed_chamfer(m),
+            "thin": thin_features(m),
         })
         print(f"{code:8s} {best['dir']:3s} support {best['support_mm2']:8.0f} mm² "
               f"ponts>5 {len(bridge):2d} paroi p5 {parts[-1]['walls'].get('p5_mm')}")

@@ -119,3 +119,29 @@ def test_pack_plates_splits_when_full():
     plates = cp.pack_plates(parts, (256, 256, 256))
     assert sorted(len(p) for p in plates) == [1, 2]
     assert sum(len(p) for p in plates) == 3
+
+
+def test_thin_features_finds_fin_and_post():
+    import trimesh
+
+    base = trimesh.creation.box((40, 40, 4))
+    base.apply_translation([0, 0, 2])
+    fin = trimesh.creation.box((20, 0.3, 6))        # nervure de 0,3 mm : trop fine
+    fin.apply_translation([0, 10, 7])
+    post = trimesh.creation.cylinder(radius=0.75, height=8, sections=24)   # plot de 1,5 mm
+    post.apply_translation([-10, -10, 8])
+    m = trimesh.util.concatenate([base, fin, post])
+    r = cp.thin_features(m)
+    assert r["fins"] and r["fins"][0]["height_mm"] >= 2
+    assert r["posts"] and r["posts"][0]["severity"] == "attention"
+    assert r["posts"][0]["short_mm"] == pytest.approx(1.5, abs=0.1)
+
+
+def test_thin_features_ignores_roof_apex_and_corners():
+    import trimesh
+
+    # prisme « maison » couché : toit à 45°, sommet fin sur une couche seulement
+    pts = [(x, y, z) for x in (0, 30) for (y, z) in ((0, 0), (8, 0), (8, 6), (4, 10), (0, 6))]
+    roof = trimesh.convex.convex_hull(np.array(pts, float))
+    r = cp.thin_features(roof)
+    assert r["fins"] == [] and r["posts"] == []

@@ -109,8 +109,28 @@ def test_merge_candidates_same_variant_low_fill():
 
 def test_diagonal_room_two_slats_full_three_do_not_fit():
     lat = {"base_long_mm": 296.0, "base_short_mm": 20.0}
-    d = cp.diagonal_room([lat, lat], [256, 256], 6.0)
-    assert d["room_mm"] == pytest.approx(256 * 2 ** 0.5 - 296 - 46, abs=0.1)
-    assert d["one_more_fits"] is False
-    assert cp.diagonal_room([{"base_long_mm": 100.0, "base_short_mm": 20.0}], [256, 256], 6.0) is None
-    assert cp.diagonal_room([{"base_long_mm": 280.0, "base_short_mm": 20.0}], [256, 256], 6.0)["one_more_fits"]
+    d = cp.diagonal_room([lat, lat], [254, 254], 6.0)
+    assert d["fits"] and d["one_more_fits"] is False
+    assert cp.diagonal_room([{"base_long_mm": 100.0, "base_short_mm": 20.0}], [254, 254], 6.0) is None
+
+
+def test_repack_estimate_moves_small_plate_into_corners():
+    def obj(L, W):
+        return {"footprint_long_mm": L, "footprint_short_mm": W, "base_long_mm": L, "base_short_mm": W}
+    plates = [{"file": "a", "variant": "s", "diagonal": {"fits": True}, "objects": [obj(332, 21.8)]},
+              {"file": "b", "variant": "s", "diagonal": None, "objects": [obj(72, 20)] * 6}]
+    r = cp.repack_estimate(plates, [254, 254], 6.0)
+    assert r == [{"variant": "s", "plates_now": 2, "plates_min": 1}]
+
+
+def test_settings_checks_top_cooling_calibration():
+    pol = dict(cp.DEFAULT_POLICY)
+    ok = {"layer_height": "0.2", "top_shell_layers": "5", "top_shell_thickness": "1",
+          "slow_down_for_layer_cooling": ["1"], "slow_down_layer_time": ["12"],
+          "filament_settings_id": ["PETG - Calibrated"]}
+    f, info = cp.settings_checks(ok, pol)
+    assert f == [] and info["top_mm"] == 1.0
+    bad = dict(ok, top_shell_layers="2", top_shell_thickness="0", slow_down_for_layer_cooling=["0"],
+               filament_settings_id=["Generic PETG"])
+    rules = {x["rule"] for x in cp.settings_checks(bad, pol)[0]}
+    assert rules == {"slice.top.thickness", "slice.min-layer-time", "print.calibration"}

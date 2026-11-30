@@ -46,6 +46,8 @@ Les contrôles et leurs règles :
 | Ponts | `dfam.bridge.max` |
 | Trous horizontaux en goutte ; trous verticaux petits sous-dimensionnés | `dfam.hole.*` |
 | Chanfrein au plateau (pied d'éléphant) | `dfam.chamfer.bed` |
+| Détails < 0,5 mm dans le plan ; plots isolés < 2 mm (à éviter) ou < 5 mm (parois seules), qui durent ≥ 2 mm de haut | `dfam.feature.min-xy`, `dfam.pin.min` |
+| Texte en relief ou gravé ; angles intérieurs vifs des pièces qui portent (revue de la CAO, pas de mesure) | `dfam.text.min`, `dfam.fillet.stress` |
 | Jeux entre corps nommés `fit-*` contre le plan | `fit.*` |
 | Section critique contre la section du calcul de marge | `str.*` |
 | Direction de la charge contre l'axe Z d'impression | `str.anisotropy.hook` |

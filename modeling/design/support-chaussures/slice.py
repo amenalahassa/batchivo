@@ -7,8 +7,9 @@
 - Variantes de process, par type de plateau (params.yaml → slice) :
   structure (montants, traverses, entretoises, goujons), latte, barque, défaut (tuiles, panier).
 - Pièces orientées par leur face posée (pieces.json → bed_dir, imposée par le plan), groupées en
-  plateaux comme check/check.json ; les pièces longues sont posées en diagonale et placées ici
-  (sans arrangement automatique, qui ne tourne pas les pièces).
+  plateaux comme check/check.json, puis re-rangées (repack) : les pièces plus longues que le
+  plateau en bandes parallèles à la diagonale (skill : pack_diagonal.py), les plateaux « droits »
+  de même réglage versés dans les coins s'ils y tiennent. Placement fait ici (arrange 0).
 
 Usage : python slice.py [rack|eprouvettes|all] [--only N]
 Sorties : slice/<lot>/plate_NN/<code>.stl (un objet par pièce), plate_NN.gcode.3mf, plates.json.
@@ -44,6 +45,9 @@ SL = P["slice"]
 # --- profils aplatis (skill preflight : bambu_profiles.py) ---------------------------------------
 sys.path.insert(0, str(ROOT / ".claude" / "skills" / "preflight" / "scripts"))
 import bambu_profiles as bp  # noqa: E402
+import pack_diagonal as pd  # noqa: E402
+
+EDGE = 1.0                                     # marge au bord du plateau (rangement en diagonale)
 
 _idx = {}
 
@@ -177,6 +181,65 @@ def rack_plates():
     return plates
 
 
+def repack(plates):
+    """Moins de plateaux (pack_diagonal) : par variante, les pièces des plateaux en diagonale sont
+    re-rangées en bandes parallèles à la diagonale (les courtes loin d'elle, dans les coins), puis
+    on y verse en entier chaque plateau « droit » de la même variante qui y tient encore."""
+    side = BED - 2 * EDGE
+    out, done = [], set()
+    for pl in plates:
+        v = pl["variant"]
+        if v in done:
+            continue
+        same = [p for p in plates if p["variant"] == v]
+        diag = [p for p in same if any(m.extents[0] > BED for m in p["meshes"])]
+        if not diag:
+            out.append(pl)
+            continue
+        done.add(v)
+        info = {}
+        def parts(ps):
+            res = []
+            for p in ps:
+                for c, m in zip(p["codes"], p["meshes"]):
+                    info[c] = (m, p["roles"][c], p["kinds"])
+                    res.append({"id": c, "L": float(m.extents[0]), "W": float(m.extents[1])})
+            return res
+        packed = pd.pack(parts(diag), side, MARGIN)
+        rest = []
+        for p in sorted([p for p in same if p not in diag], key=lambda p: len(p["codes"])):
+            trial = pd.fits_all(packed, parts([p]), side, MARGIN)
+            if trial is None:
+                rest.append(p)
+            else:
+                packed = trial
+        for p in same:
+            if p in rest:
+                out.append(p)
+        for plate in packed:
+            codes_ = [x["id"] for s_ in plate for x in s_["parts"]]
+            poses = pd.place(plate, side, MARGIN, offset=EDGE)
+            out.append({"codes": codes_, "variant": v, "meshes": [info[c][0] for c in codes_],
+                        "kinds": sorted({k for c in codes_ for k in info[c][2]}),
+                        "roles": {c: info[c][1] for c in codes_}, "poses": [poses[c] for c in codes_]})
+    for k, p in enumerate(out):
+        p["n"] = k + 1
+    return out
+
+
+def posed(meshes, poses):
+    """Maillages couchés (long côté sur X) tournés et centrés sur leur pose (x, y, angle)."""
+    res = []
+    for m, (x, y, a) in zip(meshes, poses):
+        mm = m.copy()
+        c = (mm.bounds[0] + mm.bounds[1]) / 2
+        mm.apply_translation([-c[0], -c[1], -mm.bounds[0][2]])
+        mm.apply_transform(trimesh.transformations.rotation_matrix(math.radians(a), (0, 0, 1)))
+        mm.apply_translation([x, y, 0])
+        res.append(mm)
+    return res
+
+
 # rôle de chaque type de pièce pour le contrôle des plateaux : « fit » = un ajustement à valider
 # (jeu, clip, languette, queue d'aronde), « load » = porte, « none » = ni l'un ni l'autre
 ROLE = {"montant": "fit", "montant haut": "fit", "traverse extérieure": "fit", "traverse milieu": "fit",
@@ -229,9 +292,16 @@ def run(lot, plates, only=None):
     for pl in plates:
         if only and pl["n"] not in only:
             continue
-        long_ = any(m.extents[0] > BED for m in pl["meshes"])   # ne tient qu'en diagonale
-        meshes = layout(pl["meshes"]) if long_ else pl["meshes"]
-        base = {k: v for k, v in pl.items() if k not in ("meshes", "process_over", "roles")}
+        long_ = "poses" in pl or any(m.extents[0] > BED for m in pl["meshes"])   # en diagonale
+        if "poses" in pl:
+            meshes = posed(pl["meshes"], pl["poses"])
+            lo = np.min([m.bounds[0] for m in meshes], axis=0)
+            hi = np.max([m.bounds[1] for m in meshes], axis=0)
+            if lo[0] < 0 or lo[1] < 0 or hi[0] > BED or hi[1] > BED:
+                meshes = None
+        else:
+            meshes = layout(pl["meshes"]) if long_ else pl["meshes"]
+        base = {k: v for k, v in pl.items() if k not in ("meshes", "process_over", "roles", "poses")}
         roles.update(pl.get("roles", {}))
         variants[f"plate_{pl['n']:02d}.gcode.3mf"] = pl["variant"]
         if meshes is None:
@@ -290,7 +360,7 @@ def main():
     if a.lot in ("eprouvettes", "all"):
         run("eprouvettes", eprouvette_plates(), a.only)
     if a.lot in ("rack", "all"):
-        run("rack", rack_plates(), a.only)
+        run("rack", repack(rack_plates()), a.only)
 
 
 if __name__ == "__main__":
