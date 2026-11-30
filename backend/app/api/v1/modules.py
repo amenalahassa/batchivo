@@ -106,19 +106,22 @@ MODULE_NAVIGATION: dict[str, list[dict]] = {
     ],
 }
 
-# Module display order
+# Module display order: the shop's workflow, left to right in the top bar.
+# Imagine (ideas, object library) -> design (designers, models) -> catalogue
+# (categories, products, price scenarios) -> make (runs, printers) -> stock
+# (filaments, consumables, packaging) -> sell (channels, orders).
 MODULE_ORDER: dict[str, int] = {
-    "products": 1,
-    "models": 2,
-    "designers": 3,
+    "ideas": 1,
+    "designers": 2,
+    "models": 3,
     "categories": 4,
-    "production": 5,
-    "spools": 6,
+    "products": 5,
+    "production": 6,
     "printers": 7,
-    "consumables": 8,
-    "sales_channels": 9,
-    "orders": 10,
-    "ideas": 11,
+    "spools": 8,
+    "consumables": 9,
+    "sales_channels": 10,
+    "orders": 11,
 }
 
 

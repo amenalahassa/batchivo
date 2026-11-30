@@ -123,12 +123,17 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { navItems: dynamicNavItems, isLoading: modulesLoading } = useNavigationItems()
 
   // Fallback navigation items (used while loading or if modules fail)
+  // Same workflow order as the backend's MODULE_ORDER: imagine -> design -> catalogue
+  // -> make -> stock -> sell.
   const fallbackNavItems = [
     { path: '/dashboard', label: 'Dashboard', icon: 'layout-dashboard', exact: true },
-    { path: '/products', label: 'Products', icon: 'package' },
-    { path: '/models', label: 'Models', icon: 'layers' },
+    { path: '/ideas', label: 'Ideas', icon: 'lightbulb' },
+    { path: '/object-library', label: 'Library', icon: 'library' },
     { path: '/designers', label: 'Designers', icon: 'brush' },
+    { path: '/models', label: 'Models', icon: 'layers' },
     { path: '/categories', label: 'Categories', icon: 'folder-open' },
+    { path: '/products', label: 'Products', icon: 'package' },
+    { path: '/scenarios', label: 'Scenarios', icon: 'trending-up' },
     { path: '/production-runs', label: 'Runs', icon: 'play' },
     { path: '/queue', label: 'Queue', icon: 'list-ordered' },
     { path: '/dashboard/printers', label: 'Fleet', icon: 'activity' },
@@ -137,7 +142,6 @@ export function AppLayout({ children }: AppLayoutProps) {
     { path: '/packaging', label: 'Packaging', icon: 'package-open' },
     { path: '/sales-channels', label: 'Channels', icon: 'store' },
     { path: '/orders', label: 'Orders', icon: 'shopping-bag' },
-    { path: '/scenarios', label: 'Scenarios', icon: 'trending-up' },
   ]
 
   // Use dynamic nav items if loaded, otherwise fallback

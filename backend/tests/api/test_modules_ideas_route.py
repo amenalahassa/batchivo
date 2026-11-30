@@ -80,7 +80,7 @@ class TestIdeasModuleRegistration:
 def test_every_navigation_module_is_known() -> None:
     assert set(MODULE_NAVIGATION) <= set(ALL_MODULES)
     assert "ideas" in DEFAULT_MODULES_BY_TYPE["three_d_print"]
-    assert MODULE_ORDER["ideas"] == 11
+    assert MODULE_ORDER["ideas"] == 1
 
 
 class TestObjectLibraryRoute:
@@ -110,3 +110,26 @@ class TestObjectLibraryRoute:
         response = await client.get("/api/v1/modules")
         paths = [r["path"] for m in response.json()["modules"] for r in m["routes"]]
         assert "/object-library" not in paths
+
+
+async def test_top_bar_follows_the_workflow(client: AsyncClient) -> None:
+    """Imagine -> design -> catalogue -> make -> stock -> sell, left to right."""
+    response = await client.get("/api/v1/modules")
+    modules = sorted(response.json()["modules"], key=lambda m: m["order"])
+    labels = [route["label"] for m in modules for route in m["routes"]]
+    assert labels == [
+        "Ideas",
+        "Library",
+        "Designers",
+        "Models",
+        "Categories",
+        "Products",
+        "Scenarios",
+        "Runs",
+        "Printers",
+        "Filaments",
+        "Consumables",
+        "Packaging",
+        "Channels",
+        "Orders",
+    ]
