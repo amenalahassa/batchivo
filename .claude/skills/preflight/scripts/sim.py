@@ -359,6 +359,19 @@ def _payload_xml(p):
     return f'<body name="pl_{p["name"]}" pos="{pos}"><freejoint/>{inertial}{geom}</body>'
 
 
+def pivot_constraint_attrs(cfg):
+    """Raideur des deux ancrages d'un pivot (contraintes `connect`).
+
+    Les ancrages d'un pivot imprimé sont à 4 ou 8 mm l'un de l'autre : avec la raideur par défaut
+    (solref 0,002, solimp 0,9–0,95), 0,5 mm d'écart suffit à incliner un maillon de plusieurs
+    degrés, et un mécanisme libre (pliage) s'affaisse hors de son plan. On raidit au plus près du
+    pas de temps (solref ≥ 2 pas, sinon MuJoCo est instable).
+    """
+    dt = val(cfg.get("timestep_s", 2e-4))
+    tc = max(val(cfg.get("pivot_solref_s", 0.0005)), 2.5 * dt)
+    return f'solref="{tc:g} 1" solimp="0.99 0.999 0.0001"'
+
+
 def write_mjcf(cfg, bodies, pivots):
     out = cfg["_out"]
     mu = val(cfg.get("friction", 0.3))
@@ -387,7 +400,7 @@ def write_mjcf(cfg, bodies, pivots):
         for n, pt in (("0", pv["p0"]), ("1", pv["p1"])):
             anchor = " ".join(f"{v / 1000:.5f}" for v in pt)
             eqs.append(f'<connect name="pv{k}_{n}" body1="b{pv["body_a"]}" body2="b{pv["body_b"]}" '
-                       f'anchor="{anchor}" solref="0.002 1"/>')
+                       f'anchor="{anchor}" {pivot_constraint_attrs(cfg)}/>')
     g = cfg.get("grip") or {"body": 0, "point_mm": bodies[0]["com_mm"]}
     gp = " ".join(f"{v / 1000:.5f}" for v in g["point_mm"])
     world.append(f'<body name="hand" mocap="true" pos="{gp}"><geom type="sphere" size=".008" '

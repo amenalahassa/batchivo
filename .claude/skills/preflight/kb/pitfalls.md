@@ -22,6 +22,8 @@ pas seulement une phrase).
 |---|---|---|
 | La gourde « enfoncée » de 7 mm dans son module au départ | Les enveloppes convexes (CoACD) remplissaient le gobelet ; le maillage exact laissait 0,14 mm | Avant de croire une pénétration de départ, la mesurer sur le maillage exact ; sinon affiner ce corps seul (`coacd_bodies`) |
 | Au pliage, la face arrière basculait à l'horizontale puis revenait | Genou à maillons empilés avec jeu axial : ancrages à 0,5 mm l'un de l'autre, donc une rotule | `pivot_span` prend toute l'épaisseur des maillons empilés ; `build` prévient sous 2 mm ; **regarder la vidéo avant de lire les chiffres** |
+| Le pliage s'affaissait encore avec des pivots bien placés | Contraintes de pivot trop souples : 0,5 mm d'écart sur des ancrages à 4 mm incline un maillon de plusieurs degrés | `pivot_constraint_attrs` : solref 0,0005, solimp 0,99–0,999 ; vérifier la pose d'un corps libre sous gravité seule avant un scénario |
+| Marges FEA divisées par deux à tort (oreille, languette) | Réduction « entre couches » appliquée à des pièces qui plient dans le plan de leurs couches | Pour chaque job FEA, écrire l'orientation d'impression et le sens de la contrainte ; `anisotropy_factor` < 1 seulement si la charge sépare les couches |
 | Une masse d'écouteurs restée 17 mm trop bas après une révision | Position tapée à la main dans `sim.yaml` | `point_mm: "geometry:<objet>"` lu dans `geometry.json` de l'export |
 | Étiquettes de pièces périmées après une révision | Étiquettes indexées par volume | `build` refuse un volume sans étiquette (`allow_unlabeled` pour passer outre) |
 | Un retrait jugé bloqué alors qu'il passait | Test contre tout l'assemblage, pièces posées après comprises | Retrait testé contre l'état démonté, dans l'ordre inverse |

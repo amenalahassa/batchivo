@@ -164,3 +164,9 @@ def test_resolve_geometry_reads_object_centers(tmp_path):
 def test_unlabeled_volumes_flags_revised_parts():
     assert sim.unlabeled_volumes({"88.38": "face"}, [88.381, 88.38]) == []
     assert sim.unlabeled_volumes({"88.38": "face"}, [88.38, 90.12]) == ["90.12"]
+
+
+def test_pivot_constraint_is_stiff_but_stable():
+    assert sim.pivot_constraint_attrs({"timestep_s": 2e-4}) == 'solref="0.0005 1" solimp="0.99 0.999 0.0001"'
+    # pas de temps plus grand : la constante de temps suit (≥ 2,5 pas)
+    assert sim.pivot_constraint_attrs({"timestep_s": 1e-3}).startswith('solref="0.0025 1"')
