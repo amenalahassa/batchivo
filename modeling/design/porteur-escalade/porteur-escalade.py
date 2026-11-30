@@ -60,7 +60,10 @@ from porteur_escalade_v4_geom import (  # noqa: E402
 )
 
 dv = p["design_v4"]
-hole = v4["pivot"]["hole"]
+hole = G.PIVOT_HOLE                     # Ø3,4 (vis M3) ou Ø6,4 (goupille, version 2)
+PIN = G.PIVOT == "pin"
+pin = v4["pivot_pin"]
+ga_knee = v4["knee_axial_gap"]["value"] / 2
 stack = dv["link_stack"]["value"]
 tail = dv["clip_tail"]["value"]
 tongue = dv["clip_tongue"]["value"]
@@ -75,8 +78,11 @@ def fuse(shapes):
     return out
 
 
-def bore(x, y, z0, z1):
-    return Pos(x, y, z0 - 1) * Cylinder(hole / 2, z1 - z0 + 2, align=None).moved(Pos(0, 0, (z1 - z0 + 2) / 2))
+def bore(x, y, z0, z1, d=None):
+    """Trou d'axe Z de z0 − 1 à z1 + 1 (traversant). Corrigé le 2026-11-30 : l'ancien perçage
+    partait de z0 − 1 + h/2 (Cylinder align=None puis décalé de h/2) ; le bas de chaque pièce
+    n'était pas percé (bride basse des U, moitié basse des maillons)."""
+    return Pos(x, y, (z0 + z1) / 2) * Cylinder((d or hole) / 2, z1 - z0 + 2)
 
 
 def teardrop_z(x, y, z0, z1, up_y, d=hole):
@@ -86,7 +92,7 @@ def teardrop_z(x, y, z0, z1, up_y, d=hole):
 
     r, L = d / 2, z1 - z0 + 2
     tip = Pos(x, y + up_y * r / 2 ** 0.5, (z0 + z1) / 2) * Rot(0, 0, 45) * Box(r, r, L)
-    return bore(x, y, z0, z1) + tip
+    return bore(x, y, z0, z1, d) + tip
 
 
 def teardrop_x(x, y, z, d, L, up_y):
@@ -111,10 +117,76 @@ def face(f, post=None):
     # face imprimée à plat, extérieur sur le plateau : le haut d'impression est vers -f (l'intérieur)
     for s in (-1, 1):                       # œil de l'oreille, axe X, pour le mousqueton
         shape = shape - teardrop_x(s * (Xb + pw / 2), f * G.y_tab, G.z_eye, G.tab_hole, pw + 4, -f)
+    if PIN:
+        shape = fuse([shape] + pin_bosses(f))
     for z0 in (0.0, z_top):
         for s in (-1, 1):
             shape = shape - teardrop_z(s * Xp, f * Yp, z0, z0 + H_ch, -f)
+            if PIN:   # tête encastrée en haut, ergots encastrés en bas : rien ne dépasse
+                cb = pin["cb_depth"]
+                shape = shape - teardrop_z(s * Xp, f * Yp, z0 + H_ch - cb + 1, z0 + H_ch, -f,
+                                           d=pin["head_cb"])
+                shape = shape - teardrop_z(s * Xp, f * Yp, z0, z0 + cb - 1, -f, d=pin["barb_cb"])
     return shape, f"face_{fn}"
+
+
+def link_z(name, f):
+    """Tranche (z) du maillon d'un bras qui touche la face f : maillon avant (bas) côté avant,
+    maillon arrière (haut) côté arrière, comme dans links()."""
+    s, z0, z1 = ARMS[name]
+    zm = z0 + stack * (z1 - z0)
+    return (z0, zm - ga_knee) if f < 0 else (zm + ga_knee, z1)
+
+
+def pin_bosses(f):
+    """Version 2 : remplit les couches vides du U autour de chaque pivot (le maillon garde sa
+    tranche, à 0,3 de jeu). La goupille est tenue sur toute sa longueur : elle ne plie plus, elle
+    ne travaille qu'en cisaillement (params.yaml, pivot_pin)."""
+    out = []
+    for name, (s, _, _) in ARMS.items():
+        z0 = 0.0 if "_bas_" in name else z_top
+        lz0, lz1 = link_z(name, f)
+        for a, b in ((z0 + w, lz0 - G.pg), (lz1 + G.pg, z0 + H_ch - w)):
+            if b - a > 0.4:
+                from build123d import Box
+
+                fp = stadium((s * Xp, f * Yp), (s * Xp, f * (G.Yw_in + 10)), lw)
+                ya, yb = G.hI - 1, G.Yw_in + 0.5               # sans dépasser l'âme du U
+                clip = Pos(s * Xp, f * (ya + yb) / 2, (a + b) / 2) * Box(lw + 2, yb - ya, b - a + 2)
+                out.append((Pos(0, 0, a) * extrude(fp, amount=b - a)) & clip)
+    return out
+
+
+def make_pin(L, slot_len):
+    """Goupille à clip, axe Z, de z = 0 (bout à ergots) à z = L (tête) ; fendue en deux lames
+    (±y) sur slot_len ; ergots sur ±y, rampe d'entrée en bas, face de retenue en haut ; méplat
+    en −x pour l'impression couchée (lames dans le plan des couches)."""
+    from build123d import Box, Cone
+
+    r, cb = pin["d"] / 2, pin["cb_depth"]
+    shaft = Pos(0, 0, (L - pin["head_t"]) / 2) * Cylinder(r, L - pin["head_t"])
+    head = Pos(0, 0, L - pin["head_t"] / 2) * Cylinder(pin["head_d"] / 2, pin["head_t"])
+    rb, bl = pin["barb_d"] / 2, pin["barb_len"]
+    z_b = (cb - bl) / 2                                    # ergot centré dans le lamage
+    ramp = Pos(0, 0, z_b + bl / 4) * Cone(r, rb, bl / 2)
+    ring = Pos(0, 0, z_b + 3 * bl / 4) * Cylinder(rb, bl / 2)
+    barbs = (ramp + ring) & (Pos(0, 0, z_b + bl / 2) * Box(3.0, 2 * rb + 1, bl))
+    body = shaft + head + barbs
+    body = body - Pos(0, 0, slot_len / 2 - 0.5) * Box(2 * pin["head_d"], pin["slot_w"], slot_len + 1)
+    flat = r - pin["flat"]
+    return body - Pos(-flat - 10, 0, L / 2) * Box(20, 40, L + 2)            # méplat : x > −flat
+
+
+def pins():
+    """Les 12 goupilles posées : 8 aux faces (toute la hauteur du U), 4 aux genoux (deux maillons)."""
+    out = []
+    face_pin = make_pin(H_ch, pin["slot_face"])
+    for name, (s, za, zb) in ARMS.items():
+        z0 = 0.0 if "_bas_" in name else z_top
+        for f in (-1, 1):
+            out.append((Pos(s * Xp, f * Yp, z0) * face_pin, "goupille_face"))
+        out.append((Pos(s * Xp, 0, za) * make_pin(zb - za, pin["slot_knee"]), "goupille_genou"))
+    return out
 
 
 # --- Bras : deux maillons superposés + clip du genou ------------------------------------------
@@ -140,6 +212,10 @@ def links(name):
         av = av - bore(x, y, z0, zm - ga)
     for y in (0.0, Yp):
         ar = ar - bore(x, y, zm + ga, z1)
+    if PIN:   # genou : ergots encastrés sous le maillon avant, tête encastrée sur le maillon arrière
+        cb = pin["cb_depth"]
+        av = av - Pos(x, 0, z0 - 1 + (cb + 1) / 2) * Cylinder(pin["barb_cb"] / 2, cb + 1)
+        ar = ar - Pos(x, 0, z1 + 1 - (cb + 1) / 2) * Cylinder(pin["head_cb"] / 2, cb + 1)
     return [(av, f"{name}_av"), (ar, f"{name}_ar")]
 
 
@@ -162,7 +238,8 @@ def gourde():
 KIND = {"face": "face", "bras": "maillon", "plateau": "plateau du sac",
         "module_tel": "module téléphone", "module_ecouteurs": "module écouteurs",
         "module_gourde": "module gourde",
-        "boucle": "boucle de sangle"}
+        "boucle": "boucle de sangle", "goupille_face": "goupille de face",
+        "goupille_genou": "goupille de genou"}
 
 
 def kind(label):
@@ -213,6 +290,8 @@ def build(style=None):
         m = st["module"](m, n) if "module" in st else m
         # après le style : ses congés d'arêtes concaves rajoutent de la matière dans la fente
         pieces.append((G.module_detents(trim_hooks(m), n), n))   # cran après la taille des crochets
+    if PIN:
+        pieces += pins()
     for extra, label in st.get("extras", lambda: [])():
         pieces.append((extra, label))
     return pieces
@@ -551,7 +630,7 @@ STYLES.update(MOTIF_STYLES)
 # « courbes de niveau » et « crête » gardés en option pour une autre version
 FINAL = "M_prises"
 COLOR_GROUP = {"face": "cadre", "bras": "bras", "plateau": "cadre", "module": "modules",
-               "boucle": "bras"}
+               "boucle": "bras", "goupille": "bras"}
 
 
 def group_of(label):
@@ -560,7 +639,10 @@ def group_of(label):
 
 def main():
     # version par défaut : plateau à baïonnette ; PORTEUR_TRAY=clip → exports_clip/ (alternative)
+    # version 2 (PORTEUR_PIVOT=pin) : goupilles imprimées → exports_pin/
     out = OUT if G.LOCK == "bayonet" else OUT.parent / f"exports_{G.LOCK}"
+    if G.PIVOT == "pin":
+        out = OUT.parent / ("exports_pin" if G.LOCK == "bayonet" else f"exports_{G.LOCK}_pin")
     out.mkdir(exist_ok=True)
     codes = {}
     if CODES.exists():
@@ -574,7 +656,7 @@ def main():
     for i, (shape, label) in enumerate(pieces):
         assert len(shape.solids()) == 1, f"{label} : {len(shape.solids())} solides"
         sol = shape.solids()[0]
-        code = codes.get(i)
+        code = codes.get(i) if not label.startswith("goupille") else None
         sol.label = f"{code} {label}" if code else label
         labels[f"{sol.volume / 1000:.2f}"] = kind(label)
         solids.append(sol)

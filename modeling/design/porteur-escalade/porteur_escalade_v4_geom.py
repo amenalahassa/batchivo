@@ -141,6 +141,9 @@ for lv, z0 in LEVELS:
 # `slide` vers la droite jusqu'au cran. Version « clip » (PORTEUR_TRAY=clip) : crochets devant,
 # deux languettes souples derrière, déclipsées par le dessus.
 LOCK = os.environ.get("PORTEUR_TRAY", v4["tray_lock"]["value"])
+# pivots : vis M3 (version 1) ou goupilles imprimées à clip (version 2, PORTEUR_PIVOT=pin)
+PIVOT = os.environ.get("PORTEUR_PIVOT", v4["pivot_kind"]["value"])
+PIVOT_HOLE = v4["pivot_pin"]["hole"] if PIVOT == "pin" else v4["pivot"]["hole"]
 assert LOCK in v4["tray_lock"]["options"], LOCK
 bay, clp = v4["tray_bayonet"], v4["tray_clip"]
 tx = Xp - lw / 2 - cl
@@ -546,7 +549,7 @@ def part_solid(name, blocks):
     if name.startswith("bras"):
         s, za, zb_ = ARMS[name]
         for py in (-Yp, 0.0, Yp):
-            shape = shape - Pos(s * Xp, py, za - 1) * Cylinder(v4["pivot"]["hole"] / 2, zb_ - za + 2)
+            shape = shape - Pos(s * Xp, py, za - 1) * Cylinder(PIVOT_HOLE / 2, zb_ - za + 2)
     return shape
 
 

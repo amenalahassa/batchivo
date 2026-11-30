@@ -32,8 +32,12 @@ import trimesh
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 W = ROOT / "preflight" / "work" / "porteur-escalade"
-EX = HERE / "exports"
-OUT = HERE / "slice"
+# version 2 (PORTEUR_PIVOT=pin) : goupilles imprimées → exports_pin/, slice_pin/
+PIN = os.environ.get("PORTEUR_PIVOT") == "pin"
+EX = HERE / ("exports_pin" if PIN else "exports")
+OUT = HERE / ("slice_pin" if PIN else "slice")
+CHECK = W / ("check_pin" if PIN else "check") / "check.json"
+FILE = {"PE-P18": "goupille_face", "PE-P19": "goupille_genou"}    # une STL par type de goupille
 BAMBU = Path(r"C:\Program Files\Bambu Studio\bambu-studio.exe")
 APP = Path(os.environ["APPDATA"]) / "BambuStudio"
 USER = next((APP / "user").glob("[0-9]*"))
@@ -58,7 +62,7 @@ VARIANTS = {
                  "sparse_infill_density": "25%"},
 }
 # rôle pour le contrôle des plateaux : « fit » = ajustement à valider, « load » = porte
-ROLE = {"Face": "load", "Maillon avant": "fit", "Maillon arrière": "fit",
+ROLE = {"Goupille de face": "fit", "Goupille de genou": "fit", "Face": "load", "Maillon avant": "fit", "Maillon arrière": "fit",
         "Plateau du sac": "fit", "Module téléphone": "fit", "Module écouteurs": "fit",
         "Module gourde": "load"}
 AXES = {"x": 0, "y": 1, "z": 2}
@@ -78,6 +82,9 @@ PLATES = [
     ["PE-P14", "PE-P16", "PE-P17"],                         # les trois modules
     ["PE-P11"],                                             # plateau du sac
 ]
+if PIN:   # 8 goupilles de face et 4 de genou réparties dans les plateaux qui ont de la place
+    PLATES = [PLATES[0] + ["PE-P18"] * 4, PLATES[1] + ["PE-P18"] * 4, PLATES[2],
+              PLATES[3] + ["PE-P19"] * 4]
 PLATE_OVER = {}   # réglages propres à un plateau : {numéro: {clé: valeur}}
 
 
@@ -186,8 +193,10 @@ def stats(path):
 
 
 def main():
-    check = json.loads((W / "check" / "check.json").read_text(encoding="utf-8"))
-    parts = {p["code"]: p for p in check["parts"]}
+    check = json.loads(CHECK.read_text(encoding="utf-8"))
+    parts = {}
+    for p in check["parts"]:
+        parts.setdefault(p["code"], p)
     kinds = {p["code"]: p["name"].split(" (")[0] for p in check["parts"]}
     mp, fp, pp = profiles()
     summary = {}
@@ -201,15 +210,18 @@ def main():
             for f in sub.glob("*.stl"):
                 f.unlink()
             files = []
-            ms = [oriented(trimesh.load_mesh(EX / f"{c}.stl"), bed_dir(parts[c]["orientation"]))
-                  for c in codes]
+            ms = [oriented(trimesh.load_mesh(EX / f"{FILE.get(c, c)}.stl"),
+                           bed_dir(parts[c]["orientation"])) for c in codes]
             placed = place(ms, PLATE_GAP.get(n, GAP))
             if placed is None:
                 raise SystemExit(f"plateau {n} : les pièces ne tiennent pas sur un plateau")
+            seen = {}
             for c, m in zip(codes, placed):
-                m.export(sub / f"{c}.stl")
-                files.append(f"plate_{n:02d}/{c}.stl")
-                roles[c] = {"kind": kinds[c], "role": ROLE[kinds[c]], "lot": "porteur"}
+                seen[c] = seen.get(c, 0) + 1
+                nm = c if codes.count(c) == 1 else f"{c}_{seen[c]}"    # un objet par exemplaire
+                m.export(sub / f"{nm}.stl")
+                files.append(f"plate_{n:02d}/{nm}.stl")
+                roles[nm] = {"kind": kinds[c], "role": ROLE[kinds[c]], "lot": "porteur"}
             out3 = d / f"plate_{n:02d}.gcode.3mf"
             out3.unlink(missing_ok=True)
             (d / "result.json").unlink(missing_ok=True)

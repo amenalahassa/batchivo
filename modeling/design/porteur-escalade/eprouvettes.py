@@ -11,20 +11,29 @@ même géométrie, même face posée au plateau que la pièce entière (check/ch
 3. cran : barre basse de la face avant (PE-P01) autour du trou du cran à x = −60, plus le crochet
    du module téléphone (PE-P16) à la même place ; essai : accrocher et décrocher à la main.
 
-Sortie : exports/eprouvettes/*.stl et eprouvettes.json (face posée de chaque morceau).
+Version 2 (PORTEUR_PIVOT=pin, goupilles imprimées) : le pivot se monte avec une goupille de face
+(PE-P18), et une 4e éprouvette teste le genou : bout de genou du maillon arrière PE-P10 sur le
+maillon PE-P09 du pivot, avec une goupille de genou (PE-P19). Goupilles en double (rechange).
+
+Sortie : exports[_pin]/eprouvettes/*.stl et eprouvettes.json (face posée de chaque morceau).
 """
 
 import json
+import os
 from pathlib import Path
 
 import porteur_escalade_v4_geom as G
 from build123d import Box, Pos, export_stl, import_step
 
 HERE = Path(__file__).resolve().parent
-STEP = HERE / "exports" / "porteur-escalade.step"
-OUT = HERE / "exports" / "eprouvettes"
+PIN = os.environ.get("PORTEUR_PIVOT") == "pin"
+EXD = HERE / ("exports_pin" if PIN else "exports")
+STEP = EXD / "porteur-escalade.step"
+OUT = EXD / "eprouvettes"
 W = HERE.parents[2] / "preflight" / "work" / "porteur-escalade"
-SOLID = {"PE-P01": 0, "PE-P09": 8, "PE-P16": 11}        # ordre des solides (codes.yaml)
+CHECK = W / ("check_pin" if PIN else "check") / "check.json"
+SOLID = {"PE-P01": 0, "PE-P09": 8, "PE-P10": 9, "PE-P16": 11,      # ordre des solides (codes.yaml)
+         "PE-P18": 14, "PE-P19": 16}                              # goupilles (codes_pin.yaml)
 
 
 def cut(shape, x0, x1, y0, y1, z0, z1):
@@ -36,7 +45,7 @@ def cut(shape, x0, x1, y0, y1, z0, z1):
 
 def main():
     sol = import_step(str(STEP)).solids()
-    check = json.loads((W / "check" / "check.json").read_text(encoding="utf-8"))
+    check = json.loads(CHECK.read_text(encoding="utf-8"))
     orient = {p["code"]: p["orientation"] for p in check["parts"]}
     face, link, phone = (sol[SOLID[c]] for c in ("PE-P01", "PE-P09", "PE-P16"))
     for c, s in (("PE-P01", face), ("PE-P09", link), ("PE-P16", phone)):
@@ -53,6 +62,13 @@ def main():
         ("3_cran_barre", "PE-P01", cut(face, -85, -35, -100, -60, -1, 25)),
         ("3_cran_module", "PE-P16", cut(phone, -80, -40, -130, -80, -1, 25)),
     ]
+    if PIN:
+        knee = sol[SOLID["PE-P10"]]
+        res += [("2_goupille_face_a", "PE-P18", sol[SOLID["PE-P18"]]),
+                ("2_goupille_face_b", "PE-P18", sol[SOLID["PE-P18"]]),
+                ("4_genou_maillon", "PE-P10", cut(knee, piv[0] - 10, piv[0] + 10, -25, 15, -1, 300)),
+                ("4_goupille_genou_a", "PE-P19", sol[SOLID["PE-P19"]]),
+                ("4_goupille_genou_b", "PE-P19", sol[SOLID["PE-P19"]])]
     OUT.mkdir(parents=True, exist_ok=True)
     meta = []
     for name, code, s in res:
