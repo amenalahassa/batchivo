@@ -18,6 +18,9 @@ commandes lisent ce profil. C'est l'équivalent de la constitution de Spec Kit, 
      statut (particulier, micro-entreprise, société) ;
    - logiciel de CAO et **licence** (ex. Fusion « usage personnel » : pas d'usage commercial →
      règle `reg.cad.fusion-personal`) ;
+   - **unités d'affichage** de la personne qui utilise le skill (`display`) : unité de longueur
+     (cm par défaut, ou mm, ou pouces), système de pointures (EU, US, UK, CA, Mondopoint), système
+     décimal (virgule ou point). Déduis une proposition de la langue et du pays, et demande ;
    - politique de sécurité : coefficients par durée de charge. Propose les défauts du modèle en
      disant qu'ils sont une **politique prudente de l'atelier, non sourcée** (provenance `policy`).
 3. **Calibrations.** S'il n'existe aucun jeu mesuré pour l'imprimante principale et le filament

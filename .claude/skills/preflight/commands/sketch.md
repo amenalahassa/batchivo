@@ -88,6 +88,25 @@ n'avait pas été demandé a dû être refait.
    - Le PNG du contrôle (`--png`, pièces pleines nommées, objets en rouge) est montré **avec** la
      planche : c'est la lecture « une pièce, un nom » qui complète le plan.
 
+   **Lisibilité des planches (retour utilisateur du 2026-11-30 : traits trop fins, textes
+   illisibles, trop de vues sur une image)** :
+   - **Une vue par planche** : un SVG/PNG par vue (`<slug>_sketch_1_face.png`, `_2_cote`, `_3_dessus`,
+     `_4_iso`, `_5_<détail>`…), plus une planche « paramètres » ; une vue de détail peut partager la
+     planche d'une seule autre vue si elle s'y rapporte. Jamais toutes les vues sur une image.
+   - **Échelle de lecture** : chaque planche est rendue à 2000 px de large environ. Le texte fait au
+     moins **2 % de la hauteur de la vue** (titre 3 %), le trait visible au moins **0,25 % de la
+     largeur de la planche** (objets en pointillé 0,7 × ce trait, annotations 0,5 ×). Ces tailles se
+     calculent depuis la taille de la vue, pas en valeurs fixes.
+   - **Regarde chaque PNG à sa taille réelle** avant de le montrer : un texte qu'on ne lit pas sans
+     zoomer, une légende collée à un trait ou deux numéros qui se chevauchent se corrigent d'abord.
+   - **Chaque élément cité dans le message doit se voir** dans au moins une planche. Une pièce
+     cachée dans les vues normales (sous une autre, à l'intérieur) a sa propre vue : état
+     intermédiaire du mouvement (tiroir tiré, couvercle ouvert) ou vue éclatée, avec un zoom.
+   - Cotes et textes dans les unités d'affichage de la personne (règle 8 de `SKILL.md`) ; avec une
+     virgule décimale, `lint_drawing` lit « 31,2 » comme 31 : écris l'étiquette avec la virgule et
+     contrôle la cote par une étiquette jumelle à point décimal (même `Dimension`, `label` à point)
+     passée à `lint_drawing` seulement.
+
    Pièges de projection (build123d 0.13) : passe toujours `look_at=(0, 0, 0)` à
    `project_to_viewport` (sinon il vise le centre de la forme et chaque appel a son propre repère) ;
    un point se place sur la page par calcul (visée `d = -origine/|origine|`, haut `u` = `up`

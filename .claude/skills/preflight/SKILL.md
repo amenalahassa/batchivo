@@ -69,6 +69,14 @@ Lis **uniquement** le fichier de la commande demandée, puis suis-le en entier.
    qu'à la demande de l'utilisateur.
 7. Réponds en **français**. Les artefacts sont en français ; les identifiants de règles restent en
    anglais.
+8. **Unités de la personne, pas de la machine.** Messages, planches de croquis, plan et rapports
+   utilisent les unités d'affichage du profil d'atelier (`display` dans `atelier.yaml` : longueur,
+   pointures, séparateur décimal) ; sans profil, **cm**, pointures **EU** et virgule décimale, puis
+   demande à `init`. La valeur de référence d'une spécification technique garde son unité entre
+   parenthèses (« plateau 25,6 × 25,6 cm (256 mm) », jeu « 0,02 cm (0,2 mm) », buse 0,4 mm). Les
+   fichiers lus par les scripts et la CAO (`params.yaml`, `intent.yaml`, scripts) restent en **mm** ;
+   la conversion se fait à l'affichage seulement. Une pointure lue dans une source dans un autre
+   système est convertie et la source citée.
 
 ## Où sont les données
 

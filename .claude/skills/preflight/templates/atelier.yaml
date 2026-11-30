@@ -19,6 +19,10 @@ country: "[À PRÉCISER]"              # code ISO, ex. FR
 eu: true
 seller_status: "[À PRÉCISER]"        # particulier | micro-entreprise | société
 sales_channels: []                   # etsy | makerworld | shop | none
+display:                             # comment parler à la personne qui utilise le skill (règle 8)
+  length_unit: cm                    # cm | mm | in : unité des messages, planches et rapports
+  shoe_size: EU                      # EU | US | UK | CA | Mondopoint
+  decimal: ","                       # séparateur décimal affiché
 cad:
   software: "[À PRÉCISER]"           # ex. Onshape, FreeCAD, build123d, Fusion
   license: "[À PRÉCISER]"            # ex. fusion-personal, fusion-commercial, onshape-free, open-source

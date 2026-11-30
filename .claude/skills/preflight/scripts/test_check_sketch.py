@@ -37,3 +37,23 @@ def test_k6_counts_frame_mass(tmp_path):
 def test_k6_passes_over_true_cg(tmp_path):
     r = _run(tmp_path, 40, 'FRAME = {"mass_kg": 1.0, "cg": (0, 0)}')
     assert r["K6_fail"] is False
+
+
+BED_SCRIPT = """
+from build123d import Pos, Rectangle
+VIEWS = {"dessus": {"axes": ("X", "Y"),
+                    "parts": {"latte": Pos(0, 0) * Rectangle(300, 20),
+                              "plaque": Pos(0, 100) * Rectangle(280, 150),
+                              "petite": Pos(0, 200) * Rectangle(100, 100)},
+                    "objects": {}}}
+"""
+
+
+def test_k5_long_thin_part_fits_diagonally(tmp_path):
+    p = tmp_path / "b.py"
+    p.write_text(BED_SCRIPT, encoding="utf-8")
+    r = check_sketch.check("t", p, case={"bed_mm": 256, "objects": {}, "requirements": {}, "implicit": {}})
+    # latte 300 × 20 : (300 + 20)/√2 = 226 ≤ 256 → en diagonale ; plaque 280 × 150 : 304 > 256 → trop grande
+    assert r["K5_diagonal"] == ["latte 300 × 20"]
+    assert r["K5_over_bed"] == ["plaque 280"]
+    assert r["n_fail"] == 1

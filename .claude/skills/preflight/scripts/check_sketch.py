@@ -182,7 +182,20 @@ def check(case_id, script, png=None, case=None):
             d = part_ext.setdefault(pn, {})
             d[ax] = max(d.get(ax, 0), b[2] - b[0])
             d[ay] = max(d.get(ay, 0), b[3] - b[1])
-    r["K5_over_bed"] = sorted(f"{pn} {max(d.values()):.0f}" for pn, d in part_ext.items() if max(d.values()) > bed)
+    # Une pièce est couchée sur sa plus petite dimension. Son empreinte (L × l) tient à plat si
+    # L ≤ plateau, sinon en diagonale si (L + l)/√2 ≤ plateau (barre longue et fine : montant, latte).
+    over, diag = [], []
+    for pn, d in part_ext.items():
+        dims = sorted(d.values())
+        L, l = dims[-1], dims[-2] if len(dims) > 1 else 0.0
+        if L <= bed:
+            continue
+        if (L + l) / math.sqrt(2) <= bed:
+            diag.append(f"{pn} {L:.0f} × {l:.0f}")
+        else:
+            over.append(f"{pn} {L:.0f}")
+    r["K5_over_bed"] = sorted(over)
+    r["K5_diagonal"] = sorted(diag)
 
     # K6 équilibre : poignée à l'aplomb du centre de gravité des objets (vue de dessus)
     bal = [i for i in case.get("implicit", {}).values() if i.get("kind") == "balance"]
