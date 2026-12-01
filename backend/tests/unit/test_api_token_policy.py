@@ -21,6 +21,17 @@ FORBIDDEN_PREFIXES = (
 )
 
 
+#: The only exceptions to the two rules above, each named (spec 017): the
+#: operator's agent has only a token and must be able to remove a bill-of-
+#: materials line and set the books currency to price a product. Anything
+#: else under a forbidden family, or any other DELETE, still fails.
+EXCEPTIONS = {
+    ("DELETE", "/api/v1/models/{model_id}/materials/{material_id}"),
+    ("GET", "/api/v1/settings/tenant"),
+    ("PUT", "/api/v1/settings/tenant"),
+}
+
+
 def _live_routes() -> dict[tuple[str, str], str]:
     return {(method, endpoint_key(ep)): path for method, path, ep in iter_routes(app.routes)}
 
@@ -39,6 +50,8 @@ def test_no_forbidden_family_and_no_delete():
     live = _live_routes()
     for (method, key), _scope in TOKEN_ROUTE_SCOPES.items():
         path = live[(method, key)]
+        if (method, path) in EXCEPTIONS:
+            continue
         assert method != "DELETE", key
         assert not path.startswith(FORBIDDEN_PREFIXES), path
         if path.startswith("/api/v1/api-tokens"):
@@ -53,8 +66,25 @@ def test_no_forbidden_family_and_no_delete():
         ("POST", "/api/v1/printers/{printer_id}/prints/confirm", "print"),
         ("GET", "/api/v1/printers/{printer_id}/prints", "read"),
         ("GET", "/api/v1/api-tokens/current", "any"),
+        ("POST", "/api/v1/filament-types/{filament_type_id}/catalogue-prices", "write"),
+        ("GET", "/api/v1/filament-types/{filament_type_id}/catalogue-prices", "read"),
+        ("POST", "/api/v1/models/{model_id}/materials", "write"),
+        ("DELETE", "/api/v1/models/{model_id}/materials/{material_id}", "write"),
+        ("POST", "/api/v1/products/{product_id}/pricing/{channel_id}/solve", "read"),
+        ("PUT", "/api/v1/settings/tenant", "write"),
     ],
 )
 def test_key_routes_have_expected_scope(method, path, scope):
     by_path = {(m, p): k for (m, k), p in _live_routes().items()}
     assert TOKEN_ROUTE_SCOPES[(method, by_path[(method, path)])] == scope
+
+
+def test_exceptions_are_exactly_the_named_routes():
+    """Every DELETE or settings row in the policy is one of the named exceptions."""
+    live = _live_routes()
+    opened = {
+        (method, live[(method, key)])
+        for (method, key) in TOKEN_ROUTE_SCOPES
+        if method == "DELETE" or live[(method, key)].startswith(FORBIDDEN_PREFIXES)
+    }
+    assert opened == EXCEPTIONS

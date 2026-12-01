@@ -31,7 +31,7 @@ def test_annotations_match_kind():
         else:
             assert not tool.read_only, tool.name
     destructive = {t.name for t in _all_tools() if t.destructive}
-    assert destructive == {"confirm_print"}
+    assert destructive == {"confirm_print", "remove_model_material"}
 
 
 def test_every_tool_has_a_test():

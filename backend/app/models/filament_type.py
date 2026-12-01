@@ -142,5 +142,16 @@ class FilamentType(Base, UUIDMixin, TimestampMixin):
         lazy="select",
     )
 
+    # Store prices, newest first (spec 017). Insert-only; read through
+    # app.services.catalogue_price, which knows which one is in force.
+    catalogue_prices: Mapped[list["FilamentCataloguePrice"]] = relationship(
+        "FilamentCataloguePrice",
+        back_populates="filament_type",
+        lazy="select",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="desc(FilamentCataloguePrice.effective_from)",
+    )
+
     def __repr__(self) -> str:
         return f"<FilamentType(brand={self.brand!r}, color={self.color!r})>"

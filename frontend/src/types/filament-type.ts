@@ -2,6 +2,29 @@
  * TypeScript types for FilamentType API — matches Pydantic schemas in backend/app/schemas/filament_type.py
  */
 
+/**
+ * A store price observed for one variant of a filament type (spec 017).
+ * Decimals arrive as strings; they are shown, never computed with, here.
+ */
+export interface CataloguePrice {
+  id: string
+  filament_type_id: string
+  variant: string
+  amount: string
+  currency_code: string
+  unit: 'per_spool' | 'per_kg'
+  net_weight_grams?: string | null
+  source_name: string
+  source_url?: string | null
+  observed_at: string
+  provenance: 'observed' | 'assumed' | 'policy' | 'measured'
+  effective_from: string
+  effective_to?: string | null
+  is_current: boolean
+  per_gram?: string | null
+  per_kg?: string | null
+}
+
 // Aggregated filament type list item — one row per unique brand+color+material combination
 export interface FilamentTypeListItem {
   id: string
@@ -13,6 +36,8 @@ export interface FilamentTypeListItem {
   has_sample: boolean
   spool_count: number
   labeled_count: number
+  /** Current catalogue price of each variant (spec 017); absent on older responses. */
+  catalogue_prices?: CataloguePrice[]
 }
 
 // Paginated list response (GET /api/v1/filament-types/aggregated)

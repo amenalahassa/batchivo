@@ -60,6 +60,15 @@ function LineRow({
           <Badge variant={line.risk_class === 'at_risk' ? 'outline' : 'secondary'}>
             {line.risk_class === 'at_risk' ? 'At risk' : 'Not at risk'}
           </Badge>
+          {(line.basis === 'catalogue' || line.basis === 'mixed') && (
+            <Badge
+              variant="outline"
+              data-testid={`cost-line-${line.key}-catalogue`}
+              title="Filament costed from a filament type's catalogue (store) price, not a spool"
+            >
+              {line.basis === 'catalogue' ? 'catalogue' : 'part catalogue'}
+            </Badge>
+          )}
         </div>
         <div className="mt-0.5">
           {/* The shared badge, so "Assumed" means the same thing here as on
@@ -168,6 +177,38 @@ export function CostBreakdownPanel({
                 stalenessThresholdDays={stalenessThresholdDays}
               />
             ))}
+          </div>
+        )}
+
+        {(breakdown.catalogue_sources?.length ?? 0) > 0 && (
+          <div className="space-y-1 text-xs" data-testid="catalogue-sources">
+            <p className="font-medium text-foreground">Catalogue prices used</p>
+            <ul className="space-y-0.5 text-muted-foreground">
+              {breakdown.catalogue_sources?.map((source) => (
+                <li key={source.price_id}>
+                  {source.label} ({source.variant}): {source.currency_code} {source.amount}
+                  {source.unit === 'per_kg' ? '/kg' : ` per ${source.net_weight_grams ?? '?'} g`}
+                  {' · '}
+                  {source.source_url ? (
+                    <a
+                      href={source.source_url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="underline underline-offset-2 hover:text-foreground"
+                    >
+                      {source.source_name}
+                    </a>
+                  ) : (
+                    source.source_name
+                  )}
+                  {' · seen '}
+                  {source.observed_at}
+                  {source.cost_per_gram === null || source.cost_per_gram === undefined
+                    ? ' · not convertible to the books currency'
+                    : ''}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

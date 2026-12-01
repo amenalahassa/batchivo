@@ -10,11 +10,13 @@ from types import ModuleType
 
 from app.mcp_server.tools import (
     account,
+    catalogue,
     genai,
     ideas,
     models,
     preflight,
     preflight_reviews,
+    pricing,
     print_sends,
     printers,
     production,
@@ -23,11 +25,13 @@ from app.mcp_server.tools import (
 
 GROUPS: list[ModuleType] = [
     account,
+    catalogue,
     ideas,
     models,
     printers,
     spools,
     production,
+    pricing,
     print_sends,
     genai,
     preflight,

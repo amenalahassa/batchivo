@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.dimensions import DimensionsOut
 
@@ -22,6 +22,9 @@ ProvenanceSource = Literal["policy", "observed", "measured", "assumed"]
 # How a yield figure is read when a plate holds more than one print
 # (research.md D3).
 FailureMode = Literal["per_part", "per_plate"]
+
+# What a filament line's per-gram figure came from (spec 017).
+CostBasis = Literal["spool", "catalogue", "override", "mixed"]
 
 
 class CostLine(BaseModel):
@@ -68,8 +71,40 @@ class CostLine(BaseModel):
             "already contradicts."
         ),
     )
+    basis: Optional[CostBasis] = Field(
+        None,
+        description=(
+            "On filament lines (material, waste): what the per-gram figure came "
+            "from -- spool (landed cost), catalogue (a filament type's store "
+            "price, spec 017), override (typed on the line), or mixed"
+        ),
+    )
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CatalogueSource(BaseModel):
+    """One catalogue price a breakdown costed filament at (spec 017, FR-008)."""
+
+    price_id: UUID
+    filament_type_id: UUID
+    label: str = Field(..., description="Brand, material and colour of the filament type")
+    variant: str
+    amount: Decimal = Field(..., description="Store price, in currency_code")
+    currency_code: str
+    unit: str = Field(..., description="per_spool or per_kg")
+    net_weight_grams: Optional[Decimal] = None
+    cost_per_gram: Optional[Decimal] = Field(
+        None, description="Per gram in the books currency; null when no rate converts it"
+    )
+    fx_rate: Optional[Decimal] = Field(
+        None, description="One unit of currency_code in the books currency"
+    )
+    fx_note: Optional[str] = None
+    source_name: str
+    source_url: Optional[str] = None
+    observed_at: date
+    provenance: ProvenanceSource
 
 
 class CostBreakdown(BaseModel):
@@ -126,6 +161,14 @@ class CostBreakdown(BaseModel):
         description="What was missing, if anything; empty means fully costed",
     )
 
+    catalogue_sources: list[CatalogueSource] = Field(
+        default_factory=list,
+        description=(
+            "Catalogue prices filament was costed at, for lines with no spool "
+            "(spec 017); empty when every line costed from a spool or an override"
+        ),
+    )
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -161,7 +204,26 @@ class ModelCostBreakdown(BaseModel):
 class ModelMaterialBase(BaseModel):
     """Base schema for model materials (BOM entry)."""
 
-    spool_id: UUID = Field(..., description="Spool ID (material type + color + brand)")
+    spool_id: Optional[UUID] = Field(
+        None,
+        description=(
+            "Spool used. Leave empty and give filament_type_id to cost the line at the "
+            "filament type's catalogue price (spec 017)"
+        ),
+    )
+    filament_type_id: Optional[UUID] = Field(
+        None,
+        description=(
+            "Filament type, for a line costed from its catalogue price when there is no "
+            "spool; a spool, when given, wins"
+        ),
+    )
+    catalogue_variant: Optional[str] = Field(
+        None,
+        min_length=1,
+        max_length=30,
+        description="Catalogue variant to cost at (refill, with_spool); empty = cheapest",
+    )
     weight_grams: Decimal = Field(..., gt=0, description="Weight of material used in grams")
     cost_per_gram: Optional[Decimal] = Field(
         None,
@@ -174,9 +236,28 @@ class ModelMaterialBase(BaseModel):
 
 
 class ModelMaterialCreate(ModelMaterialBase):
-    """Schema for adding material to model."""
+    """Schema for adding material to model: a spool, a filament type, or both."""
 
-    pass
+    @field_validator("catalogue_variant")
+    @classmethod
+    def _variant(cls, value: Optional[str]) -> Optional[str]:
+        return value.strip().lower() if value and value.strip() else None
+
+    @model_validator(mode="after")
+    def _spool_or_type(self) -> "ModelMaterialCreate":
+        if self.spool_id is None and self.filament_type_id is None:
+            raise ValueError("give spool_id, filament_type_id, or both")
+        return self
+
+
+class BOMFilamentTypeSummary(BaseModel):
+    """The filament type a bill-of-materials line names (spec 017)."""
+
+    id: UUID
+    brand: str
+    color: str
+    color_hex: Optional[str] = None
+    material_type_code: Optional[str] = None
 
 
 class ModelMaterialResponse(ModelMaterialBase):
@@ -185,6 +266,27 @@ class ModelMaterialResponse(ModelMaterialBase):
     id: UUID
     model_id: UUID
     created_at: datetime
+    basis: Optional[CostBasis] = Field(
+        None, description="What the line is costed from: override, spool or catalogue"
+    )
+    filament_type: Optional[BOMFilamentTypeSummary] = Field(
+        None, description="The named filament type, if any"
+    )
+
+    @field_validator("filament_type", mode="before")
+    @classmethod
+    def _summarise_type(cls, value: object) -> object:
+        if value is None or isinstance(value, dict):
+            return value
+        material = getattr(value, "__dict__", {}).get("material_type")
+        return {
+            "id": getattr(value, "id"),
+            "brand": getattr(value, "brand"),
+            "color": getattr(value, "color"),
+            "color_hex": getattr(value, "color_hex", None),
+            "material_type_code": getattr(material, "code", None),
+        }
+
     resolved_cost_per_gram: Optional[Decimal] = Field(
         None,
         description=(
@@ -397,8 +499,29 @@ class ModelProductionDefaults(BaseModel):
     bom_materials: list[BOMSpoolSuggestion] = Field(
         default_factory=list, description="Bill of Materials with current inventory"
     )
+    catalogue_lines: list["BOMCatalogueLine"] = Field(
+        default_factory=list,
+        description=(
+            "Bill-of-materials lines that name a filament type and no spool (spec 017): "
+            "a run needs a spool chosen for each before it can consume filament"
+        ),
+    )
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class BOMCatalogueLine(BaseModel):
+    """A spool-less bill-of-materials line, as production sees it."""
+
+    material_id: UUID
+    filament_type_id: UUID
+    label: str
+    color_hex: Optional[str] = None
+    weight_grams: Decimal
+    weight_grams_per_item: Decimal
+
+
+ModelProductionDefaults.model_rebuild()
 
 
 class ModelListResponse(BaseModel):

@@ -227,6 +227,7 @@ export function FilamentLibrary() {
                 <TableHead>Brand</TableHead>
                 <TableHead>Colour</TableHead>
                 <TableHead>Material</TableHead>
+                <TableHead>Catalogue price</TableHead>
                 <TableHead>Spools</TableHead>
                 <TableHead>Labels</TableHead>
                 <TableHead>Sample</TableHead>
