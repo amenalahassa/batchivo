@@ -356,11 +356,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("lot", choices=["rack", "eprouvettes", "all"])
     ap.add_argument("--only", type=int, nargs="*")
+    # étude d'allègement : les plateaux dont tous les types sont listés passent à --light-variant,
+    # sortie dans un lot à part (--out) ; sans --light, rien ne change
+    ap.add_argument("--light", nargs="*", default=[], help="types de pièce allégés (ex. « traverse milieu »)")
+    ap.add_argument("--light-variant", default="defaut")
+    ap.add_argument("--out", default="rack", help="dossier de sortie du lot rack (slice/<out>)")
     a = ap.parse_args()
     if a.lot in ("eprouvettes", "all"):
         run("eprouvettes", eprouvette_plates(), a.only)
     if a.lot in ("rack", "all"):
-        run("rack", repack(rack_plates()), a.only)
+        plates = repack(rack_plates())
+        if a.light:
+            for pl in plates:
+                if set(pl["kinds"]) <= set(a.light):
+                    pl["variant"] = a.light_variant
+        run(a.out, plates, a.only)
 
 
 if __name__ == "__main__":
