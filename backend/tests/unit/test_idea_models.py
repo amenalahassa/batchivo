@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.idea import Idea, IdeaEntry
+from app.models.idea import Idea, IdeaEntry, IdeaTask
 from app.models.model import Model
 from app.models.product import Product
 from app.models.tenant import Tenant
@@ -212,3 +212,80 @@ async def test_rls_policies_exist(db_session: AsyncSession):
     if not found:
         pytest.skip("schema built from the models, not from the migration")
     assert found == {"ideas", "idea_entries"}
+
+
+# ============================================
+# Task backlog (spec 017)
+# ============================================
+
+
+def _task(idea: Idea, **fields) -> IdeaTask:
+    return IdeaTask(
+        id=uuid.uuid4(),
+        tenant_id=idea.tenant_id,
+        idea_id=idea.id,
+        title=fields.pop("title", "Rendus"),
+        **fields,
+    )
+
+
+class TestIdeaTaskRows:
+    async def test_crud_and_defaults(self, db_session: AsyncSession, test_tenant: Tenant):
+        idea = await idea_in(db_session, test_tenant)
+        task = _task(idea, step="render")
+        db_session.add(task)
+        await db_session.commit()
+        stored = await db_session.get(IdeaTask, task.id)
+        assert (stored.status, stored.step, stored.closed_at) == ("open", "render", None)
+        stored.status = "done"
+        await db_session.commit()
+        await db_session.delete(stored)
+        await db_session.commit()
+        assert await db_session.get(IdeaTask, task.id) is None
+
+    @pytest.mark.parametrize(
+        "fields",
+        [{"title": "   "}, {"status": "closed"}, {"step": "paint"}],
+    )
+    async def test_constraints(self, db_session: AsyncSession, test_tenant: Tenant, fields):
+        idea = await idea_in(db_session, test_tenant)
+        await _expect_refused(db_session, _task(idea, **fields))
+
+    async def test_one_task_per_source_entry(self, db_session: AsyncSession, test_tenant: Tenant):
+        idea = await idea_in(db_session, test_tenant)
+        entry = await entry_in(db_session, idea, body="À faire : x")
+        db_session.add(_task(idea, source_entry_id=entry.id))
+        await db_session.commit()
+        await _expect_refused(db_session, _task(idea, source_entry_id=entry.id))
+
+    async def test_tasks_go_with_the_idea_and_survive_their_entry(
+        self, db_session: AsyncSession, test_tenant: Tenant
+    ):
+        idea = await idea_in(db_session, test_tenant)
+        entry = await entry_in(db_session, idea, body="À faire : x")
+        task = _task(idea, source_entry_id=entry.id)
+        db_session.add(task)
+        await db_session.commit()
+
+        await db_session.execute(text("DELETE FROM idea_entries WHERE id = :id"), {"id": entry.id})
+        await db_session.commit()
+        await db_session.refresh(task)
+        assert task.source_entry_id is None
+
+        await db_session.execute(text("DELETE FROM ideas WHERE id = :id"), {"id": idea.id})
+        await db_session.commit()
+        db_session.expunge_all()
+        assert await db_session.get(IdeaTask, task.id) is None
+
+    async def test_idea_reaches_its_tasks(self, db_session: AsyncSession, test_tenant: Tenant):
+        from sqlalchemy.orm import selectinload
+
+        idea = await idea_in(db_session, test_tenant)
+        first, second = _task(idea, title="A"), _task(idea, title="B")
+        db_session.add_all([first, second])
+        await db_session.commit()
+        db_session.expunge_all()
+        loaded = await db_session.scalar(
+            select(Idea).where(Idea.id == idea.id).options(selectinload(Idea.tasks))
+        )
+        assert [t.title for t in loaded.tasks] == ["A", "B"]

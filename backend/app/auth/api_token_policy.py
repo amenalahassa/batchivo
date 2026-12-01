@@ -61,6 +61,10 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     # Persists nothing, but needs the member role: a read token may not spend server work on it.
     ("POST", f"{_IDEAS}.parse_pain_point_report"): "write",
     ("POST", f"{_IDEAS}.convert_idea"): "write",
+    # Idea task backlog (017); deleting stays an app action, the agent drops a task instead.
+    ("GET", f"{_IDEAS}.list_tasks"): "read",
+    ("POST", f"{_IDEAS}.create_task"): "write",
+    ("PATCH", f"{_IDEAS}.update_task"): "write",
     # Models, files, versions, pinned notes
     ("GET", f"{_MODELS}.list_models"): "read",
     ("GET", f"{_MODELS}.get_model"): "read",

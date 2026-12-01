@@ -10,6 +10,9 @@ import type {
   IdeaEntryCreate,
   IdeaEntryUpdate,
   IdeaListParams,
+  IdeaTaskCreate,
+  IdeaTaskListParams,
+  IdeaTaskUpdate,
   IdeaUpdate,
   ImageEntryKind,
   ImportItem,
@@ -22,6 +25,8 @@ export const ideaKeys = {
   detail: (ideaId: string) => ['ideas', 'detail', ideaId] as const,
   entries: (ideaId: string, includeArchived: boolean) =>
     ['ideas', 'entries', ideaId, includeArchived] as const,
+  tasks: (ideaId: string, params: IdeaTaskListParams = {}) =>
+    ['ideas', 'tasks', ideaId, params] as const,
 }
 
 export function useIdeas(params: IdeaListParams, enabled = true) {
@@ -132,6 +137,51 @@ export function useStartIteration(ideaId: string) {
   const invalidate = useInvalidateIdeas()
   return useMutation({
     mutationFn: (note?: string) => ideasApi.startIteration(ideaId, note),
+    onSuccess: invalidate,
+  })
+}
+
+// ============================================
+// Task backlog (spec 017)
+// ============================================
+
+export function useIdeaTasks(ideaId: string, params: IdeaTaskListParams = {}, enabled = true) {
+  const query = useQuery({
+    queryKey: ideaKeys.tasks(ideaId, params),
+    queryFn: () => ideasApi.listTasks(ideaId, params),
+    enabled: enabled && !!ideaId,
+  })
+  return {
+    tasks: query.data?.items ?? [],
+    openCount: query.data?.open_count ?? 0,
+    total: query.data?.total ?? 0,
+    isLoading: query.isLoading,
+    error: query.error,
+  }
+}
+
+/** Task writes also move the idea's open-task count, so every idea query is refreshed. */
+export function useCreateIdeaTask(ideaId: string) {
+  const invalidate = useInvalidateIdeas()
+  return useMutation({
+    mutationFn: (data: IdeaTaskCreate) => ideasApi.createTask(ideaId, data),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdateIdeaTask(ideaId: string) {
+  const invalidate = useInvalidateIdeas()
+  return useMutation({
+    mutationFn: ({ taskId, ...data }: IdeaTaskUpdate & { taskId: string }) =>
+      ideasApi.updateTask(ideaId, taskId, data),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteIdeaTask(ideaId: string) {
+  const invalidate = useInvalidateIdeas()
+  return useMutation({
+    mutationFn: (taskId: string) => ideasApi.deleteTask(ideaId, taskId),
     onSuccess: invalidate,
   })
 }

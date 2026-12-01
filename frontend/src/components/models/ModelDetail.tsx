@@ -16,6 +16,7 @@ import { DimensionsEditor } from '@/components/products/DimensionsEditor'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { FromIdeaLink } from '@/components/ideas/FromIdeaLink'
+import { SourceIdeaTasks } from '@/components/ideas/IdeaTasksPanel'
 import { DesignBriefPanel } from '@/components/preflight/DesignBriefPanel'
 import { TestResultsPanel } from '@/components/preflight/TestResultsPanel'
 import { ModelVocabularySection } from '@/components/preflight-review/ModelVocabulary'
@@ -426,6 +427,13 @@ export function ModelDetail({ modelId }: ModelDetailProps) {
           />
         </CardContent>
       </Card>
+
+      {/* Spec 017: the work still to do on the idea this model came from */}
+      <SourceIdeaTasks
+        ideaId={model.source_idea_id}
+        ideaTitle={model.source_idea_title}
+        canWrite={canEditProfile}
+      />
 
       {/* Preflight (spec 009): the design brief, shared with the source idea, and test results */}
       <Card>

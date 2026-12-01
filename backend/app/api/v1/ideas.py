@@ -23,6 +23,12 @@ from app.schemas.idea import (
     IdeaListResponse,
     IdeaSource,
     IdeaStatus,
+    IdeaTaskCreate,
+    IdeaTaskFilter,
+    IdeaTaskList,
+    IdeaTaskResponse,
+    IdeaTaskStep,
+    IdeaTaskUpdate,
     IdeaUpdate,
     ImageUploadResult,
     ImportItem,
@@ -33,6 +39,7 @@ from app.schemas.idea import (
     ParseReportResponse,
 )
 from app.services.idea_service import IdeaService
+from app.services.idea_task_service import IdeaTaskService
 from app.services.pain_point_report_parser import parse_report
 
 router = APIRouter()
@@ -227,6 +234,67 @@ async def archive_entry(
 ) -> IdeaEntryResponse:
     """Archive an entry (clears the cover if it was the cover)."""
     return await IdeaService(db, tenant, user).archive_entry(idea_id, entry_id)
+
+
+# ============================================
+# Task backlog (spec 017)
+# ============================================
+
+
+@router.get("/{idea_id}/tasks", response_model=IdeaTaskList)
+async def list_tasks(
+    idea_id: UUID,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    db: TenantDB,
+    status_filter: Optional[IdeaTaskFilter] = Query(None, alias="status"),
+    step: Optional[IdeaTaskStep] = None,
+) -> IdeaTaskList:
+    """An idea's tasks, unfinished first; filter by status ("unfinished") or step."""
+    return await IdeaTaskService(db, tenant, user).list_tasks(idea_id, status_filter, step)
+
+
+@router.post(
+    "/{idea_id}/tasks", response_model=IdeaTaskResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_task(
+    idea_id: UUID,
+    data: IdeaTaskCreate,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> IdeaTaskResponse:
+    """Add a task to an idea's backlog."""
+    return await IdeaTaskService(db, tenant, user).create(idea_id, data)
+
+
+@router.patch("/{idea_id}/tasks/{task_id}", response_model=IdeaTaskResponse)
+async def update_task(
+    idea_id: UUID,
+    task_id: UUID,
+    data: IdeaTaskUpdate,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> IdeaTaskResponse:
+    """Edit a task, tick it (done), re-open or drop it."""
+    return await IdeaTaskService(db, tenant, user).update(idea_id, task_id, data)
+
+
+@router.delete("/{idea_id}/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_task(
+    idea_id: UUID,
+    task_id: UUID,
+    user: CurrentUser,
+    tenant: CurrentTenant,
+    _member: RequireMember,
+    db: TenantDB,
+) -> Response:
+    """Delete a task for good."""
+    await IdeaTaskService(db, tenant, user).delete(idea_id, task_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{idea_id}/entries/{entry_id}/image")

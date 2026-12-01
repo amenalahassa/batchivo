@@ -66,6 +66,8 @@ export interface IdeaSummary {
   archived: boolean
   model: IdeaLink
   product: IdeaLink
+  /** Open or in-progress tasks of the idea's backlog (spec 017). */
+  open_task_count: number
   created_at: string
   updated_at: string
 }
@@ -201,4 +203,70 @@ export interface ImportResult {
 export interface ParseReportResponse {
   items: ImportItem[]
   warnings: string[]
+}
+
+// ============================================
+// Task backlog (spec 017)
+// ============================================
+
+export type IdeaTaskStatus = 'open' | 'in_progress' | 'done' | 'dropped'
+export type IdeaTaskFilter = IdeaTaskStatus | 'unfinished'
+
+/** Preflight steps a task can be tagged with (backend IDEA_TASK_STEPS). */
+export const IDEA_TASK_STEPS = [
+  'intent',
+  'adopt',
+  'clarify',
+  'risk',
+  'plan',
+  'sketch',
+  'animate',
+  'concept',
+  'design',
+  'check',
+  'slice',
+  'simulate',
+  'print',
+  'test',
+  'learn',
+  'render',
+  'ship',
+] as const
+export type IdeaTaskStep = (typeof IDEA_TASK_STEPS)[number]
+
+export interface IdeaTask {
+  id: string
+  idea_id: string
+  title: string
+  body: string | null
+  status: IdeaTaskStatus
+  step: IdeaTaskStep | null
+  review_item_id: string | null
+  source_entry_id: string | null
+  created_by: UserRef | null
+  created_at: string
+  updated_at: string
+  closed_at: string | null
+}
+
+export interface IdeaTaskList {
+  items: IdeaTask[]
+  /** Open and in-progress tasks, whatever the filter. */
+  open_count: number
+  total: number
+}
+
+export interface IdeaTaskCreate {
+  title: string
+  body?: string | null
+  step?: IdeaTaskStep | null
+  status?: IdeaTaskStatus
+  review_item_id?: string | null
+}
+
+export type IdeaTaskUpdate = Partial<IdeaTaskCreate>
+
+export interface IdeaTaskListParams {
+  status?: IdeaTaskFilter
+  step?: IdeaTaskStep
 }

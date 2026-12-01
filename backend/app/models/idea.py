@@ -42,6 +42,30 @@ IDEA_SOURCES = ("manual", "pain_point_report", "customer", "other")
 ENTRY_KINDS = ("note", "image", "link", "sketch", "measurement", "decision", "generation")
 IMAGE_KINDS = ("image", "sketch")
 TEXT_KINDS = ("note", "measurement", "decision")
+#: A task of an idea's backlog (feature 017).
+IDEA_TASK_STATUSES = ("open", "in_progress", "done", "dropped")
+IDEA_TASK_UNFINISHED = ("open", "in_progress")
+IDEA_TASK_CLOSED = ("done", "dropped")
+#: The Preflight steps a task can be tagged with.
+IDEA_TASK_STEPS = (
+    "intent",
+    "adopt",
+    "clarify",
+    "risk",
+    "plan",
+    "sketch",
+    "animate",
+    "concept",
+    "design",
+    "check",
+    "slice",
+    "simulate",
+    "print",
+    "test",
+    "learn",
+    "render",
+    "ship",
+)
 SCORE_FIELDS = (
     "score_frequency",
     "score_frustration",
@@ -111,6 +135,14 @@ class Idea(Base, UUIDMixin, TimestampMixin):
     archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_by: Mapped[Optional["User"]] = relationship("User", lazy="joined")
+    # The task backlog (feature 017); the database cascade removes tasks with the idea.
+    tasks: Mapped[list["IdeaTask"]] = relationship(
+        "IdeaTask",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="IdeaTask.created_at",
+        lazy="noload",
+    )
 
     __table_args__ = (
         CheckConstraint("length(trim(title)) BETWEEN 1 AND 200", name="ck_ideas_title"),
@@ -223,3 +255,51 @@ class IdeaEntry(Base, UUIDMixin, TimestampMixin):
 
     def __repr__(self) -> str:
         return f"<IdeaEntry(kind={self.kind}, iteration={self.iteration})>"
+
+
+class IdeaTask(Base, UUIDMixin, TimestampMixin):
+    """
+    One item of an idea's task backlog (feature 017): work still to do, tickable.
+
+    ``closed_at`` is set by the service when the task becomes done or dropped and
+    cleared when it is re-opened. ``source_entry_id`` names the « À faire » entry a
+    task was migrated from, unique so the migration never creates it twice.
+    """
+
+    __tablename__ = "idea_tasks"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    idea_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ideas.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="open")
+    step: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    review_item_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("preflight_review_items.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    source_entry_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("idea_entries.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    created_by: Mapped[Optional["User"]] = relationship("User", lazy="joined")
+
+    __table_args__ = (
+        CheckConstraint("length(trim(title)) BETWEEN 1 AND 200", name="ck_idea_tasks_title"),
+        CheckConstraint(f"status IN ({_in(IDEA_TASK_STATUSES)})", name="ck_idea_tasks_status"),
+        CheckConstraint(
+            f"step IS NULL OR step IN ({_in(IDEA_TASK_STEPS)})", name="ck_idea_tasks_step"
+        ),
+        Index("ix_idea_tasks_idea_status", "idea_id", "status"),
+        Index("uq_idea_tasks_source_entry", "source_entry_id", unique=True),
+    )
+
+    def __repr__(self) -> str:
+        return f"<IdeaTask(title={self.title!r}, status={self.status})>"

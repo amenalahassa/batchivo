@@ -11,6 +11,7 @@ import { useGenAIRoles } from '@/components/genai/useGenAIRoles'
 import { AuthImage } from '@/components/ideas/AuthImage'
 import { IdeaGallery } from '@/components/ideas/IdeaGallery'
 import { IdeaHeader } from '@/components/ideas/IdeaHeader'
+import { IdeaTasksPanel } from '@/components/ideas/IdeaTasksPanel'
 import { IdeaTimeline } from '@/components/ideas/IdeaTimeline'
 import { useIdeaRoles } from '@/components/ideas/useIdeaRoles'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -80,6 +81,8 @@ export function IdeaDetail({ ideaId }: { ideaId: string }) {
         ← Ideas
       </Link>
       <IdeaHeader idea={idea} canWrite={canWrite} canCreateProduct={canCreateProduct} />
+      {/* Spec 017: editable on an archived idea too, like the work it records */}
+      <IdeaTasksPanel ideaId={idea.id} canWrite={canWrite} />
       <Tabs defaultValue="timeline">
         <TabsList>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>

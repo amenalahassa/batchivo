@@ -193,3 +193,10 @@ describe('the product wizard sums no make-cost of its own', () => {
     expect(source).toContain('multiplyMoney(model.total_cost')
   })
 })
+
+describe("the source idea's tasks (spec 017, US5)", () => {
+  it('mounts the task panel with the idea the model came from', () => {
+    const source = sourceOf('ModelDetail.tsx')
+    expect(source).toMatch(/<SourceIdeaTasks\s+ideaId=\{model\.source_idea_id\}/)
+  })
+})

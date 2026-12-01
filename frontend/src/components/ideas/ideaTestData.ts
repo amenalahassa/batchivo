@@ -28,6 +28,7 @@ export function anIdea(overrides: Partial<IdeaDetail> = {}): IdeaDetail {
     cover_image_path: null,
     cover_entry_id: null,
     current_iteration: 1,
+    open_task_count: 0,
     archived: false,
     model: { id: null, name: null, sku: null, state: 'none' },
     product: { id: null, name: null, sku: null, state: 'none' },
