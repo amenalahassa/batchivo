@@ -184,3 +184,92 @@ async def test_admin_refusal_reaches_the_agent(mock_api, mcp_client):
     async with mcp_client(["write"]) as client:
         result = await client.call_tool("update_tenant_settings", {"currency_code": "CAD"})
     assert "Admin role required" in result_error(result)
+
+
+# ============================================
+# Plates per run and recurring costs (spec 018)
+# ============================================
+
+COST = "99999999-9999-4999-8999-999999999999"
+
+
+async def test_set_plates_per_run_passes_through(mock_api, mcp_client):
+    route = mock_api.put(f"/models/{MODEL}/cost-profile").respond(200, json={"plates_per_run": 28})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "set_model_cost_profile",
+            {"model_id": MODEL, "fields": {"plates_per_run": 28, "labor_hours_per_plate": "0.05"}},
+        )
+    assert result_json(result)["plates_per_run"] == 28
+    assert _body(route) == {"plates_per_run": 28, "labor_hours_per_plate": "0.05"}
+
+
+async def test_list_recurring_costs(mock_api, mcp_client):
+    route = mock_api.get("/recurring-costs").respond(
+        200, json={"costs": [], "overhead": {"monthly_total": "0"}}
+    )
+    async with mcp_client(["read"]) as client:
+        result = await client.call_tool(
+            "list_recurring_costs", {"include_history": True, "as_of": "2026-12-01"}
+        )
+    assert result_json(result)["overhead"]["monthly_total"] == "0"
+    params = route.calls.last.request.url.params
+    assert params["include_history"] == "true"
+    assert params["as_of"] == "2026-12-01"
+
+
+async def test_add_recurring_cost_sends_decimal_strings(mock_api, mcp_client):
+    route = mock_api.post("/recurring-costs").respond(201, json={"id": COST})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "add_recurring_cost",
+            {
+                "name": "Tooling subscription",
+                "amount": "20.00",
+                "currency_code": "USD",
+                "period": "monthly",
+                "effective_from": "2026-12-01",
+            },
+        )
+    assert result_json(result)["id"] == COST
+    assert _body(route) == {
+        "name": "Tooling subscription",
+        "amount": "20.00",
+        "currency_code": "USD",
+        "period": "monthly",
+        "effective_from": "2026-12-01",
+        "provenance": "observed",
+    }
+
+
+async def test_supersede_and_end_recurring_cost(mock_api, mcp_client):
+    superseded = mock_api.post(f"/recurring-costs/{COST}/supersede").respond(
+        201, json={"id": "new"}
+    )
+    ended = mock_api.post(f"/recurring-costs/{COST}/end").respond(200, json={"id": COST})
+    async with mcp_client(["write"]) as client:
+        await client.call_tool(
+            "supersede_recurring_cost",
+            {"cost_id": COST, "effective_from": "2027-01-01", "amount": "25.00"},
+        )
+        await client.call_tool(
+            "end_recurring_cost", {"cost_id": COST, "effective_to": "2027-06-30"}
+        )
+    assert _body(superseded) == {"effective_from": "2027-01-01", "amount": "25.00"}
+    assert _body(ended) == {"effective_to": "2027-06-30"}
+
+
+async def test_recurring_cost_admin_refusal_reaches_the_agent(mock_api, mcp_client):
+    mock_api.post("/recurring-costs").respond(403, json={"detail": "Admin role required"})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool(
+            "add_recurring_cost",
+            {
+                "name": "x",
+                "amount": "1",
+                "currency_code": "CAD",
+                "period": "yearly",
+                "effective_from": "2026-12-01",
+            },
+        )
+    assert "Admin role required" in result_error(result)

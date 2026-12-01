@@ -51,6 +51,7 @@ export type CostLineKey =
   | 'waste'
   | 'machine'
   | 'overhead'
+  | 'overhead_subscriptions'
   | 'labor_handling'
   | 'labor_finishing'
   | 'labor_packing'
@@ -106,6 +107,101 @@ export interface CatalogueSource {
   provenance: ProvenanceSource
 }
 
+/** A recurring business cost a breakdown absorbed into overhead (spec 018). */
+export interface RecurringCostSource {
+  cost_id: string
+  series_id: string
+  name: string
+  amount: Money
+  currency_code: string
+  period: RecurringPeriod
+  /** Per month, in the books currency. */
+  monthly_books: Money
+  fx_rate?: Money | null
+  fx_note?: string | null
+  /** This cost's share of the subscriptions overhead line, per unit. */
+  per_item: Money
+  provenance: ProvenanceSource
+  effective_from: string
+}
+
+export type RecurringPeriod = 'monthly' | 'yearly'
+export type RecurringProvenance = 'observed' | 'assumed' | 'policy'
+
+/** One version of a recurring business cost (spec 018). */
+export interface RecurringCost {
+  id: string
+  series_id: string
+  name: string
+  amount: Money
+  currency_code: string
+  period: RecurringPeriod
+  /** Per month, in the cost's own currency. */
+  monthly_amount: Money
+  provenance: RecurringProvenance
+  effective_from: string
+  effective_to: string | null
+  is_current: boolean
+  notes: string | null
+}
+
+/** One recurring cost in force on the costing date, in the books currency. */
+export interface RecurringCostInForce {
+  cost_id: string
+  series_id: string
+  name: string
+  amount: Money
+  currency_code: string
+  period: RecurringPeriod
+  monthly_amount: Money
+  /** Null when no exchange rate converts it: reported, never costed at parity. */
+  monthly_books: Money | null
+  fx_rate: Money | null
+  fx_note: string | null
+  provenance: RecurringProvenance
+  effective_from: string
+  reasons: string[]
+}
+
+/** What the recurring costs add to overhead on one date. */
+export interface RecurringOverhead {
+  as_of: string
+  books_currency: string
+  items: RecurringCostInForce[]
+  monthly_total: Money
+  overhead_method: OverheadMethod
+  expected_monthly_machine_hours: Money | null
+  rate_per_machine_hour: Money | null
+  /** Whether these costs reach prices under the current overhead method. */
+  absorbed: boolean
+  incomplete_reasons: string[]
+}
+
+export interface RecurringCostList {
+  costs: RecurringCost[]
+  overhead: RecurringOverhead
+}
+
+export interface RecurringCostCreate {
+  name: string
+  amount: Money
+  currency_code: string
+  period: RecurringPeriod
+  provenance: RecurringProvenance
+  effective_from: string
+  notes?: string | null
+}
+
+export interface RecurringCostSupersede {
+  effective_from: string
+  amount?: Money
+  currency_code?: string
+  period?: RecurringPeriod
+  name?: string
+  provenance?: RecurringProvenance
+  notes?: string | null
+}
+
 /**
  * A full make-cost breakdown. Recomputed on demand and never stored as an
  * authoritative figure (Constitution V), except as a once-written snapshot on
@@ -140,6 +236,9 @@ export interface CostBreakdown {
 
   /** Catalogue prices filament was costed at, for lines with no spool (spec 017). */
   catalogue_sources?: CatalogueSource[]
+
+  /** Recurring costs absorbed into the subscriptions overhead line (spec 018). */
+  recurring_costs?: RecurringCostSource[]
 }
 
 /** A margin percentage always travels with the basis it was taken on. */
@@ -285,6 +384,8 @@ export interface ModelCostProfile {
   waste_grams: Money
   expected_yield: Money
   failure_mode: FailureMode
+  /** Plates one run of the item takes; per-plate labor is charged once per plate (spec 018). */
+  plates_per_run: number
   labor_hours_per_plate: Money
   labor_hours_per_item: Money
   finishing_hours_per_item: Money
@@ -311,6 +412,7 @@ export type ModelCostProfileUpdate = Partial<
     ModelCostProfile,
     | 'print_time_minutes'
     | 'prints_per_plate'
+    | 'plates_per_run'
     | 'waste_grams'
     | 'expected_yield'
     | 'failure_mode'

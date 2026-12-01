@@ -11,6 +11,7 @@ import { EtsySettings } from '@/components/settings/EtsySettings'
 import { ShippingProfilesPanel } from '@/components/settings/ShippingProfilesPanel'
 import { GeneralSettings } from '@/components/settings/GeneralSettings'
 import { PricingPolicySettings } from '@/components/settings/PricingPolicySettings'
+import { RecurringCostsSettings } from '@/components/settings/RecurringCostsSettings'
 import { PackagingSettings } from '@/components/settings/PackagingSettings'
 import { ReplicateSettings } from '@/components/settings/ReplicateSettings'
 import { MarginDivergencePanel } from '@/components/pricing/MarginDivergencePanel'
@@ -86,6 +87,7 @@ export function Settings() {
 
           <TabsContent value="pricing" className="space-y-6">
             <PricingPolicySettings canEdit={canEditPricing} />
+            <RecurringCostsSettings canEdit={canEditPricing} />
             {/*
               The proposals this screen's own thresholds produce (FR-042b): an
               observation that diverged too far to apply on its own waits here

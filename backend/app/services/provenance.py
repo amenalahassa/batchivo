@@ -112,6 +112,7 @@ REGISTERED_INPUTS: tuple[RegisteredInput, ...] = (
     _entry("model", "waste_grams", "Purge and priming filament per plate"),
     _entry("model", "expected_yield", "Share of starts that reach a sellable part"),
     _entry("model", "labor_hours_per_plate", "Preparation a plate needs once"),
+    _entry("model", "plates_per_run", "Plates one run of the item takes", learnable=False),
     _entry("model", "labor_hours_per_item", "Handling per item"),
     _entry("model", "finishing_hours_per_item", "Finishing per item"),
     _entry("model", "packing_hours_per_item", "Packing per item"),

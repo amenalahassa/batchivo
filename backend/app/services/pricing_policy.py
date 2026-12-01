@@ -41,6 +41,7 @@ from app.models.tenant_pricing_policy import (
 if TYPE_CHECKING:
     from app.models.user import User
     from app.models.tenant import Tenant
+    from app.services.recurring_cost import RecurringOverhead
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +122,11 @@ class CostPolicy:
     #: because the engine issues no queries; a bill-of-materials line with no
     #: spool costs from it. Empty for a policy built without a session.
     catalogue: Mapping[Any, tuple[Any, ...]] = field(default_factory=dict)
+    #: Recurring business costs in force on the policy's date -- subscriptions,
+    #: licences -- per month in the books currency (spec 018). Their sum joins
+    #: the overhead pool absorbed per machine-hour, as its own line. ``None``
+    #: for a policy built without a session.
+    recurring: Optional["RecurringOverhead"] = None
 
     @property
     def source(self) -> str:
@@ -155,6 +161,28 @@ class CostPolicy:
         if pool is None or hours is None or hours <= 0:
             return None
         return Decimal(str(pool)) / Decimal(str(hours))
+
+    @property
+    def recurring_monthly_total(self) -> Decimal:
+        """What the recurring costs in force add to overhead each month, in the books."""
+        return self.recurring.monthly_books if self.recurring is not None else Decimal("0")
+
+    @property
+    def recurring_rate_per_machine_hour(self) -> Optional[Decimal]:
+        """Recurring costs absorbed per machine-hour, or ``None`` if none are.
+
+        The same capacity divides them as divides the pool, so a subscription
+        is spread across the machine-hours the shop expects to sell (spec 018).
+        Under the percentage method they are not absorbed: that method's base
+        is material plus labor, and a subscription has no share of either.
+        """
+        if self.overhead_method != "per_machine_hour":
+            return None
+        hours = self.expected_monthly_machine_hours
+        monthly = self.recurring_monthly_total
+        if hours is None or hours <= 0 or monthly <= 0:
+            return None
+        return monthly / Decimal(str(hours))
 
     def with_overhead_percentage(self, percentage: Decimal) -> "CostPolicy":
         """Return a copy carrying a caller's overhead percentage instead."""
@@ -309,14 +337,23 @@ async def resolve_cost_policy(
 ) -> CostPolicy:
     """The policy snapshot the cost engine should use for this tenant."""
     from app.services.catalogue_price import resolve_in_force
+    from app.services.recurring_cost import resolve_in_force as resolve_recurring
 
     row = await resolve_policy_row(db, tenant, as_of)
     policy = legacy_cost_policy(tenant) if row is None else cost_policy_from_row(row)
     # Catalogue prices in force on the same day as the policy (spec 017), so
     # every cost read -- cost, margin, solve, ladder, scenario, queue -- costs
     # a spool-less line the same way (Constitution III).
-    catalogue = await resolve_in_force(db, tenant, as_of or _today())
-    return replace(policy, catalogue=catalogue) if catalogue else policy
+    reference = as_of or _today()
+    catalogue = await resolve_in_force(db, tenant, reference)
+    if catalogue:
+        policy = replace(policy, catalogue=catalogue)
+    # Recurring costs in force on the same day join the overhead pool the same
+    # way for every cost read (spec 018).
+    recurring = await resolve_recurring(db, tenant, reference)
+    if recurring.items:
+        policy = replace(policy, recurring=recurring)
+    return policy
 
 
 def _validate(values: dict[str, Any]) -> None:

@@ -212,6 +212,23 @@ export function CostBreakdownPanel({
           </div>
         )}
 
+        {(breakdown.recurring_costs?.length ?? 0) > 0 && (
+          <div className="space-y-1 text-xs" data-testid="recurring-sources">
+            <p className="font-medium text-foreground">Business subscriptions in overhead</p>
+            <ul className="space-y-0.5 text-muted-foreground">
+              {breakdown.recurring_costs?.map((source) => (
+                <li key={source.cost_id}>
+                  {source.name}: {source.currency_code} {source.amount}/
+                  {source.period === 'yearly' ? 'year' : 'month'}
+                  {' · '}
+                  {formatMoney(source.per_item, symbol)} of this unit
+                  {source.fx_note ? ` · ${source.fx_note}` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <Separator />
 
         <dl className="space-y-1.5 text-sm">

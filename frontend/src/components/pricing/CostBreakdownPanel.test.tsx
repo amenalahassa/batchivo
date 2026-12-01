@@ -335,3 +335,47 @@ describe('CostBreakdownPanel catalogue origin (spec 017)', () => {
     expect(screen.queryByTestId('catalogue-sources')).not.toBeInTheDocument()
   })
 })
+
+describe('CostBreakdownPanel business subscriptions (spec 018)', () => {
+  it('lists each subscription and its share of this unit', () => {
+    render(
+      <CostBreakdownPanel
+        currencySymbol="CA$"
+        breakdown={breakdown({
+          lines: [
+            line({
+              key: 'overhead_subscriptions',
+              label: 'Overhead: business subscriptions',
+              amount: '1.00',
+            }),
+          ],
+          recurring_costs: [
+            {
+              cost_id: 'c-1',
+              series_id: 'c-1',
+              name: 'Tooling subscription',
+              amount: '100.0000',
+              currency_code: 'USD',
+              period: 'monthly',
+              monthly_books: '137.00',
+              fx_rate: '1.37',
+              fx_note: null,
+              per_item: '1.00',
+              provenance: 'observed',
+              effective_from: '2026-12-01',
+            },
+          ],
+        })}
+      />,
+    )
+    expect(screen.getByText('Overhead: business subscriptions')).toBeInTheDocument()
+    const sources = screen.getByTestId('recurring-sources')
+    expect(sources).toHaveTextContent('Tooling subscription: USD 100.0000/month')
+    expect(sources).toHaveTextContent('CA$1.00 of this unit')
+  })
+
+  it('shows no subscriptions list when none are absorbed', () => {
+    render(<CostBreakdownPanel breakdown={breakdown({ lines: [line()] })} />)
+    expect(screen.queryByTestId('recurring-sources')).not.toBeInTheDocument()
+  })
+})

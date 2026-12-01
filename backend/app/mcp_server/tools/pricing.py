@@ -189,6 +189,66 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         )
         return await call_api(client.put("/settings/tenant", json=body))
 
+    # --------------------------------------------------- recurring costs
+
+    async def list_recurring_costs(
+        include_history: bool = False, as_of: Optional[str] = None
+    ) -> Any:
+        params = {"include_history": include_history, "as_of": as_of}
+        return await call_api(client.get("/recurring-costs", params=params))
+
+    async def add_recurring_cost(
+        name: str,
+        amount: str,
+        currency_code: str,
+        period: str,
+        effective_from: str,
+        provenance: str = "observed",
+        notes: Optional[str] = None,
+    ) -> Any:
+        body = with_extra(
+            {
+                "name": name,
+                "amount": amount,
+                "currency_code": currency_code,
+                "period": period,
+                "effective_from": effective_from,
+                "provenance": provenance,
+                "notes": notes,
+            },
+            None,
+        )
+        return await call_api(client.post("/recurring-costs", json=body))
+
+    async def supersede_recurring_cost(
+        cost_id: str,
+        effective_from: str,
+        amount: Optional[str] = None,
+        currency_code: Optional[str] = None,
+        period: Optional[str] = None,
+        name: Optional[str] = None,
+        provenance: Optional[str] = None,
+        notes: Optional[str] = None,
+    ) -> Any:
+        body = with_extra(
+            {
+                "effective_from": effective_from,
+                "amount": amount,
+                "currency_code": currency_code,
+                "period": period,
+                "name": name,
+                "provenance": provenance,
+                "notes": notes,
+            },
+            None,
+        )
+        return await call_api(client.post(f"/recurring-costs/{cost_id}/supersede", json=body))
+
+    async def end_recurring_cost(cost_id: str, effective_to: str) -> Any:
+        return await call_api(
+            client.post(f"/recurring-costs/{cost_id}/end", json={"effective_to": effective_to})
+        )
+
     return [
         write_tool(
             "add_model_material",
@@ -206,15 +266,19 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         ),
         read_tool(
             "get_model_cost_profile",
-            "A model's cost profile: print time, planned printer, items per plate, waste, "
-            "yield, labor hours.",
+            "A model's cost profile: print time, planned printer, items per plate, plates per "
+            "run, waste, yield, labor hours.",
             get_model_cost_profile,
         ),
         write_tool(
             "set_model_cost_profile",
             "Update a model's cost profile; fields is an object of the profile fields to change "
-            "(print_time_minutes, planned_printer_id, prints_per_plate, waste_grams, "
-            "expected_yield, failure_mode, labor_hours_per_plate, labor_hours_per_item, ...).",
+            "(print_time_minutes, planned_printer_id, prints_per_plate, plates_per_run, "
+            "waste_grams, expected_yield, failure_mode, labor_hours_per_plate, "
+            "labor_hours_per_item, finishing_hours_per_item, packing_hours_per_item). "
+            "plates_per_run: plates one run takes (e.g. 28 for a multi-plate item); per-plate "
+            "labor is charged once per plate. Print time and material stay whole-run totals. "
+            "Assembly time goes in labor_hours_per_item (or finishing_hours_per_item).",
             set_model_cost_profile,
         ),
         read_tool(
@@ -224,6 +288,32 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             get_model_cost,
         ),
         read_tool("list_products", "List products (search by name or SKU).", list_products),
+        read_tool(
+            "list_recurring_costs",
+            "Recurring business costs (subscriptions, licences) and what they add to overhead "
+            "on as_of (YYYY-MM-DD, default today): monthly total in the books currency, rate "
+            "per machine-hour, whether they are absorbed. include_history for closed versions.",
+            list_recurring_costs,
+        ),
+        write_tool(
+            "add_recurring_cost",
+            "Record a recurring business cost absorbed into overhead per machine-hour: name, "
+            "amount (decimal string), currency_code (ISO), period (monthly|yearly), "
+            "effective_from YYYY-MM-DD, provenance (observed|assumed|policy). Needs an admin.",
+            add_recurring_cost,
+        ),
+        write_tool(
+            "supersede_recurring_cost",
+            "Change a recurring cost from effective_from (YYYY-MM-DD): a new version, the old "
+            "one closed, never edited. Only the fields given change. Needs an admin.",
+            supersede_recurring_cost,
+        ),
+        write_tool(
+            "end_recurring_cost",
+            "Stop a recurring cost: its version in force closes on effective_to (YYYY-MM-DD). "
+            "Needs an admin.",
+            end_recurring_cost,
+        ),
         read_tool(
             "get_product_cost",
             "A product's itemised make-cost, bundles included, with catalogue sources.",

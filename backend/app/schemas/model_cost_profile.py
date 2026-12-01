@@ -69,14 +69,38 @@ class ModelCostProfileUpdate(BaseModel):
             "failure condemns the plate (FR-015a)"
         ),
     )
+    plates_per_run: Optional[int] = Field(
+        None,
+        ge=1,
+        description=(
+            "Plates one run of the item takes (spec 018): a multi-plate item such as a "
+            "28-plate shoe rack. Per-plate labor is charged once per plate; print time "
+            "and material stay the whole run's figures."
+        ),
+    )
     labor_hours_per_plate: Optional[Decimal] = Field(
-        None, ge=0, description="Preparation a plate needs once, divided across its output (FR-013)"
+        None,
+        ge=0,
+        description=(
+            "Preparation each plate needs (clear the bed, load, start), charged "
+            "plates_per_run times and divided across the plate's output (FR-013)"
+        ),
     )
     labor_hours_per_item: Optional[Decimal] = Field(
-        None, ge=0, description="Handling per item, never divided across a plate (FR-013)"
+        None,
+        ge=0,
+        description=(
+            "Handling per item, including assembling a multi-part item; never divided "
+            "across a plate (FR-013)"
+        ),
     )
     finishing_hours_per_item: Optional[Decimal] = Field(
-        None, ge=0, description="Finishing per item, charged at the finishing rate (FR-012)"
+        None,
+        ge=0,
+        description=(
+            "Finishing per item (support removal, sanding, assembly needing care), "
+            "charged at the finishing rate (FR-012)"
+        ),
     )
     packing_hours_per_item: Optional[Decimal] = Field(
         None,
@@ -126,6 +150,7 @@ class ModelCostProfileResponse(BaseModel):
     waste_grams: Decimal
     expected_yield: Decimal
     failure_mode: FailureMode
+    plates_per_run: int = 1
     labor_hours_per_plate: Decimal
     labor_hours_per_item: Decimal
     finishing_hours_per_item: Decimal

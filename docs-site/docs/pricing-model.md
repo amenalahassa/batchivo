@@ -79,6 +79,29 @@ plate however many parts are on it (slicing, bed prep, starting the job). Plate
 work is divided across the plate's output, so a plate of 20 lowers per-item
 labour where a plate of 1 does not.
 
+Some items take several plates to make one: a shoe rack printed as 28 plates is
+set up 28 times for every rack. Set **Plates per run** on the item's cost
+profile and the setup per plate is charged once for every plate of the run.
+Print time and filament on the profile stay the whole run's totals; only the
+setup multiplies. Assembling the finished item goes in **Handling and assembly
+per item** (or **Finishing per item**, at the finishing rate) — once per item,
+never multiplied by the plate count.
+
+### Business subscriptions in overhead
+
+Software and services you pay for every month or year — a design tool, a slicer
+licence, an AI assistant — are part of what every print-hour costs. Record each
+under **Settings → Pricing → Business subscriptions** with its price, currency,
+billing period and where the figure comes from (an invoice is *observed*).
+
+Their monthly total joins the overhead pool and is spread over the same expected
+machine-hours, shown on every breakdown as its own **Overhead: business
+subscriptions** line, with each subscription's share listed below. A price in
+another currency is converted at the rate in force on the costing date; with no
+rate it is reported as missing, never counted one-for-one. A change of price is
+recorded as a new version from a date, so past costs keep the price that was in
+force. Subscriptions are absorbed only when overhead is charged per machine-hour.
+
 ### The failure premium
 
 If one print in twelve fails, the eleven that succeed have to carry the twelfth.

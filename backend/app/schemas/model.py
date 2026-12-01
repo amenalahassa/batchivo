@@ -107,6 +107,27 @@ class CatalogueSource(BaseModel):
     provenance: ProvenanceSource
 
 
+class RecurringCostSource(BaseModel):
+    """One recurring business cost a breakdown absorbed into overhead (spec 018)."""
+
+    cost_id: UUID = Field(..., description="The version in force on the costing date")
+    series_id: UUID
+    name: str
+    amount: Decimal = Field(..., description="Amount billed each period, in currency_code")
+    currency_code: str
+    period: str = Field(..., description="monthly or yearly")
+    monthly_books: Decimal = Field(..., description="Per month, in the books currency")
+    fx_rate: Optional[Decimal] = Field(
+        None, description="One unit of currency_code in the books currency"
+    )
+    fx_note: Optional[str] = None
+    per_item: Decimal = Field(
+        ..., description="This cost's share of the subscriptions overhead line, per unit"
+    )
+    provenance: ProvenanceSource
+    effective_from: date
+
+
 class CostBreakdown(BaseModel):
     """A full make-cost breakdown (data-model.md, 'Cost breakdown shape').
 
@@ -166,6 +187,14 @@ class CostBreakdown(BaseModel):
         description=(
             "Catalogue prices filament was costed at, for lines with no spool "
             "(spec 017); empty when every line costed from a spool or an override"
+        ),
+    )
+
+    recurring_costs: list[RecurringCostSource] = Field(
+        default_factory=list,
+        description=(
+            "Recurring business costs absorbed into the 'overhead_subscriptions' line "
+            "(spec 018), each with its share per unit; empty when none are absorbed"
         ),
     )
 

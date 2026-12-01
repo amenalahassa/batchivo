@@ -131,6 +131,7 @@ module = [
     # (tasks T231, T232); `tenant_cost_settings` was removed and left here.
     "app.services.currency_edge",
     "app.services.catalogue_price",
+    "app.services.recurring_cost",
     "app.services.sale_snapshot",
     # Found by the money rule in tests/unit/pricing/money_modules.py (T265):
     # postage on every margin and snapshot, realised refunds, the cost-input
