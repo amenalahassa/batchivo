@@ -487,7 +487,8 @@ async def update_model_cost_profile(
     """
     model = await _load_model_for_tenant(db, tenant, model_id)
 
-    changes = profile_data.model_dump(exclude_none=True)
+    changes = profile_data.model_dump(exclude_none=True, exclude={"sources"})
+    sources = profile_data.sources or {}
     # The planned machine is the one field that may be cleared: null means
     # "no machine planned", which is a choice, not an omission (FR-011).
     if "planned_printer_id" in profile_data.model_fields_set:
@@ -522,7 +523,8 @@ async def update_model_cost_profile(
                 entity_type="model",
                 entity_id=model.id,
                 field_name=field,
-                source="measured",
+                # An estimate stays an estimate: the operator says which (spec 018).
+                source=sources.get(field, "measured"),
                 as_of=today,
                 measured_by_user_id=user.id,
             )

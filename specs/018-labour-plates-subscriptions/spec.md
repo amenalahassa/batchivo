@@ -28,6 +28,12 @@ Pricing the modular shoe rack (model SCH, 28 plates for one rack) showed two gap
   form. Assembly stays in `labor_hours_per_item` / `finishing_hours_per_item`; the
   form says so.
 
+- **FR-5a** A cost-profile write may say a figure is an estimate:
+  `sources: {field: "measured" | "assumed"}`, default `measured`. Only profile
+  figures this write sets may be named (else 422); `observed`/`policy` are refused.
+  Exposed in the MCP `set_model_cost_profile` (`fields.sources`) and as a
+  "These figures are estimates" checkbox in the form.
+
 ### Recurring business costs
 
 - **FR-6** Table `recurring_costs` (tenant_id, RLS forced): name, amount (Numeric,

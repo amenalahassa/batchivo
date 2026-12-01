@@ -176,6 +176,38 @@ describe('ModelCostProfileForm', () => {
     expect(changes.plates_per_run).toBe(28)
   })
 
+  it('records figures ticked as estimates as assumed', async () => {
+    mocked.getModelCostProfile.mockResolvedValue(configured({ packing_hours_per_item: '' }))
+    renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Packing per item/)).toHaveValue('')
+    })
+    await userEvent.type(screen.getByLabelText(/Packing per item/), '0.5')
+    await userEvent.click(screen.getByTestId('are-estimates'))
+    await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
+
+    await waitFor(() => {
+      expect(mocked.updateModelCostProfile).toHaveBeenCalled()
+    })
+    const [, changes] = mocked.updateModelCostProfile.mock.calls[0]
+    expect(changes.sources?.packing_hours_per_item).toBe('assumed')
+    expect(changes.sources).not.toHaveProperty('failure_mode')
+  })
+
+  it('sends no sources when the figures are measurements', async () => {
+    renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Plates per run/)).toHaveValue('1')
+    })
+    await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
+    await waitFor(() => {
+      expect(mocked.updateModelCostProfile).toHaveBeenCalled()
+    })
+    const [, changes] = mocked.updateModelCostProfile.mock.calls[0]
+    expect(changes).not.toHaveProperty('sources')
+  })
+
   it('does not resend an untouched plate count', async () => {
     renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
     await waitFor(() => {

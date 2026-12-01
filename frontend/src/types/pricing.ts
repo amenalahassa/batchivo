@@ -407,7 +407,13 @@ export interface CostProfileFieldOrigin {
   editable: boolean
 }
 
-export type ModelCostProfileUpdate = Partial<
+/**
+ * A cost-profile write. `sources` marks a written figure as an estimate
+ * ('assumed'); a figure it does not name is recorded as measured (spec 018).
+ */
+export type ModelCostProfileUpdate = {
+  sources?: Record<string, 'measured' | 'assumed'>
+} & Partial<
   Pick<
     ModelCostProfile,
     | 'print_time_minutes'

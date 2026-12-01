@@ -273,3 +273,11 @@ async def test_recurring_cost_admin_refusal_reaches_the_agent(mock_api, mcp_clie
             },
         )
     assert "Admin role required" in result_error(result)
+
+
+async def test_set_cost_profile_passes_sources_through(mock_api, mcp_client):
+    route = mock_api.put(f"/models/{MODEL}/cost-profile").respond(200, json={})
+    fields = {"labor_hours_per_plate": "0.083", "sources": {"labor_hours_per_plate": "assumed"}}
+    async with mcp_client(["write"]) as client:
+        await client.call_tool("set_model_cost_profile", {"model_id": MODEL, "fields": fields})
+    assert _body(route) == fields

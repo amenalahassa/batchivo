@@ -18,7 +18,7 @@ from tests.integration.migration_support import (
     templates_needed,
 )
 
-PARENT = "filament_catalogue_price_v1"
+PARENT = "merge_idea_tasks_catalogue_v1"
 REVISION = "labour_plates_recurring_costs_v1"
 TABLE = "recurring_costs"
 

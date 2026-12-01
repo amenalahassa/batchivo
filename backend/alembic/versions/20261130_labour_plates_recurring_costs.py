@@ -11,7 +11,7 @@ the overhead pool absorbed per machine-hour. The table starts empty, so no
 cost moves until an operator records one.
 
 Revision ID: labour_plates_recurring_costs_v1
-Revises: filament_catalogue_price_v1
+Revises: merge_idea_tasks_catalogue_v1
 Create Date: 2026-11-30
 """
 
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "labour_plates_recurring_costs_v1"
-down_revision = "filament_catalogue_price_v1"
+down_revision = "merge_idea_tasks_catalogue_v1"
 branch_labels = None
 depends_on = None
 

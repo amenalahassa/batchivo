@@ -103,6 +103,8 @@ const schema = z.object({
   packing_hours_per_item: optionalDecimal('Enter non-negative hours, or leave it blank'),
   /** '' is "no machine planned": the policy's default machine rate applies. */
   planned_printer_id: z.string(),
+  /** The figures sent are estimates, recorded as assumed rather than measured. */
+  are_estimates: z.boolean(),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -146,6 +148,7 @@ export function ModelCostProfileForm({
       finishing_hours_per_item: '',
       packing_hours_per_item: '',
       planned_printer_id: '',
+      are_estimates: false,
     },
   })
 
@@ -164,6 +167,7 @@ export function ModelCostProfileForm({
         finishing_hours_per_item: profile.finishing_hours_per_item ?? '',
         packing_hours_per_item: profile.packing_hours_per_item ?? '',
         planned_printer_id: profile.planned_printer_id ?? '',
+        are_estimates: false,
       })
     }
   }, [profile, form])
@@ -210,6 +214,16 @@ export function ModelCostProfileForm({
     // machine planned" is a choice the operator can make.
     if (form.formState.dirtyFields.planned_printer_id) {
       changes.planned_printer_id = values.planned_printer_id || null
+    }
+
+    // An estimate is never recorded as a measurement (spec 018).
+    if (values.are_estimates) {
+      const figures = Object.keys(changes).filter(
+        (key) => key !== 'failure_mode' && key !== 'planned_printer_id',
+      )
+      if (figures.length > 0) {
+        changes.sources = Object.fromEntries(figures.map((key) => [key, 'assumed' as const]))
+      }
     }
 
     await updateCostProfileAsync(changes)
@@ -598,6 +612,33 @@ export function ModelCostProfileForm({
                 </FormItem>
               )}
             />
+
+            {canEdit && (
+              <FormField
+                control={form.control}
+                name="are_estimates"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="flex items-center gap-2">
+                      <FormControl>
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4"
+                          checked={field.value}
+                          onChange={(event) => field.onChange(event.target.checked)}
+                          data-testid="are-estimates"
+                        />
+                      </FormControl>
+                      <FormLabel className="!mt-0">These figures are estimates</FormLabel>
+                    </div>
+                    <FormDescription>
+                      Tick when you have not timed or weighed them yet. They are then recorded as
+                      assumed, not measured, and the cost says how much of it is a guess.
+                    </FormDescription>
+                  </FormItem>
+                )}
+              />
+            )}
 
             {canEdit && (
               <Button type="submit" disabled={isUpdating}>

@@ -23,10 +23,30 @@ from decimal import Decimal
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 #: How a yield figure is read when a plate holds more than one print (FR-015a).
 FailureMode = Literal["per_part", "per_plate"]
+
+#: What an operator may say a figure they type is: a measurement, or an estimate.
+#: ``observed`` and ``policy`` are never typed here -- an observation comes from
+#: its source, and these figures are measurements, not decisions.
+WrittenSource = Literal["measured", "assumed"]
+
+#: Profile figures that carry provenance, so a source may be given for them.
+PROVENANCED_FIELDS: frozenset[str] = frozenset(
+    {
+        "print_time_minutes",
+        "prints_per_plate",
+        "plates_per_run",
+        "waste_grams",
+        "expected_yield",
+        "labor_hours_per_plate",
+        "labor_hours_per_item",
+        "finishing_hours_per_item",
+        "packing_hours_per_item",
+    }
+)
 
 
 class ModelCostProfileUpdate(BaseModel):
@@ -107,8 +127,25 @@ class ModelCostProfileUpdate(BaseModel):
         ge=0,
         description="Packing per item — never exposed to the failure premium (FR-015, FR-016)",
     )
+    sources: Optional[dict[str, WrittenSource]] = Field(
+        None,
+        description=(
+            "Per field written, whether it is a measurement ('measured', the default) or "
+            "an estimate ('assumed'). An estimate must never be recorded as measured "
+            "(Constitution: provenance on every input)."
+        ),
+    )
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def _sources_name_written_figures(self) -> "ModelCostProfileUpdate":
+        for name in self.sources or {}:
+            if name not in PROVENANCED_FIELDS:
+                raise ValueError(f"sources names {name!r}, which is not a profile figure")
+            if getattr(self, name) is None:
+                raise ValueError(f"sources names {name!r}, which this write does not set")
+        return self
 
 
 class CostProfileFieldOrigin(BaseModel):

@@ -278,7 +278,9 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "labor_hours_per_item, finishing_hours_per_item, packing_hours_per_item). "
             "plates_per_run: plates one run takes (e.g. 28 for a multi-plate item); per-plate "
             "labor is charged once per plate. Print time and material stay whole-run totals. "
-            "Assembly time goes in labor_hours_per_item (or finishing_hours_per_item).",
+            "Assembly time goes in labor_hours_per_item (or finishing_hours_per_item). "
+            "Every figure is recorded as measured unless fields.sources marks it an estimate: "
+            'e.g. "sources": {"labor_hours_per_plate": "assumed"}.',
             set_model_cost_profile,
         ),
         read_tool(
