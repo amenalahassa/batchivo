@@ -452,3 +452,72 @@ class TestThePostageServiceFallback:
         body = (await client.get(_url(test_product, channel))).json()
 
         assert body["postage_notes"] == []
+
+
+# ============================================================================
+# The channel's currency is its dated decision, not the legacy column
+# ============================================================================
+
+
+class TestTheChannelCurrencyIsItsEconomicsPeriod:
+    """Regression: a channel whose period says CAD still quoted in its column's GBP.
+
+    The channel was created with the column at its default GBP and a first
+    economics period in CAD. The margin read the column, converted the CAD
+    books cost to GBP and labelled the figures GBP.
+    """
+
+    async def test_the_period_currency_wins_over_the_column(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        test_product: Product,
+        channel: SalesChannel,
+        priced,
+    ) -> None:
+        from app.services.channel_economics import write_economics
+
+        baseline = (await client.get(_url(test_product, channel))).json()
+        channel.currency_code = "GBP"
+        db_session.add(channel)
+        await write_economics(
+            db_session,
+            test_tenant,
+            channel,
+            {"currency_code": "CAD"},
+            effective_from=APPLIES_FROM,
+        )
+        await db_session.commit()
+
+        body = (await client.get(_url(test_product, channel))).json()
+        assert body["currency"] == "CAD"
+        assert body["make_cost"] == baseline["make_cost"]
+
+    async def test_the_price_row_is_labelled_with_the_period_currency(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        test_product: Product,
+        channel: SalesChannel,
+        priced,
+    ) -> None:
+        from app.services.channel_economics import write_economics
+
+        channel.currency_code = "GBP"
+        db_session.add(channel)
+        await write_economics(
+            db_session,
+            test_tenant,
+            channel,
+            {"currency_code": "CAD"},
+            effective_from=APPLIES_FROM,
+        )
+        await db_session.commit()
+
+        response = await client.get(f"/api/v1/products/{test_product.id}/pricing/{channel.id}/history")
+        assert response.status_code == 200, response.text
+        rows = response.json()
+        rows = rows if isinstance(rows, list) else rows.get("items", rows)
+        assert {row["currency"] for row in rows} == {"CAD"}

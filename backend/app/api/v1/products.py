@@ -76,7 +76,12 @@ from app.schemas.product_image import (
     ProductImageListResponse,
 )
 from app.api.v1.packaging import product_packaging_fields, variant_response
-from app.services.currency_edge import CostConversion, books_to_channel, channel_currency
+from app.services.currency_edge import (
+    CostConversion,
+    books_to_channel,
+    channel_currency,
+    channel_currency_as_of,
+)
 from app.services import fee_engine, pricing_solver, temporal_pricing
 from app.services.channel_economics import ChannelEconomics, resolve_channel_economics
 from app.services.cost_resolution import (
@@ -245,7 +250,7 @@ async def product_with_cost(product: Product, db: AsyncSession, tenant: Tenant) 
                 "channel_name": channel.name if channel else None,
                 "platform_type": channel.platform_type if channel else None,
                 # The row's amounts are in the channel's currency (T261).
-                "currency": channel_currency(tenant, channel),
+                "currency": await channel_currency_as_of(db, tenant, channel, clock.today()),
                 "platform_fee": profit_data["platform_fee"],
                 "net_revenue": profit_data["net_revenue"],
                 "profit": profit_data["profit"],
@@ -1696,6 +1701,7 @@ def _pricing_response(
     channel: Optional[SalesChannel],
     profit_data: Optional[dict],
     tenant: Tenant,
+    currency: Optional[str] = None,
 ) -> ProductPricingResponse:
     """One price row as the API serves it, period included.
 
@@ -1716,7 +1722,7 @@ def _pricing_response(
         is_current=pricing.is_current,
         channel_name=channel.name if channel else None,
         platform_type=channel.platform_type if channel else None,
-        currency=channel_currency(tenant, channel),
+        currency=currency or channel_currency(tenant, channel),
         platform_fee=profit_data["platform_fee"] if profit_data else None,
         net_revenue=profit_data["net_revenue"] if profit_data else None,
         profit=profit_data["profit"] if profit_data else None,
@@ -1814,7 +1820,13 @@ async def add_product_pricing(
         await resolve_cost_policy(db, tenant),
     )
 
-    return _pricing_response(pricing, channel, profit_data, tenant)
+    return _pricing_response(
+        pricing,
+        channel,
+        profit_data,
+        tenant,
+        await channel_currency_as_of(db, tenant, channel, clock.today()),
+    )
 
 
 @router.get(
@@ -1886,7 +1898,16 @@ async def get_product_pricing_history(
     # have to be computed from today's costs, which is exactly the restatement
     # FR-038 forbids -- a settled order's own snapshot is where that margin
     # lives. This endpoint reports prices and periods, nothing derived.
-    return [_pricing_response(row, channel, None, tenant) for row in rows]
+    return [
+        _pricing_response(
+            row,
+            channel,
+            None,
+            tenant,
+            await channel_currency_as_of(db, tenant, channel, row.valid_from or clock.today()),
+        )
+        for row in rows
+    ]
 
 
 @router.put("/{product_id}/pricing/{pricing_id}", response_model=ProductPricingResponse)
@@ -1990,7 +2011,13 @@ async def update_product_pricing(
             await resolve_cost_policy(db, tenant),
         )
 
-    return _pricing_response(pricing, channel, profit_data, tenant)
+    return _pricing_response(
+        pricing,
+        channel,
+        profit_data,
+        tenant,
+        await channel_currency_as_of(db, tenant, channel, clock.today()),
+    )
 
 
 @router.delete("/{product_id}/pricing/{pricing_id}", status_code=status.HTTP_204_NO_CONTENT)

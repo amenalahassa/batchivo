@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import Any, Optional
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -566,6 +566,21 @@ class TenantSettingsService:
         tenant = await self._get_tenant(tenant_id)
         return TenantResponse.model_validate(tenant)
 
+    @staticmethod
+    def _settings_with_currency(
+        settings: Optional[dict], code: Optional[str], symbol: Optional[str]
+    ) -> dict:
+        """A copy of ``settings`` whose display currency matches the books."""
+        merged = dict(settings or {})
+        localization = dict(merged.get("localization") or {})
+        if code is not None:
+            merged["currency"] = code
+            localization["currency"] = code
+        if symbol is not None:
+            localization["currency_symbol"] = symbol
+        merged["localization"] = localization
+        return merged
+
     async def update_tenant(self, tenant_id: UUID, data: TenantUpdate) -> TenantResponse:
         """Update tenant details.
 
@@ -591,6 +606,14 @@ class TenantSettingsService:
         if "country_code" in data.model_fields_set:
             # Null clears it; changing it seeds and supersedes nothing (D7).
             updates["country_code"] = data.country_code
+        if data.currency_code is not None or data.currency_symbol is not None:
+            # The shop's display currency (settings.localization, read by the
+            # storefront) and the legacy top-level settings.currency follow the
+            # books currency, so the shop never shows one currency while the
+            # books keep another.
+            updates["settings"] = self._settings_with_currency(
+                tenant.settings, data.currency_code, data.currency_symbol
+            )
 
         if updates:
             updates["updated_at"] = datetime.now(timezone.utc)

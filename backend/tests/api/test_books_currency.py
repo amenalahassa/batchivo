@@ -34,6 +34,27 @@ class TestSettingTheBooksCurrency:
         stored = await _stored(db_session, tenant_id)
         assert (stored.currency_code, stored.currency_symbol) == ("CAD", "C$")
 
+    async def test_the_shop_display_currency_follows_it(
+        self, client, test_tenant: Tenant, db_session: AsyncSession
+    ) -> None:
+        """Regression: settings.localization stayed GBP after the books moved to CAD."""
+        tenant_id = test_tenant.id
+        response = await client.put(API, json={"currency_code": "CAD", "currency_symbol": "$"})
+        assert response.status_code == 200, response.text
+        settings = (await _stored(db_session, tenant_id)).settings
+        assert settings["currency"] == "CAD"
+        assert settings["localization"]["currency"] == "CAD"
+        assert settings["localization"]["currency_symbol"] == "$"
+
+    async def test_renaming_leaves_the_display_currency_alone(
+        self, client, test_tenant: Tenant, db_session: AsyncSession
+    ) -> None:
+        tenant_id = test_tenant.id
+        before = dict(test_tenant.settings or {})
+        await client.put(API, json={"name": "Renamed shop"})
+        after = (await _stored(db_session, tenant_id)).settings or {}
+        assert after.get("localization") == before.get("localization")
+
     async def test_it_is_returned_on_read(self, client) -> None:
         body = (await client.get(API)).json()
         assert body["currency_code"] == "GBP"

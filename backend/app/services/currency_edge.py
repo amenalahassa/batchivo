@@ -122,7 +122,29 @@ async def books_to_channel(
     db: AsyncSession, tenant: "Tenant", channel: "SalesChannel", as_of: date
 ) -> CostConversion:
     """The conversion a quote on ``channel`` applies to costs."""
-    return await books_to_sale(db, tenant, getattr(channel, "currency_code", None), as_of)
+    return await books_to_sale(
+        db, tenant, await channel_currency_as_of(db, tenant, channel, as_of), as_of
+    )
+
+
+async def channel_currency_as_of(
+    db: AsyncSession, tenant: "Tenant", channel: object, as_of: date
+) -> str:
+    """The currency ``channel`` sold in on ``as_of``: its economics period in force.
+
+    The currency is an effective-dated channel decision (T216); the legacy
+    ``sales_channels.currency_code`` column is only the fallback for a channel
+    with no stored period, never the answer when one exists. Reading the column
+    first made a channel switched to CAD still quote in its old default GBP.
+    """
+    channel_id = getattr(channel, "id", None)
+    if channel is None or channel_id is None:
+        return channel_currency(tenant, channel)
+    from app.services.channel_economics import resolve_economics_row
+
+    row = await resolve_economics_row(db, channel_id, as_of)
+    stored = _code(getattr(row, "currency_code", None)) if row is not None else ""
+    return stored or channel_currency(tenant, channel)
 
 
 async def catalogue_to_books(
