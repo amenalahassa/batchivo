@@ -99,6 +99,7 @@ from app.services.costing import (
     resolve_margin_basis,
 )
 from app.services.postage import Postage, postage_for_product
+from app.schemas.postage_weight import PostageWeightResponse
 from app.services.pricing_policy import CostPolicy, resolve_cost_policy
 from app.services.etsy_sync import EtsySyncService, EtsySyncError
 from app.services.shopify_sync import (
@@ -803,6 +804,7 @@ async def get_product_margin(
         shipping_revenue=result.shipping_revenue,
         postage_paid=result.postage_paid,
         postage_notes=list(postage_found.notes),
+        postage_weight=PostageWeightResponse.of(postage_found),
         shipping_net=result.shipping_net,
         make_cost=result.make_cost,
         fees=[FeeChargeResponse.model_validate(charge) for charge in result.fees],
@@ -1006,6 +1008,7 @@ class _PricingContext:
         postage: Decimal,
         economics: ChannelEconomics,
         currency: str,
+        postage_found: Optional[Postage] = None,
     ) -> None:
         self.product = product
         self.channel = channel
@@ -1014,6 +1017,8 @@ class _PricingContext:
         self.rules = rules
         self.breakdown = breakdown
         self.postage = postage
+        # How the postage was priced and the weights it was charged on (spec 019).
+        self.postage_found = postage_found
         # The channel's planning figures as at the reference date (FR-003,
         # task T136), not as the channel row stands today: a quote dated last
         # month must still explain itself under the reserves then in force.
@@ -1157,6 +1162,7 @@ async def _pricing_context(
         postage,
         economics,
         conversion.sale_currency,
+        postage_found,
     )
 
 
@@ -1287,6 +1293,8 @@ async def solve_product_price(
         profit_at_price=result.profit_at_price,
         make_cost=ctx.breakdown.total_make_cost,
         postage_paid=ctx.postage,
+        postage_notes=list(ctx.postage_found.notes) if ctx.postage_found else [],
+        postage_weight=(PostageWeightResponse.of(ctx.postage_found) if ctx.postage_found else None),
         incomplete_reasons=_reasons_for(ctx, reference),
         fees=fees,
         inputs=_rendered_inputs(result.inputs),

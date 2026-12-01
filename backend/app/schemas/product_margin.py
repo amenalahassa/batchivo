@@ -20,6 +20,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.schemas.fee_rule import FeeChargeResponse
+from app.schemas.postage_weight import PostageWeightResponse
 from app.schemas.pricing_literals import MarginBasis, TaxRemitter
 
 
@@ -105,4 +106,9 @@ class ProductMarginResponse(BaseModel):
     #: used instead.
     postage_notes: list[str] = Field(
         default_factory=list, description="Notes on how the postage was priced (FR-023a)"
+    )
+    #: Spec 019: the actual, volumetric and billable weight the postage was
+    #: charged on; null when the postage is unknown.
+    postage_weight: Optional[PostageWeightResponse] = Field(
+        None, description="Weights the postage was charged on (spec 019)"
     )

@@ -706,9 +706,37 @@ export interface ProductMargin {
   incomplete_reasons: string[]
   /**
    * How the postage was priced when worth saying (spec 006 FR-023a), e.g.
-   * `preferred_service_does_not_fit` when the chosen service is not used.
+   * `preferred_service_does_not_fit` when the chosen service is not used,
+   * `no_parcel_dimensions` when the box has no size and volume was not checked.
    */
   postage_notes?: string[]
+  /** The weights the postage was charged on (spec 019); null when it is unknown. */
+  postage_weight?: PostageWeight | null
+}
+
+/** One priced parcel's actual, volumetric and billable weight, in grams (spec 019). */
+export interface ParcelWeight {
+  service: string | null
+  actual_grams: string
+  /** Outer volume over the service's divisor; null when weight-only. */
+  volumetric_grams: string | null
+  /** The greater of the two: what the carrier charged. */
+  billable_grams: string
+  /** cm³ per kg, e.g. 6000 (Regular Parcel) or 5000 (Expedited). */
+  volumetric_divisor: string | null
+  outer_length_mm: string | null
+  outer_width_mm: string | null
+  outer_height_mm: string | null
+  /** True when the volume, not the weight, set the price. */
+  volumetric_applies: boolean
+}
+
+/** The weights behind a postage figure, summed over its parcels (spec 019). */
+export interface PostageWeight {
+  actual_grams: string
+  volumetric_grams: string | null
+  billable_grams: string
+  parcels: ParcelWeight[]
 }
 
 /** A recorded fee: exactly one of a period scope or an order scope. */
@@ -901,6 +929,9 @@ export interface PriceSolveResult {
 
   make_cost: Money
   postage_paid: Money
+  postage_notes?: string[]
+  /** The weights the postage was charged on (spec 019). */
+  postage_weight?: PostageWeight | null
   fees: FeeCharge[]
 
   /** Every figure the answer came from, rendered as strings (FR-034). */

@@ -24,6 +24,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.fee_rule import FeeChargeResponse
+from app.schemas.postage_weight import PostageWeightResponse
 from app.schemas.pricing_literals import MarginBasis
 
 
@@ -139,6 +140,12 @@ class PriceSolveResponse(BaseModel):
 
     make_cost: Decimal
     postage_paid: Decimal
+    postage_notes: list[str] = Field(
+        default_factory=list, description="Notes on how the postage was priced (FR-023a)"
+    )
+    postage_weight: Optional[PostageWeightResponse] = Field(
+        None, description="Weights the postage was charged on (spec 019)"
+    )
     incomplete_reasons: list[str] = Field(
         default_factory=list,
         description=(

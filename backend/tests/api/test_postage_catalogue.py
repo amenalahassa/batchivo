@@ -18,7 +18,8 @@ from app.services import catalogue_data as cd
 
 pytestmark = pytest.mark.asyncio
 
-TODAY = date(2026, 11, 4)
+# After the latest shipped tariff (Canada Post 2026-12-01, spec 019).
+TODAY = date(2026, 12, 4)
 
 
 @pytest.fixture(autouse=True)

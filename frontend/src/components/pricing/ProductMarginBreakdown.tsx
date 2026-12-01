@@ -21,6 +21,7 @@ import { useProductMargin } from '@/hooks/useFeeRules'
 import { useCurrency } from '@/hooks/useCurrency'
 import { compareMoney, formatMoney, formatPercent, formatShare, symbolForCurrency } from '@/lib/money'
 import { cn } from '@/lib/utils'
+import type { PostageWeight } from '@/types/pricing'
 
 interface ProductMarginBreakdownProps {
   productId: string
@@ -106,6 +107,16 @@ export function ProductMarginBreakdown({
         </Alert>
       )}
 
+      {margin.postage_notes?.includes('no_parcel_dimensions') && (
+        <Alert data-testid="margin-postage-no-dimensions">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            The shipping box has no size recorded, so postage is priced on weight alone. A bulky
+            parcel may be billed more on its volume.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <Table>
         <TableBody>
           <TableRow>
@@ -126,6 +137,7 @@ export function ProductMarginBreakdown({
               -{formatMoney(margin.postage_paid, symbol)}
             </TableCell>
           </TableRow>
+          {margin.postage_weight && <PostageWeightRow weight={margin.postage_weight} />}
           <TableRow data-testid="margin-shipping-net">
             <TableCell className="font-medium">Shipping margin</TableCell>
             <TableCell
@@ -207,5 +219,31 @@ export function ProductMarginBreakdown({
         figures; {formatShare(margin.assumed_share)} is still assumed.
       </p>
     </div>
+  )
+}
+
+
+/**
+ * The weight the postage was billed at (spec 019): the greater of the packed
+ * weight and the box's volume over the carrier's divisor. Figures are the
+ * engine's grams, rendered as sent.
+ */
+function PostageWeightRow({ weight }: { weight: PostageWeight }) {
+  const cubed = weight.parcels.find((p) => p.volumetric_applies)
+  return (
+    <TableRow data-testid="margin-postage-weight">
+      <TableCell colSpan={2} className="text-xs text-muted-foreground">
+        Billed at {weight.billable_grams} g
+        {cubed ? (
+          <>
+            {' '}
+            by volume ({cubed.outer_length_mm} × {cubed.outer_width_mm} × {cubed.outer_height_mm}{' '}
+            mm ÷ {cubed.volumetric_divisor}); actual weight {weight.actual_grams} g
+          </>
+        ) : (
+          <> (actual weight)</>
+        )}
+      </TableCell>
+    </TableRow>
   )
 }

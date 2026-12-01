@@ -193,18 +193,30 @@ class ShippingProfile(Base, UUIDMixin, TimestampMixin):
         """The largest parcel this service takes, or None for a weight-only profile."""
         return Dims.from_row(self, prefix="max_")
 
+    def volumetric_grams(self, parcel: Parcel) -> Optional[Decimal]:
+        """The parcel's volumetric weight under this service, in grams, or None.
+
+        L·W·H of the outer size in cm³ divided by the service's divisor gives
+        kilograms (Canada Post: 6000 for Regular Parcel, 5000 for Priority,
+        Xpresspost and Expedited). None when the service charges by actual
+        weight only, or when the parcel has no outer size to cube.
+        """
+        if self.volumetric_divisor is None or parcel.outer is None:
+            return None
+        cm3 = parcel.outer.volume_ml  # mm³ / 1000 = cm³
+        return cm3 / Decimal(str(self.volumetric_divisor)) * Decimal("1000")
+
     def chargeable_grams(self, parcel: Parcel) -> Optional[Decimal]:
         """The weight the carrier charges: actual, or volumetric when that is more.
 
-        Volumetric weight is L·W·H in cm³ divided by the divisor, in kg; it
-        needs the outer size, so without one the actual weight stands.
+        Volumetric weight needs the outer size, so without one the actual
+        weight stands.
         """
         if parcel.grams is None:
             return None
-        if self.volumetric_divisor is None or parcel.outer is None:
+        volumetric = self.volumetric_grams(parcel)
+        if volumetric is None:
             return parcel.grams
-        cm3 = parcel.outer.volume_ml  # mm³ / 1000 = cm³
-        volumetric = cm3 / Decimal(str(self.volumetric_divisor)) * Decimal("1000")
         return max(parcel.grams, volumetric)
 
     def covers(self, parcel: Parcel) -> bool:
