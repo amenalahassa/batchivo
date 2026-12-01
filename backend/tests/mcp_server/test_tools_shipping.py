@@ -152,4 +152,36 @@ async def test_write_tools_are_hidden_from_a_read_token(mcp_client):
     async with mcp_client(["read"]) as client:
         names = {tool.name for tool in (await client.list_tools()).tools}
     assert {"list_packaging", "list_postage_carriers"} <= names
-    assert not {"set_product_shipping", "create_packaging", "apply_postage_carrier"} & names
+    assert (
+        not {
+            "set_product_shipping",
+            "create_packaging",
+            "apply_postage_carrier",
+            "set_postage_settings",
+        }
+        & names
+    )
+
+
+async def test_set_postage_settings_sends_only_the_fields_given(mock_api, mcp_client):
+    route = mock_api.put("/settings/postage").respond(200, json={"quote_zone": "A3"})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool("set_postage_settings", {"quote_zone": "A3"})
+    assert result_json(result)["quote_zone"] == "A3"
+    assert _body(route) == {"quote_zone": "A3"}
+
+
+async def test_set_postage_settings_can_clear(mock_api, mcp_client):
+    route = mock_api.put("/settings/postage").respond(200, json={})
+    async with mcp_client(["write"]) as client:
+        await client.call_tool(
+            "set_postage_settings", {"clear_quote_zone": True, "clear_default_service": True}
+        )
+    assert _body(route) == {"quote_zone": None, "default_service": None}
+
+
+async def test_set_postage_settings_surfaces_api_errors(mock_api, mcp_client):
+    mock_api.put("/settings/postage").respond(422, json={"detail": "No postage profile"})
+    async with mcp_client(["write"]) as client:
+        result = await client.call_tool("set_postage_settings", {"quote_zone": "Z9"})
+    assert "422" in result_error(result)

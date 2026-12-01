@@ -29,6 +29,8 @@ EXCEPTIONS = {
     ("DELETE", "/api/v1/models/{model_id}/materials/{material_id}"),
     ("GET", "/api/v1/settings/tenant"),
     ("PUT", "/api/v1/settings/tenant"),
+    # The shop default postage service and quote zone: set_postage_settings (spec 019).
+    ("PUT", "/api/v1/settings/postage"),
 }
 
 
@@ -75,6 +77,7 @@ def test_no_forbidden_family_and_no_delete():
         ("DELETE", "/api/v1/models/{model_id}/materials/{material_id}", "write"),
         ("POST", "/api/v1/products/{product_id}/pricing/{channel_id}/solve", "read"),
         ("PUT", "/api/v1/settings/tenant", "write"),
+        ("PUT", "/api/v1/settings/postage", "write"),
     ],
 )
 def test_key_routes_have_expected_scope(method, path, scope):

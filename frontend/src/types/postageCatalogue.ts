@@ -29,6 +29,8 @@ export interface CurrentPostage {
   carrier: string | null
   /** '<carrier>:<service>', or null for the cheapest fitting service. */
   default_service: string | null
+  /** Destination zone a quote assumes when it has none (e.g. a Canada Post rate code). */
+  quote_zone?: string | null
   tariff_version: string | null
 }
 
@@ -67,6 +69,8 @@ export interface TariffUpdate {
 export interface PostageSettings {
   carrier: string | null
   default_service: string | null
+  /** Destination zone a quote assumes when it has none (e.g. a Canada Post rate code). */
+  quote_zone?: string | null
 }
 
 /** The key a product or the shop names a service by. */

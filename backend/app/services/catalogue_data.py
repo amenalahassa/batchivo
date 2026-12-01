@@ -59,7 +59,7 @@ CARRIER_NAMES: dict[str, str] = {
 
 #: The services the first release covers per carrier (FR-016).
 CARRIER_SERVICES: dict[str, tuple[str, ...]] = {
-    "canada_post": ("lettermail", "small_packet", "expedited_parcel"),
+    "canada_post": ("lettermail", "small_packet", "regular_parcel", "expedited_parcel"),
     "royal_mail": ("large_letter", "small_parcel", "medium_parcel"),
     "la_poste": ("lettre_suivie", "colissimo"),
     "usps": ("ground_advantage", "priority_mail"),

@@ -204,6 +204,7 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     ("GET", f"{_POSTAGE}.list_carriers"): "read",
     ("GET", f"{_POSTAGE}.list_tariff_updates"): "read",
     ("POST", f"{_POSTAGE}.apply_carrier"): "write",
+    ("PUT", f"{_POSTAGE}.update_postage_settings"): "write",
 }
 
 

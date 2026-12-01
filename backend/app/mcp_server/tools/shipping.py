@@ -106,7 +106,32 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         )
         return await call_api(client.post("/postage/carriers/apply", json=body))
 
+    async def set_postage_settings(
+        default_service: Optional[str] = None,
+        quote_zone: Optional[str] = None,
+        clear_default_service: bool = False,
+        clear_quote_zone: bool = False,
+    ) -> Any:
+        body: dict[str, Any] = with_extra(
+            {"default_service": default_service, "quote_zone": quote_zone}, None
+        )
+        if clear_default_service:
+            body["default_service"] = None
+        if clear_quote_zone:
+            body["quote_zone"] = None
+        return await call_api(client.put("/settings/postage", json=body))
+
     return [
+        write_tool(
+            "set_postage_settings",
+            "Set the shop's default postage service ('<carrier>:<service>', e.g. "
+            "'canada_post:regular_parcel') and quote_zone: the destination zone a margin or "
+            "solved price assumes when it has no destination (e.g. a Canada Post rate code "
+            "from list_postage_carriers' tariff). Only the fields given change; "
+            "clear_default_service / clear_quote_zone set them back to none (cheapest "
+            "fitting service, any zone). Needs an admin.",
+            set_postage_settings,
+        ),
         write_tool(
             "set_product_shipping",
             "Record what postage is priced from for a product: weight_grams (one unit, "

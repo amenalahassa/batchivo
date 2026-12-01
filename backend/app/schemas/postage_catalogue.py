@@ -30,6 +30,7 @@ class CarrierOut(BaseModel):
 class CurrentPostageOut(BaseModel):
     carrier: Optional[str] = None
     default_service: Optional[str] = None
+    quote_zone: Optional[str] = None
     tariff_version: Optional[date] = None
 
 
@@ -81,10 +82,20 @@ class PostageSettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     default_service: Optional[str] = Field(
-        ..., max_length=100, description="'<carrier>:<service>', or null for the cheapest fitting"
+        None,
+        max_length=100,
+        description="'<carrier>:<service>', or null for the cheapest fitting; absent: unchanged",
+    )
+    quote_zone: Optional[str] = Field(
+        None,
+        max_length=50,
+        description=(
+            "The destination zone a quote assumes when it has none (e.g. a Canada Post "
+            "rate code); null: any zone, cheapest first; absent: unchanged"
+        ),
     )
 
-    @field_validator("default_service")
+    @field_validator("default_service", "quote_zone")
     @classmethod
     def _blank_is_none(cls, value: Optional[str]) -> Optional[str]:
         return value.strip() or None if value is not None else None
@@ -93,6 +104,7 @@ class PostageSettingsUpdate(BaseModel):
 class PostageSettingsOut(BaseModel):
     carrier: Optional[str]
     default_service: Optional[str]
+    quote_zone: Optional[str] = None
 
 
 __all__ = [

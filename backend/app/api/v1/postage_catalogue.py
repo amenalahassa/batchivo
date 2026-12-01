@@ -83,6 +83,7 @@ async def list_carriers(user: CurrentUser, tenant: CurrentTenant, db: TenantDB) 
         current=CurrentPostageOut(
             carrier=current_carrier,
             default_service=settings.get("default_service"),
+            quote_zone=settings.get("quote_zone"),
             tariff_version=current_version,
         ),
         carriers=carriers,
@@ -145,16 +146,37 @@ async def update_postage_settings(
     _admin: RequireAdmin,
     db: TenantDB,
 ) -> PostageSettingsOut:
-    """Choose the shop's default service (null: the cheapest the parcel fits, FR-023a)."""
-    if payload.default_service is not None and payload.default_service not in (
-        await catalogue_seed.services_in_force(db, tenant)
+    """Choose the shop's default service and quote zone; a field left out is unchanged.
+
+    A null default service means the cheapest the parcel fits (FR-023a); a null
+    quote zone means a quote with no destination may use any zone.
+    """
+    given = payload.model_fields_set
+    current = _postage_settings(tenant)
+    service = (
+        payload.default_service if "default_service" in given else current.get("default_service")
+    )
+    zone = payload.quote_zone if "quote_zone" in given else current.get("quote_zone")
+    if (
+        "default_service" in given
+        and service is not None
+        and service not in await catalogue_seed.services_in_force(db, tenant)
     ):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"No postage profile in force prices {payload.default_service}",
+            detail=f"No postage profile in force prices {service}",
+        )
+    if (
+        "quote_zone" in given
+        and zone is not None
+        and zone not in await catalogue_seed.zones_in_force(db, tenant)
+    ):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"No postage profile in force prices the zone {zone}",
         )
     value = await catalogue_seed.write_postage_settings(
-        db, tenant, _postage_settings(tenant).get("carrier"), payload.default_service
+        db, tenant, current.get("carrier"), service, zone
     )
     await db.commit()
     return PostageSettingsOut(**value)

@@ -174,7 +174,57 @@ def test_canada_post_expedited_divisor_is_superseded_to_5000():
     assert {s.key: s.volumetric_divisor for s in old.services}["expedited_parcel"] == Decimal(
         "6000"
     )
-    # Prices are unchanged: only the divisor moved.
+    # The services both editions price are unchanged: only the divisor moved.
     assert [z.brackets for s in old.services for z in s.zones] == [
-        z.brackets for s in new.services for z in s.zones
+        z.brackets for s in new.services if old.service(s.key) for z in s.zones
     ]
+
+
+def test_canada_post_regular_parcel_is_priced_by_rate_code():
+    """Domestic parcels (2026-12-01 edition): 128 rate codes, 0-30 kg, divisor 6000."""
+    service = tariff("canada_post", date(2026, 12, 1)).service("regular_parcel")
+    assert service is not None
+    assert service.volumetric_divisor == Decimal("6000")
+    zones = {z.zone: z for z in service.zones}
+    assert len(zones) == 128
+    assert {"A01", "C05", "N05", "T02"} <= set(zones)
+
+    def price(code: str, grams: str) -> Decimal:
+        return next(b.price for b in zones[code].brackets if b.max_grams == Decimal(grams))
+
+    # Spot checks against the consumer guide, printed pages 18 and 21.
+    assert price("A01", "500") == Decimal("11.24")
+    assert price("C05", "10000") == Decimal("23.20")
+    assert price("N05", "30000") == Decimal("71.97")
+    assert all(z.brackets[-1].max_grams == Decimal("30000") for z in service.zones)
+
+
+class TestQuoteZone:
+    """A quote with no destination uses the shop's quote zone, when one is set."""
+
+    def test_read_from_settings(self):
+        from types import SimpleNamespace
+
+        from app.services.postage import quote_zone_for
+
+        assert quote_zone_for(SimpleNamespace(settings={"postage": {"quote_zone": "A3"}})) == "A3"
+        assert quote_zone_for(SimpleNamespace(settings={"postage": {}})) is None
+        assert quote_zone_for(SimpleNamespace(settings=None)) is None
+        assert quote_zone_for(None) is None
+
+    async def test_a_product_quote_passes_it_and_an_explicit_zone_wins(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from app.services import postage
+
+        seen: list = []
+
+        async def fake_order(db, tenant, lines, *, as_of, destination, zone):
+            seen.append(zone)
+            return postage.Postage(None, reason="test")
+
+        monkeypatch.setattr(postage, "postage_for_order", fake_order)
+        tenant = SimpleNamespace(settings={"postage": {"quote_zone": "A3"}})
+        await postage.postage_for_product(None, tenant, object())
+        await postage.postage_for_product(None, tenant, object(), zone="us")
+        assert seen == ["A3", "us"]

@@ -248,6 +248,7 @@ class TestDefaultService:
         assert response.json() == {
             "carrier": "canada_post",
             "default_service": "canada_post:small_packet",
+            "quote_zone": None,
         }
         cleared = await client.put("/api/v1/settings/postage", json={"default_service": None})
         assert cleared.json()["default_service"] is None
@@ -261,6 +262,42 @@ class TestDefaultService:
     async def test_no_token_401(self, unauthenticated_client):
         response = await unauthenticated_client.put(
             "/api/v1/settings/postage", json={"default_service": None}
+        )
+        assert response.status_code == 401
+
+
+class TestQuoteZone:
+    """The destination a quote assumes when it has none (Canada Post rate codes)."""
+
+    async def test_set_keeps_the_default_service_and_clear(self, client):
+        await client.post("/api/v1/postage/carriers/apply", json={"carrier": "canada_post"})
+        await client.put(
+            "/api/v1/settings/postage", json={"default_service": "canada_post:small_packet"}
+        )
+        response = await client.put("/api/v1/settings/postage", json={"quote_zone": "us"})
+        assert response.status_code == 200, response.text
+        assert response.json()["quote_zone"] == "us"
+        assert response.json()["default_service"] == "canada_post:small_packet"
+        carriers = (await client.get("/api/v1/postage/carriers")).json()
+        assert carriers["current"]["quote_zone"] == "us"
+        cleared = await client.put("/api/v1/settings/postage", json={"quote_zone": None})
+        assert cleared.json()["quote_zone"] is None
+        assert cleared.json()["default_service"] == "canada_post:small_packet"
+
+    async def test_unpriced_zone_422(self, client):
+        await client.post("/api/v1/postage/carriers/apply", json={"carrier": "canada_post"})
+        response = await client.put("/api/v1/settings/postage", json={"quote_zone": "mars"})
+        assert response.status_code == 422
+        assert "mars" in response.text
+
+    async def test_viewer_403(self, as_role):
+        async with as_role(UserRole.VIEWER) as viewer:
+            response = await viewer.put("/api/v1/settings/postage", json={"quote_zone": None})
+        assert response.status_code == 403
+
+    async def test_no_token_401(self, unauthenticated_client):
+        response = await unauthenticated_client.put(
+            "/api/v1/settings/postage", json={"quote_zone": None}
         )
         assert response.status_code == 401
 

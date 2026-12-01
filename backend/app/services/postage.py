@@ -359,10 +359,28 @@ async def postage_for_product(
     as_of: Optional[date] = None,
     zone: Optional[str] = None,
 ) -> Postage:
-    """Postage for ``quantity`` of ``product``, packed as an order of them would be."""
+    """Postage for ``quantity`` of ``product``, packed as an order of them would be.
+
+    With no ``zone`` the shop's quote zone applies, when one is set: a quote
+    has no destination, and taking the cheapest zone would understate postage
+    for a carrier that prices by rate code.
+    """
     return await postage_for_order(
-        db, tenant, [(product, quantity)], as_of=as_of, destination=None, zone=zone
+        db,
+        tenant,
+        [(product, quantity)],
+        as_of=as_of,
+        destination=None,
+        zone=zone if zone is not None else quote_zone_for(tenant),
     )
+
+
+def quote_zone_for(tenant: Optional["Tenant"]) -> Optional[str]:
+    """The destination zone a quote assumes: ``settings.postage.quote_zone``, or None."""
+    settings = getattr(tenant, "settings", None) or {}
+    postage = settings.get("postage") if isinstance(settings, dict) else None
+    zone = postage.get("quote_zone") if isinstance(postage, dict) else None
+    return str(zone) if zone else None
 
 
 # ============================================
@@ -689,6 +707,7 @@ __all__ = [
     "postage_for_order",
     "postage_for_parcels",
     "postage_for_product",
+    "quote_zone_for",
     "preferred_service_for",
     "price_parcels",
     "profile_service",

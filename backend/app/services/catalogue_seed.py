@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
 from app.models.consumable import PACKAGING_KINDS, ConsumableType
+from app.models.pricing_input_provenance import PricingInputProvenance
 from app.models.shipping_profile import ShippingProfile
 from app.services import catalogue_data as cd
 from app.services.provenance import record_origin, registered_fields
@@ -261,6 +262,39 @@ async def _record_assumed(
             )
 
 
+def _record_assumed_new(
+    db: AsyncSession,
+    tenant: "Tenant",
+    entity_type: str,
+    entities: Iterable[object],
+    names: Iterable[str],
+    as_of: date,
+) -> None:
+    """``assumed`` origins for rows created in this transaction, added in one batch.
+
+    A new row has no origin yet, so the read :func:`record_origin` makes per
+    figure finds nothing; skipping it keeps seeding a tariff of thousands of
+    brackets to one insert instead of a round trip per figure.
+    """
+    allowed = set(registered_fields(entity_type))
+    wanted = [name for name in names if name in allowed]
+    db.add_all(
+        [
+            PricingInputProvenance(
+                tenant_id=tenant.id,
+                entity_type=entity_type,
+                entity_id=entity.id,  # type: ignore[attr-defined]
+                field_name=name,
+                source="assumed",
+                as_of=as_of,
+            )
+            for entity in entities
+            for name in wanted
+            if getattr(entity, name, None) is not None
+        ]
+    )
+
+
 def _sku_for(key: str, taken: set[str]) -> str:
     base = f"PKG-{key.upper()}"[:50]
     candidate, n = base, 2
@@ -391,11 +425,26 @@ def _postage_settings(tenant: "Tenant") -> dict[str, Any]:
     return dict((tenant.settings or {}).get("postage") or {})
 
 
+#: ``write_postage_settings`` leaves the quote zone as it is unless one is given.
+KEEP = object()
+
+
 async def write_postage_settings(
-    db: AsyncSession, tenant: "Tenant", carrier: Optional[str], default_service: Optional[str]
+    db: AsyncSession,
+    tenant: "Tenant",
+    carrier: Optional[str],
+    default_service: Optional[str],
+    quote_zone: Any = KEEP,
 ) -> dict[str, Any]:
-    """``tenant.settings["postage"]``: the carrier and the shop's default service."""
-    value = {"carrier": carrier, "default_service": default_service}
+    """``tenant.settings["postage"]``: carrier, default service and quote zone.
+
+    The quote zone is the destination a quote assumes when it has none (a
+    product margin, a solved price): a carrier pricing domestic parcels by
+    rate code has no single answer otherwise, and the cheapest code would
+    understate postage.
+    """
+    zone = _postage_settings(tenant).get("quote_zone") if quote_zone is KEEP else quote_zone
+    value = {"carrier": carrier, "default_service": default_service, "quote_zone": zone}
     await TenantSettingsService(db).write_settings_part(tenant, "postage", value)
     return value
 
@@ -515,9 +564,17 @@ async def seed_postage(
         profiles = await tenant_profiles(db, tenant)
 
         inserted: list[ShippingProfile] = []
+        # Only a profile in the same zone can clash (first_overlap), so each
+        # candidate is checked against its own zone's rows: a carrier pricing by
+        # rate code ships thousands of brackets, and checking each against all
+        # of them made seeding quadratic.
+        by_zone: dict[str, list[ShippingProfile]] = {}
+        for existing in profiles:
+            by_zone.setdefault(existing.destination_zone, []).append(existing)
         for service in chosen:
             limits = size_class(service)
             for zone in service.zones:
+                same_zone = by_zone.setdefault(zone.zone, [])
                 for bracket in zone.brackets:
                     candidate = Candidate(
                         zone=zone.zone,
@@ -526,7 +583,7 @@ async def seed_postage(
                         effective_from=opens_on,
                         limits=limits,
                     )
-                    clash = first_overlap(candidate, [*profiles, *inserted])
+                    clash = first_overlap(candidate, same_zone)
                     if clash is not None:
                         same = (
                             clash.catalogue_carrier == resolved
@@ -563,11 +620,12 @@ async def seed_postage(
                     )
                     db.add(profile)
                     inserted.append(profile)
+                    same_zone.append(profile)
         await db.flush()
+        _record_assumed_new(
+            db, tenant, "shipping_profile", inserted, PROFILE_FIGURES, tariff.effective_date
+        )
         for profile in inserted:
-            await _record_assumed(
-                db, tenant, "shipping_profile", profile, PROFILE_FIGURES, tariff.effective_date
-            )
             result.added.append(
                 {"id": profile.id, "service": profile.service, "zone": profile.destination_zone}
             )
@@ -576,7 +634,10 @@ async def seed_postage(
         keep_default = default_service or _postage_settings(tenant).get("default_service")
         if keep_default and keep_default not in await services_in_force(db, tenant, opens_on):
             keep_default = None
-        await write_postage_settings(db, tenant, resolved, keep_default)
+        keep_zone = _postage_settings(tenant).get("quote_zone")
+        if keep_zone and keep_zone not in await zones_in_force(db, tenant, opens_on):
+            keep_zone = None
+        await write_postage_settings(db, tenant, resolved, keep_default, keep_zone)
         await record_notice(db, tenant, "postage", result)
     logger.info(
         f"Seeded {resolved} postage for tenant {tenant.id}: {len(result.added)} added, "
@@ -595,6 +656,12 @@ async def services_in_force(
         for profile in await tenant_profiles(db, tenant)
         if profile.applies_on(day) and (key := service_key(profile)) is not None
     }
+
+
+async def zones_in_force(db: AsyncSession, tenant: "Tenant", on: Optional[date] = None) -> set[str]:
+    """Every destination zone a profile in force on ``on`` (today) prices."""
+    day = on or clock.today()
+    return {p.destination_zone for p in await tenant_profiles(db, tenant) if p.applies_on(day)}
 
 
 def _split_service(tenant: "Tenant", service: str) -> tuple[Optional[str], str]:
@@ -709,4 +776,5 @@ __all__ = [
     "seeded_services",
     "services_in_force",
     "write_postage_settings",
+    "zones_in_force",
 ]
