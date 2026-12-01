@@ -5,7 +5,7 @@ from typing import Literal, Optional
 from urllib.parse import urlparse
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 IdeaStatus = Literal["inbox", "exploring", "validating", "ready", "converted", "parked", "dropped"]
 WritableIdeaStatus = Literal["inbox", "exploring", "validating", "ready", "parked", "dropped"]
@@ -14,6 +14,27 @@ EntryKind = Literal["note", "image", "link", "sketch", "measurement", "decision"
 TextEntryKind = Literal["note", "link", "measurement", "decision"]
 ImageEntryKind = Literal["image", "sketch"]
 LinkState = Literal["linked", "gone", "none"]
+IdeaTaskStatus = Literal["open", "in_progress", "done", "dropped"]
+IdeaTaskFilter = Literal["open", "in_progress", "done", "dropped", "unfinished"]
+IdeaTaskStep = Literal[
+    "intent",
+    "adopt",
+    "clarify",
+    "risk",
+    "plan",
+    "sketch",
+    "animate",
+    "concept",
+    "design",
+    "check",
+    "slice",
+    "simulate",
+    "print",
+    "test",
+    "learn",
+    "render",
+    "ship",
+]
 
 MAX_TEXT = 20000
 MAX_TAGS = 20
@@ -153,6 +174,7 @@ class IdeaSummary(BaseModel):
     archived: bool
     model: IdeaLink
     product: IdeaLink
+    open_task_count: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -337,3 +359,70 @@ class ParseReportResponse(BaseModel):
 
     items: list[ImportItem]
     warnings: list[str]
+
+
+# ============================================
+# Task backlog (spec 017)
+# ============================================
+
+
+class IdeaTaskCreate(BaseModel):
+    """A new task of an idea's backlog."""
+
+    title: str = Field(..., min_length=1, max_length=200)
+    body: Optional[str] = Field(None, max_length=MAX_TEXT)
+    step: Optional[IdeaTaskStep] = None
+    status: IdeaTaskStatus = "open"
+    review_item_id: Optional[UUID] = None
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        return _strip_title(value)
+
+
+class IdeaTaskUpdate(BaseModel):
+    """Partial update of a task; ``null`` clears body, step and review item."""
+
+    title: Optional[str] = Field(None, min_length=1, max_length=200)
+    body: Optional[str] = Field(None, max_length=MAX_TEXT)
+    step: Optional[IdeaTaskStep] = None
+    status: Optional[IdeaTaskStatus] = None
+    review_item_id: Optional[UUID] = None
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _strip_title(value)
+
+    @model_validator(mode="after")
+    def _not_null(self) -> "IdeaTaskUpdate":
+        for name in ("title", "status"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
+class IdeaTaskResponse(BaseModel):
+    """One task of an idea's backlog."""
+
+    id: UUID
+    idea_id: UUID
+    title: str
+    body: Optional[str] = None
+    status: IdeaTaskStatus
+    step: Optional[IdeaTaskStep] = None
+    review_item_id: Optional[UUID] = None
+    source_entry_id: Optional[UUID] = None
+    created_by: Optional[UserRef] = None
+    created_at: datetime
+    updated_at: datetime
+    closed_at: Optional[datetime] = None
+
+
+class IdeaTaskList(BaseModel):
+    """An idea's tasks; ``open_count`` and ``total`` ignore the filters."""
+
+    items: list[IdeaTaskResponse]
+    open_count: int
+    total: int

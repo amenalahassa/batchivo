@@ -1,4 +1,5 @@
-"""Idea tools: list, read, create, update, timeline, images, import, convert (007 API)."""
+"""Idea tools: list, read, create, update, timeline, images, import, convert (007 API),
+and the idea's task backlog (017)."""
 
 from typing import Any, Literal, Optional
 
@@ -9,6 +10,28 @@ IdeaStatus = Literal["inbox", "exploring", "validating", "ready", "converted", "
 WritableStatus = Literal["inbox", "exploring", "validating", "ready", "parked", "dropped"]
 IdeaSource = Literal["manual", "pain_point_report", "customer", "other"]
 TextEntryKind = Literal["note", "link", "measurement", "decision"]
+TaskStatus = Literal["open", "in_progress", "done", "dropped"]
+TaskFilter = Literal["open", "in_progress", "done", "dropped", "unfinished"]
+TaskStep = Literal[
+    "intent",
+    "adopt",
+    "clarify",
+    "risk",
+    "plan",
+    "sketch",
+    "animate",
+    "concept",
+    "design",
+    "check",
+    "slice",
+    "simulate",
+    "print",
+    "test",
+    "learn",
+    "render",
+    "ship",
+]
+ClearableTaskField = Literal["body", "step", "review_item_id"]
 
 
 def build_tools(client: BatchivoClient) -> list[ToolSpec]:
@@ -167,6 +190,54 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
         )
         return await call_api(client.post(f"/ideas/{idea_id}/convert", json=body))
 
+    async def list_idea_tasks(
+        idea_id: str, status: Optional[TaskFilter] = None, step: Optional[TaskStep] = None
+    ) -> Any:
+        params = {k: v for k, v in {"status": status, "step": step}.items() if v is not None}
+        return await call_api(client.get(f"/ideas/{idea_id}/tasks", params=params))
+
+    async def add_idea_task(
+        idea_id: str,
+        title: str,
+        body: Optional[str] = None,
+        step: Optional[TaskStep] = None,
+        status: TaskStatus = "open",
+        review_item_id: Optional[str] = None,
+    ) -> Any:
+        payload = with_extra(
+            {
+                "title": title,
+                "body": body,
+                "step": step,
+                "status": status,
+                "review_item_id": review_item_id,
+            },
+            None,
+        )
+        return await call_api(client.post(f"/ideas/{idea_id}/tasks", json=payload))
+
+    async def update_idea_task(
+        idea_id: str,
+        task_id: str,
+        title: Optional[str] = None,
+        body: Optional[str] = None,
+        step: Optional[TaskStep] = None,
+        status: Optional[TaskStatus] = None,
+        review_item_id: Optional[str] = None,
+        clear: Optional[list[ClearableTaskField]] = None,
+    ) -> Any:
+        payload = with_extra(
+            {
+                "title": title,
+                "body": body,
+                "step": step,
+                "status": status,
+                "review_item_id": review_item_id,
+            },
+            {name: None for name in clear or []},
+        )
+        return await call_api(client.patch(f"/ideas/{idea_id}/tasks/{task_id}", json=payload))
+
     return [
         read_tool(
             "list_ideas",
@@ -222,6 +293,25 @@ def build_tools(client: BatchivoClient) -> list[ToolSpec]:
             "parse_idea_report",
             "Parse a raw pain-point report into importable idea items (writes nothing).",
             parse_idea_report,
+        ),
+        read_tool(
+            "list_idea_tasks",
+            "List an idea's task backlog (unfinished first) with open_count and total; filter "
+            "by status (open, in_progress, done, dropped, or unfinished) and Preflight step.",
+            list_idea_tasks,
+        ),
+        write_tool(
+            "add_idea_task",
+            "Add a task to an idea's backlog: a title, optional body, Preflight step tag "
+            "(render, ship, test…) and optional link to a Preflight review item of the idea.",
+            add_idea_task,
+        ),
+        write_tool(
+            "update_idea_task",
+            "Change an idea task: tick it (status done), start it (in_progress), drop it, "
+            "re-open it, or edit its title, body, step or review item; `clear` empties body, "
+            "step or review_item_id.",
+            update_idea_task,
         ),
         write_tool(
             "convert_idea",

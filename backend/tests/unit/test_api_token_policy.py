@@ -50,6 +50,9 @@ def test_no_forbidden_family_and_no_delete():
     [
         ("GET", "/api/v1/ideas", "read"),
         ("POST", "/api/v1/ideas", "write"),
+        ("GET", "/api/v1/ideas/{idea_id}/tasks", "read"),
+        ("POST", "/api/v1/ideas/{idea_id}/tasks", "write"),
+        ("PATCH", "/api/v1/ideas/{idea_id}/tasks/{task_id}", "write"),
         ("POST", "/api/v1/printers/{printer_id}/prints/confirm", "print"),
         ("GET", "/api/v1/printers/{printer_id}/prints", "read"),
         ("GET", "/api/v1/api-tokens/current", "any"),

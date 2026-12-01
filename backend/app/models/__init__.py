@@ -13,7 +13,7 @@ from app.models.model_material import ModelMaterial
 from app.models.model_component import ModelComponent
 
 # Ideas (feature 007)
-from app.models.idea import Idea, IdeaEntry
+from app.models.idea import Idea, IdeaEntry, IdeaTask
 
 # Generative AI (feature 008)
 from app.models.generation_job import GenAIAdoption, GenAIAsset, GenerationJob
@@ -174,6 +174,7 @@ __all__ = [
     # Ideas
     "Idea",
     "IdeaEntry",
+    "IdeaTask",
     # Generative AI
     "GenerationJob",
     "GenAIAsset",

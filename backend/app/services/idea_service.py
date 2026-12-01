@@ -19,7 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_role
 from app.config import get_settings
-from app.models.idea import IMAGE_KINDS, SCORE_FIELDS, Idea, IdeaEntry
+from app.models.idea import (
+    IDEA_TASK_UNFINISHED,
+    IMAGE_KINDS,
+    SCORE_FIELDS,
+    Idea,
+    IdeaEntry,
+    IdeaTask,
+)
 from app.models.model import Model
 from app.models.product import Product
 from app.models.product_image import ProductImage
@@ -79,6 +86,25 @@ def _user_ref(user: Optional[User]) -> Optional[UserRef]:
 
 def _http(code: int, detail: str) -> HTTPException:
     return HTTPException(status_code=code, detail=detail)
+
+
+async def open_task_counts(
+    db: AsyncSession, tenant_id: uuid.UUID, idea_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Unfinished (open or in progress) task count per idea, in one query (spec 017)."""
+    ids = list(idea_ids)
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(IdeaTask.idea_id, func.count())
+        .where(
+            IdeaTask.tenant_id == tenant_id,
+            IdeaTask.idea_id.in_(ids),
+            IdeaTask.status.in_(IDEA_TASK_UNFINISHED),
+        )
+        .group_by(IdeaTask.idea_id)
+    )
+    return {idea_id: count for idea_id, count in rows.all()}
 
 
 async def source_idea_fields(
@@ -220,7 +246,9 @@ class IdeaService:
             return IdeaLink(state="gone")
         return IdeaLink(state="none")
 
-    def _summary_fields(self, idea: Idea, models: dict, products: dict) -> dict:
+    def _summary_fields(
+        self, idea: Idea, models: dict, products: dict, open_tasks: int = 0
+    ) -> dict:
         return {
             "id": idea.id,
             "title": idea.title,
@@ -249,6 +277,7 @@ class IdeaService:
                 products.get(idea.converted_product_id),
                 idea.was_converted_to_product,
             ),
+            "open_task_count": open_tasks,
             "created_at": idea.created_at,
             "updated_at": idea.updated_at,
         }
@@ -256,8 +285,9 @@ class IdeaService:
     async def to_detail(self, idea: Idea) -> IdeaDetail:
         """Full response for one idea."""
         models, products = await self._links([idea])
+        counts = await open_task_counts(self.db, self.tenant.id, [idea.id])
         return IdeaDetail(
-            **self._summary_fields(idea, models, products),
+            **self._summary_fields(idea, models, products, counts.get(idea.id, 0)),
             summary=idea.summary,
             cover_entry_id=idea.cover_entry_id,
             cover_image_path=(
@@ -354,8 +384,12 @@ class IdeaService:
             order = (Idea.updated_at.desc(), Idea.id)
         rows = list(await self.db.scalars(query.order_by(*order).offset(skip).limit(limit)))
         models, products = await self._links(rows)
+        counts = await open_task_counts(self.db, self.tenant.id, [i.id for i in rows])
         return IdeaListResponse(
-            items=[IdeaSummary(**self._summary_fields(i, models, products)) for i in rows],
+            items=[
+                IdeaSummary(**self._summary_fields(i, models, products, counts.get(i.id, 0)))
+                for i in rows
+            ],
             total=total or 0,
             skip=skip,
             limit=limit,
