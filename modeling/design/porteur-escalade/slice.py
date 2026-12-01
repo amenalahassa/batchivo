@@ -287,5 +287,41 @@ def eprouvettes():
           f"{st.get('n_plates', 0)} plateau(x) — {err}")
 
 
+def modules():
+    """Chaque module seul sur son plateau, réglage renforcé et mêmes réglages que le plateau
+    des modules : temps et poids d'un module vendu à part (prix pièce centrale + modules)."""
+    check = json.loads(CHECK.read_text(encoding="utf-8"))
+    parts = {p["code"]: p for p in check["parts"]}
+    mp, fp, pp = profiles()
+    n_mod = next(n for n, codes in enumerate(PLATES, 1) if "PE-P14" in codes)
+    proc = pp["renforce"]
+    if n_mod in PLATE_OVER:
+        dd = {**json.loads(proc.read_text(encoding="utf-8")), **PLATE_OVER[n_mod]}
+        proc = OUT / "modules_process.json"
+        proc.write_text(json.dumps(dd, indent=1), encoding="utf-8")
+    res = {}
+    for c in ("PE-P16", "PE-P17", "PE-P14"):
+        d = OUT / "modules" / c
+        d.mkdir(parents=True, exist_ok=True)
+        m = oriented(trimesh.load_mesh(EX / f"{FILE.get(c, c)}.stl"), bed_dir(parts[c]["orientation"]))
+        (placed,) = place([m])
+        placed.export(d / f"{c}.stl")
+        out3 = d / f"{c}.gcode.3mf"
+        out3.unlink(missing_ok=True)
+        (d / "result.json").unlink(missing_ok=True)
+        cmd = [str(BAMBU), "--arrange", "0", "--orient", "0", "--load-settings", f"{mp};{proc}",
+               "--load-filaments", str(fp), "--slice", "0", "--export-3mf", out3.name, f"{c}.stl"]
+        subprocess.run(cmd, cwd=d, capture_output=True, timeout=1800)
+        err = json.loads((d / "result.json").read_text(encoding="utf-8")).get("error_string")
+        st = stats(out3) if out3.exists() else {}
+        res[c] = {"name": parts[c]["name"], "h": st.get("prediction", 0) / 3600,
+                  "g": st.get("weight", 0), "error": err}
+        print(f"{c} {parts[c]['name']:40s} {res[c]['h']:5.2f} h {res[c]['g']:6.1f} g  {err}", flush=True)
+    (OUT / "modules" / "summary.json").write_text(json.dumps(res, ensure_ascii=False, indent=1),
+                                                  encoding="utf-8")
+
+
 if __name__ == "__main__":
-    sys.exit(eprouvettes() if sys.argv[1:] == ["eprouvettes"] else main())
+    mode = sys.argv[1:]
+    sys.exit(eprouvettes() if mode == ["eprouvettes"] else modules() if mode == ["modules"]
+             else main())
