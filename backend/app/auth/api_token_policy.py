@@ -44,6 +44,8 @@ _CHANNELS = "app.api.v1.sales_channels"
 _FEES = "app.api.v1.fee_rules"
 _SETTINGS = "app.api.v1.settings"
 _RECURRING = "app.api.v1.recurring_costs"
+_CONSUMABLES = "app.api.v1.consumables"
+_POSTAGE = "app.api.v1.postage_catalogue"
 
 TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     # Ideas (007)
@@ -192,6 +194,16 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     ("POST", f"{_RECURRING}.create_recurring_cost"): "write",
     ("POST", f"{_RECURRING}.supersede_recurring_cost"): "write",
     ("POST", f"{_RECURRING}.end_recurring_cost"): "write",
+    # Shipping data postage is priced from (019): a product's weight, box and
+    # service (the product update route; every other product field it accepts
+    # is the operator's already), packaging boxes, and the carrier tariffs.
+    # Applying a tariff still requires the token owner's Admin role.
+    ("PUT", f"{_PRODUCTS}.update_product"): "write",
+    ("GET", f"{_CONSUMABLES}.list_consumable_types"): "read",
+    ("POST", f"{_CONSUMABLES}.create_consumable_type"): "write",
+    ("GET", f"{_POSTAGE}.list_carriers"): "read",
+    ("GET", f"{_POSTAGE}.list_tariff_updates"): "read",
+    ("POST", f"{_POSTAGE}.apply_carrier"): "write",
 }
 
 

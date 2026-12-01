@@ -18,7 +18,9 @@ from app.services import catalogue_data as cd
 from app.services import catalogue_seed as seed
 from app.services.provenance import origins_for_entity
 
-TODAY = date(2026, 11, 4)
+# After the latest shipped tariff (Canada Post 2026-12-01, spec 019), so seeded rows
+# are in force on the day the tests read them.
+TODAY = date(2026, 12, 4)
 
 
 @pytest.fixture(autouse=True)

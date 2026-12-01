@@ -20,6 +20,7 @@ from app.mcp_server.tools import (
     print_sends,
     printers,
     production,
+    shipping,
     spools,
 )
 
@@ -32,6 +33,7 @@ GROUPS: list[ModuleType] = [
     spools,
     production,
     pricing,
+    shipping,
     print_sends,
     genai,
     preflight,

@@ -166,6 +166,47 @@ describe('ProductMarginBreakdown', () => {
     expect(screen.queryByTestId('margin-postage-fallback')).not.toBeInTheDocument()
   })
 
+  it('explains a postage billed on the parcel volume (spec 019)', async () => {
+    api.getMargin.mockResolvedValue(
+      margin({
+        postage_weight: {
+          actual_grams: '3950.0',
+          volumetric_grams: '8664.0',
+          billable_grams: '8664.0',
+          parcels: [
+            {
+              service: 'canada_post:expedited_parcel',
+              actual_grams: '3950.0',
+              volumetric_grams: '8664.0',
+              billable_grams: '8664.0',
+              volumetric_divisor: '5000.0',
+              outer_length_mm: '380.0',
+              outer_width_mm: '300.0',
+              outer_height_mm: '380.0',
+              volumetric_applies: true,
+            },
+          ],
+        },
+      }),
+    )
+    renderPanel(<ProductMarginBreakdown productId="product-1" channelId="channel-1" />)
+
+    const row = await screen.findByTestId('margin-postage-weight')
+    expect(row).toHaveTextContent('Billed at 8664.0 g by volume')
+    expect(row).toHaveTextContent('÷ 5000.0')
+    expect(row).toHaveTextContent('actual weight 3950.0 g')
+  })
+
+  it('says when the box has no size, so volume was not checked (spec 019)', async () => {
+    api.getMargin.mockResolvedValue(margin({ postage_notes: ['no_parcel_dimensions'] }))
+    renderPanel(<ProductMarginBreakdown productId="product-1" channelId="channel-1" />)
+
+    expect(await screen.findByTestId('margin-postage-no-dimensions')).toHaveTextContent(
+      'priced on weight alone',
+    )
+    expect(screen.queryByTestId('margin-postage-weight')).not.toBeInTheDocument()
+  })
+
   it('shows a product not priced on the channel as unpriced, not as zero', async () => {
     api.getMargin.mockRejectedValue(new Error('This product is not priced on this channel'))
     renderPanel(<ProductMarginBreakdown productId="product-1" channelId="channel-1" />)

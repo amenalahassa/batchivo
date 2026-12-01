@@ -192,6 +192,16 @@ own, and count as assumptions until you replace them.
   (an item without dimensions), is priced by weight alone, and the order says
   so.
 - A box without an empty weight makes the postage **unknown**, never zero.
+- A box without a size is priced on weight alone, and the margin says the
+  volume was not checked.
+
+The margin and the price solver show the weight the postage was **billed at**:
+the packed weight, the volume weight and the larger of the two. A light but
+bulky parcel — a flat-packed rack in a 38 × 30 × 38 cm box — is billed on its
+volume: 43 320 cm³ ÷ 6000 = 7.2 kg for Canada Post Regular Parcel, ÷ 5000 =
+8.7 kg for Expedited, Priority and Xpresspost, even if it weighs 4 kg. The
+divisor belongs to the service and comes with its tariff; a new edition
+supersedes the old one rather than editing it.
 
 Until you confirm the parcels at dispatch the postage is an **estimate**. When
 you confirm them, the postage is set from the boxes you actually used — unless

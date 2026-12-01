@@ -60,10 +60,41 @@ CONTENTS_NOT_ASSIGNED = "contents_not_assigned"
 #: The shop's or product's chosen service does not take the parcel, so the
 #: cheapest one that does priced it (spec 006, FR-023a).
 PREFERRED_SERVICE_DOES_NOT_FIT = "preferred_service_does_not_fit"
+#: A parcel's container has no outer size recorded, so it was priced on its
+#: actual weight alone and its volumetric weight was not checked (spec 019).
+NO_PARCEL_DIMENSIONS = "no_parcel_dimensions"
 
 #: An order line: a product and quantity, optionally the SKU it was sold as
 #: (a variant's SKU picks that variant's dimensions and packaging, D11).
 OrderLine = Union[tuple["Product", int], tuple["Product", int, Optional[str]]]
+
+
+@dataclass(frozen=True)
+class ParcelWeight:
+    """The weights one priced parcel was charged on (spec 019).
+
+    ``actual_grams`` is the packed weight; ``volumetric_grams`` the outer
+    volume over the pricing service's divisor, None when the service charges
+    by weight only or the parcel has no outer size; ``billable_grams`` the
+    greater of the two -- the figure the carrier's bracket was read at.
+    """
+
+    actual_grams: Decimal
+    volumetric_grams: Optional[Decimal]
+    billable_grams: Decimal
+    volumetric_divisor: Optional[Decimal] = None
+    service: Optional[str] = None
+    outer: Optional[Dims] = None
+
+    @property
+    def volumetric_applies(self) -> bool:
+        """Whether the volume, not the weight, set the price."""
+        return self.volumetric_grams is not None and self.volumetric_grams > self.actual_grams
+
+
+def _sum_or_none(values: Iterable[Optional[Decimal]]) -> Optional[Decimal]:
+    found = [v for v in values if v is not None]
+    return sum(found, ZERO) if found else None
 
 
 @dataclass(frozen=True)
@@ -80,6 +111,23 @@ class Postage:
     #: How the parcel was assembled when that is worth saying, e.g.
     #: ``no_packaging_recorded`` for a weight-only parcel.
     notes: tuple[str, ...] = ()
+    #: The weights each priced parcel was charged on (spec 019); empty for a gap.
+    parcels: tuple[ParcelWeight, ...] = ()
+
+    @property
+    def actual_grams(self) -> Optional[Decimal]:
+        """The packed weight of every parcel, or None when none was priced."""
+        return _sum_or_none(p.actual_grams for p in self.parcels)
+
+    @property
+    def volumetric_grams(self) -> Optional[Decimal]:
+        """The parcels' volumetric weight, summed over those that have one."""
+        return _sum_or_none(p.volumetric_grams for p in self.parcels)
+
+    @property
+    def billable_grams(self) -> Optional[Decimal]:
+        """The weight the carrier charged, summed over the parcels."""
+        return _sum_or_none(p.billable_grams for p in self.parcels)
 
     @property
     def known(self) -> bool:
@@ -207,6 +255,29 @@ def _ordered(candidates: Sequence[ShippingProfile]) -> list[ShippingProfile]:
     return [*sized, *(p for p in candidates if p.size_limits is None)]
 
 
+def _priced_by(profile: ShippingProfile, parcel: Parcel, notes: tuple[str, ...]) -> Postage:
+    """The postage ``profile`` charges for ``parcel``, with the weights it charged on."""
+    assert parcel.grams is not None  # _price returns a gap before this
+    weight = ParcelWeight(
+        actual_grams=parcel.grams,
+        volumetric_grams=profile.volumetric_grams(parcel),
+        billable_grams=profile.chargeable_grams(parcel) or parcel.grams,
+        volumetric_divisor=(
+            Decimal(str(profile.volumetric_divisor))
+            if profile.volumetric_divisor is not None
+            else None
+        ),
+        service=profile_service(profile) or profile.name,
+        outer=parcel.outer,
+    )
+    return Postage(
+        Decimal(str(profile.postage_cost)),
+        zone=profile.destination_zone,
+        notes=notes,
+        parcels=(weight,),
+    )
+
+
 def _price(
     profiles: Iterable[ShippingProfile],
     parcel: Parcel,
@@ -234,13 +305,11 @@ def _price(
     if preferred_service:
         for profile in _ordered([p for p in candidates if profile_service(p) == preferred_service]):
             if profile.covers(parcel):
-                return Postage(Decimal(str(profile.postage_cost)), zone=profile.destination_zone)
+                return _priced_by(profile, parcel, ())
         notes = (PREFERRED_SERVICE_DOES_NOT_FIT,)
     for profile in _ordered(candidates):
         if profile.covers(parcel):
-            return Postage(
-                Decimal(str(profile.postage_cost)), zone=profile.destination_zone, notes=notes
-            )
+            return _priced_by(profile, parcel, notes)
     where = f" to zone '{zone}'" if zone is not None else ""
     size = ""
     if parcel.outer is not None:
@@ -428,18 +497,28 @@ def price_parcels(
     as_of: date,
     preferred_service: Optional[str] = None,
 ) -> Postage:
-    """The postage for several parcels: their sum, or unknown if any one is."""
+    """The postage for several parcels: their sum, or unknown if any one is.
+
+    A parcel with no outer size -- its container's size is not recorded -- is
+    priced on its actual weight alone, as before spec 019, and the result says
+    so (``no_parcel_dimensions``): its volumetric weight could not be checked.
+    """
     total = ZERO
     priced_zone: Optional[str] = None
     notes: list[str] = []
+    weights: list[ParcelWeight] = []
     for parcel in parcels:
         one = _price(profiles, parcel, zone=zone, as_of=as_of, preferred_service=preferred_service)
         if not one.known:
             return one
         total += one.or_zero()
         priced_zone = priced_zone or one.zone
-        notes.extend(n for n in one.notes if n not in notes)
-    return Postage(total, zone=priced_zone, notes=tuple(notes))
+        found = list(one.notes)
+        if parcel.outer is None:
+            found.append(NO_PARCEL_DIMENSIONS)
+        notes.extend(n for n in found if n not in notes)
+        weights.extend(one.parcels)
+    return Postage(total, zone=priced_zone, notes=tuple(notes), parcels=tuple(weights))
 
 
 async def postage_for_parcels(
@@ -514,7 +593,7 @@ async def postage_for_order(
             preferred_service=preferred,
         )
         notes = ((plan.reason,) if plan.reason else ()) + found.notes
-        return Postage(found.amount, found.reason, found.zone, notes)
+        return Postage(found.amount, found.reason, found.zone, notes, found.parcels)
     return price_parcels(
         profiles,
         [p.parcel for p in plan.parcels],
@@ -593,10 +672,12 @@ async def freeze_order_postage(
 __all__ = [
     "CONTENTS_NOT_ASSIGNED",
     "NO_PACKAGING_RECORDED",
+    "NO_PARCEL_DIMENSIONS",
     "ORDER_PACKING_UNAVAILABLE",
     "PREFERRED_SERVICE_DOES_NOT_FIT",
     "OrderLine",
     "OrderPlan",
+    "ParcelWeight",
     "PlannedParcel",
     "Postage",
     "build_parcel",
