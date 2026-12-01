@@ -170,6 +170,11 @@ def rack_plates():
             var = "latte"
         elif "barque" in kinds:
             var = "barque"
+        elif kinds == {"traverse milieu"}:
+            # allégée (décision du 2026-12-01, étude rack_leger) : marge FEA 59 à 71 sur pièce
+            # pleine, ≥ 6 même à 10 % de la rigidité ; −120 g, −2,4 h. À valider par
+            # l'éprouvette 1 (rail, languette, logement de vis) tranchée avec les mêmes réglages.
+            var = "defaut"
         elif kinds & {"montant", "montant haut", "traverse extérieure", "traverse milieu", "entretoise", "goujon"}:
             var = "structure"
         else:
@@ -251,9 +256,19 @@ def eprouvette_plates():
     ed = EX / "eprouvettes"
     meta = json.loads((ed / "eprouvettes.json").read_text(encoding="utf-8"))
     meshes = [oriented(trimesh.load(ed / f"{x['name']}.stl"), x["bed_dir"]) for x in meta]
-    return [{"n": 1, "codes": [x["name"] for x in meta], "kinds": ["éprouvettes"],
-             "variant": "structure", "meshes": meshes,
-             "roles": {x["name"]: {"kind": "éprouvette", "role": "fit", "lot": "eprouvettes"} for x in meta}}]
+    # l'éprouvette 1 (bout de traverse du milieu) suit les réglages de la traverse du milieu du
+    # rack (defaut depuis le 2026-12-01) : plateau à part, les autres restent en structure
+    light = {"1_rail_languette"}
+    plates = []
+    for n, (names, var) in enumerate(
+        ((lambda x: x["name"] not in light, "structure"), (lambda x: x["name"] in light, "defaut")), 1
+    ):
+        sel = [(x, mh) for x, mh in zip(meta, meshes) if names(x)]
+        plates.append({"n": n, "codes": [x["name"] for x, _ in sel], "kinds": ["éprouvettes"],
+                       "variant": var, "meshes": [mh for _, mh in sel],
+                       "roles": {x["name"]: {"kind": "éprouvette", "role": "fit", "lot": "eprouvettes"}
+                                 for x, _ in sel}})
+    return plates
 
 
 def read_3mf_stats(path):
