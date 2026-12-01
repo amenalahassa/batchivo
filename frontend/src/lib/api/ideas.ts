@@ -13,6 +13,11 @@ import type {
   IdeaEntryUpdate,
   IdeaListParams,
   IdeaListResponse,
+  IdeaTask,
+  IdeaTaskCreate,
+  IdeaTaskList,
+  IdeaTaskListParams,
+  IdeaTaskUpdate,
   IdeaUpdate,
   ImageEntryKind,
   ImageUploadResult,
@@ -24,7 +29,7 @@ import type {
 const BASE = '/api/v1/ideas'
 
 /** Repeat array params as `status=a&status=b`, as FastAPI expects. */
-function listQuery(params: IdeaListParams = {}): URLSearchParams {
+function listQuery(params: IdeaListParams | IdeaTaskListParams = {}): URLSearchParams {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === '') continue
@@ -87,6 +92,18 @@ export const ideasApi = {
 
   parseReport: (text: string) =>
     apiClient.post<ParseReportResponse>(`${BASE}/import/parse-report`, { text }),
+
+  listTasks: (ideaId: string, params?: IdeaTaskListParams) =>
+    apiClient.get<IdeaTaskList>(`${BASE}/${ideaId}/tasks`, { params: listQuery(params) }),
+
+  createTask: (ideaId: string, data: IdeaTaskCreate) =>
+    apiClient.post<IdeaTask>(`${BASE}/${ideaId}/tasks`, data),
+
+  updateTask: (ideaId: string, taskId: string, data: IdeaTaskUpdate) =>
+    apiClient.patch<IdeaTask>(`${BASE}/${ideaId}/tasks/${taskId}`, data),
+
+  deleteTask: (ideaId: string, taskId: string) =>
+    apiClient.delete<void>(`${BASE}/${ideaId}/tasks/${taskId}`),
 
   /** An idea image, fetched with the operator's session (images are never public). */
   getImageBlob: (path: string) => apiClient.get<Blob>(path, { responseType: 'blob' }),

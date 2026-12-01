@@ -20,6 +20,7 @@ vi.mock('@/components/layout/AppLayout', () => ({
 const api = vi.hoisted(() => ({
   get: vi.fn(),
   listEntries: vi.fn(),
+  listTasks: vi.fn(),
   getImageBlob: vi.fn(() => new Promise(() => {})),
 }))
 vi.mock('@/lib/api/ideas', () => ({ ideasApi: api }))
@@ -42,6 +43,7 @@ beforeEach(() => {
   genaiRoles.value = { canGenerate: true, canManageSettings: false }
   api.get.mockReset().mockResolvedValue(anIdea())
   api.listEntries.mockReset().mockResolvedValue({ items: [anImageEntry()], current_iteration: 1 })
+  api.listTasks.mockReset().mockResolvedValue({ items: [], open_count: 0, total: 0 })
   genai.capabilities.mockReset().mockResolvedValue(capabilities())
   genai.listJobs.mockReset().mockResolvedValue({
     items: [aJob({ id: 'job-1', status: 'succeeded', can_cancel: false })],
@@ -105,5 +107,41 @@ describe('Idea detail page, preflight reviews (spec 012)', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Revues preflight' }))
     expect(await screen.findByText('Porte-sac v3')).toBeInTheDocument()
     expect(reviews.list).toHaveBeenCalledWith({ idea_id: 'idea-1', model_id: undefined })
+  })
+})
+
+describe('Idea detail page, task backlog (spec 017)', () => {
+  it('shows the Tâches panel above the tabs, editable for a member', async () => {
+    api.listTasks.mockResolvedValue({
+      items: [
+        {
+          id: 'task-1',
+          idea_id: 'idea-1',
+          title: 'Rendus de vente',
+          body: null,
+          status: 'open',
+          step: 'render',
+          review_item_id: null,
+          source_entry_id: null,
+          created_by: null,
+          created_at: '2026-11-29T10:00:00Z',
+          updated_at: '2026-11-29T10:00:00Z',
+          closed_at: null,
+        },
+      ],
+      open_count: 1,
+      total: 1,
+    })
+    render(<IdeaDetail ideaId="idea-1" />)
+    expect(await screen.findByText('Rendus de vente')).toBeInTheDocument()
+    expect(screen.getByText('1 tâche ouverte')).toBeInTheDocument()
+    expect(screen.getByLabelText('Nouvelle tâche')).toBeInTheDocument()
+  })
+
+  it('is read-only for a viewer', async () => {
+    roles.canWrite = false
+    render(<IdeaDetail ideaId="idea-1" />)
+    await screen.findByText('Aucune tâche.')
+    expect(screen.queryByLabelText('Nouvelle tâche')).not.toBeInTheDocument()
   })
 })

@@ -90,3 +90,30 @@ describe('ideasApi.getImageBlob', () => {
     expect(client.get).toHaveBeenCalledWith(path, { responseType: 'blob' })
   })
 })
+
+describe('ideasApi tasks (spec 017)', () => {
+  it('lists tasks with only the filters given', async () => {
+    client.get.mockResolvedValue({ items: [], open_count: 0, total: 0 })
+    await ideasApi.listTasks('idea-1', { status: 'unfinished' })
+    const [url, config] = client.get.mock.calls[0]
+    expect(url).toBe('/api/v1/ideas/idea-1/tasks')
+    expect((config as { params: URLSearchParams }).params.toString()).toBe('status=unfinished')
+  })
+
+  it('creates, updates and deletes a task under its idea', async () => {
+    client.post.mockResolvedValue({})
+    client.patch.mockResolvedValue({})
+    client.delete.mockResolvedValue(undefined)
+    await ideasApi.createTask('idea-1', { title: 'Notice', step: 'ship' })
+    await ideasApi.updateTask('idea-1', 'task-1', { status: 'done' })
+    await ideasApi.deleteTask('idea-1', 'task-1')
+    expect(client.post).toHaveBeenCalledWith('/api/v1/ideas/idea-1/tasks', {
+      title: 'Notice',
+      step: 'ship',
+    })
+    expect(client.patch).toHaveBeenCalledWith('/api/v1/ideas/idea-1/tasks/task-1', {
+      status: 'done',
+    })
+    expect(client.delete).toHaveBeenCalledWith('/api/v1/ideas/idea-1/tasks/task-1')
+  })
+})
