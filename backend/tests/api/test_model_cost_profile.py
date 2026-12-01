@@ -409,3 +409,151 @@ class TestValidation:
         response = await client.put(_url(test_model), json={"expected_yeild": "0.92"})
 
         assert response.status_code == 422
+
+
+# ============================================================================
+# Plates per run (spec 018)
+# ============================================================================
+
+
+class TestPlatesPerRun:
+    async def test_it_defaults_to_one_plate(self, client: AsyncClient, test_model: Model) -> None:
+        body = (await client.get(_url(test_model))).json()
+        assert body["plates_per_run"] == 1
+        assert any(o["field_name"] == "plates_per_run" for o in body["origins"])
+
+    async def test_a_member_records_it_as_measured(
+        self, as_role, db_session: AsyncSession, test_model: Model
+    ) -> None:
+        async with as_role(UserRole.MEMBER) as ac:
+            response = await ac.put(_url(test_model), json={"plates_per_run": 28})
+
+        assert response.status_code == 200, response.text
+        assert response.json()["plates_per_run"] == 28
+        origin = await _origin(db_session, test_model, "plates_per_run")
+        assert origin is not None and origin.source == "measured"
+
+    @pytest.mark.parametrize("value", [0, -1, "many", 1.5])
+    async def test_a_count_below_one_is_422(
+        self, client: AsyncClient, test_model: Model, value
+    ) -> None:
+        response = await client.put(_url(test_model), json={"plates_per_run": value})
+        assert response.status_code == 422
+
+    async def test_unknown_model_is_404(self, client: AsyncClient) -> None:
+        response = await client.put(
+            f"/api/v1/models/{uuid4()}/cost-profile", json={"plates_per_run": 2}
+        )
+        assert response.status_code == 404
+
+    async def test_unauthenticated_is_401(
+        self, unauthenticated_client: AsyncClient, test_model: Model
+    ) -> None:
+        response = await unauthenticated_client.put(_url(test_model), json={"plates_per_run": 2})
+        assert response.status_code == 401
+
+    async def test_the_cost_charges_per_plate_labor_once_per_plate(
+        self, client: AsyncClient, test_model: Model
+    ) -> None:
+        await client.put(
+            _url(test_model),
+            json={
+                "labor_hours_per_plate": "0.05",
+                "labor_hours_per_item": "0",
+                "prints_per_plate": 1,
+            },
+        )
+        one = (await client.get(f"/api/v1/models/{test_model.id}/cost")).json()
+        await client.put(_url(test_model), json={"plates_per_run": 28})
+        many = (await client.get(f"/api/v1/models/{test_model.id}/cost")).json()
+
+        def handling(body):
+            return Decimal(next(x for x in body["lines"] if x["key"] == "labor_handling")["amount"])
+
+        assert handling(many) == (handling(one) * 28).quantize(Decimal("0.01"))
+
+
+# ============================================================================
+# An estimate is recorded as an estimate (spec 018)
+# ============================================================================
+
+
+class TestEstimatesStayEstimates:
+    async def test_a_field_marked_assumed_is_recorded_assumed(
+        self, client: AsyncClient, db_session: AsyncSession, test_model: Model
+    ) -> None:
+        response = await client.put(
+            _url(test_model),
+            json={
+                "labor_hours_per_plate": "0.083",
+                "plates_per_run": 28,
+                "packing_hours_per_item": "0.5",
+                "sources": {
+                    "labor_hours_per_plate": "assumed",
+                    "packing_hours_per_item": "assumed",
+                },
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        assert (await _origin(db_session, test_model, "labor_hours_per_plate")).source == "assumed"
+        assert (await _origin(db_session, test_model, "packing_hours_per_item")).source == "assumed"
+        # Not named in sources: a measurement, the default.
+        assert (await _origin(db_session, test_model, "plates_per_run")).source == "measured"
+        served = {o["field_name"]: o["source"] for o in response.json()["origins"]}
+        assert served["labor_hours_per_plate"] == "assumed"
+
+    async def test_plates_per_run_may_be_an_estimate(
+        self, client: AsyncClient, db_session: AsyncSession, test_model: Model
+    ) -> None:
+        response = await client.put(
+            _url(test_model), json={"plates_per_run": 28, "sources": {"plates_per_run": "assumed"}}
+        )
+        assert response.status_code == 200, response.text
+        assert (await _origin(db_session, test_model, "plates_per_run")).source == "assumed"
+
+    async def test_an_estimate_makes_the_cost_line_assumed(
+        self, client: AsyncClient, test_model: Model
+    ) -> None:
+        await client.put(
+            _url(test_model),
+            json={
+                "labor_hours_per_item": "0.5",
+                "prints_per_plate": 1,
+                "sources": {"labor_hours_per_item": "assumed"},
+            },
+        )
+        body = (await client.get(f"/api/v1/models/{test_model.id}/cost")).json()
+        handling = next(x for x in body["lines"] if x["key"] == "labor_handling")
+        assert handling["source"] == "assumed"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"waste_grams": "3", "sources": {"waste_grams": "observed"}},
+            {"waste_grams": "3", "sources": {"waste_grams": "policy"}},
+            {"waste_grams": "3", "sources": {"expected_yield": "assumed"}},
+            {"waste_grams": "3", "sources": {"failure_mode": "assumed"}},
+            {"sources": {"waste_grams": "assumed"}},
+        ],
+    )
+    async def test_a_source_that_cannot_apply_is_422(
+        self, client: AsyncClient, test_model: Model, body
+    ) -> None:
+        response = await client.put(_url(test_model), json=body)
+        assert response.status_code == 422
+
+    async def test_unknown_model_with_sources_is_404(self, client: AsyncClient) -> None:
+        response = await client.put(
+            f"/api/v1/models/{uuid4()}/cost-profile",
+            json={"waste_grams": "3", "sources": {"waste_grams": "assumed"}},
+        )
+        assert response.status_code == 404
+
+    async def test_unauthenticated_with_sources_is_401(
+        self, unauthenticated_client: AsyncClient, test_model: Model
+    ) -> None:
+        response = await unauthenticated_client.put(
+            _url(test_model), json={"waste_grams": "3", "sources": {"waste_grams": "assumed"}}
+        )
+        assert response.status_code == 401

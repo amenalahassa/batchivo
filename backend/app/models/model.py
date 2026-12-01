@@ -252,6 +252,19 @@ class Model(Base, UUIDMixin, TimestampMixin, DimensionsMixin):
         comment="Number of items printed per plate (for batch printing). Material weights and print time are divided by this.",
     )
 
+    # How many plates one run of this item takes (spec 018). A multi-part item
+    # -- a shoe rack printed as 28 plates -- needs its per-plate preparation
+    # (clearing the bed, swapping filament, starting the next plate) charged
+    # once per plate, not once per item. Print time, material and purge on this
+    # row stay the whole run's figures; only per-plate labor multiplies by this.
+    plates_per_run: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default="1",
+        comment="Plates one run of this item takes; multiplies per-plate labor (spec 018)",
+    )
+
     machine: Mapped[Optional[str]] = mapped_column(
         String(100),
         nullable=True,
@@ -367,6 +380,7 @@ class Model(Base, UUIDMixin, TimestampMixin, DimensionsMixin):
             "failure_mode IN ('per_part', 'per_plate')",
             name="check_model_failure_mode",
         ),
+        CheckConstraint("plates_per_run >= 1", name="check_model_plates_per_run_positive"),
         *dimension_constraints("models"),
         {"comment": "3D printed model/part with Bill of Materials and cost tracking"},
     )

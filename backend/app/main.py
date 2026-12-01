@@ -240,6 +240,7 @@ from app.api.v1 import (
     platform,
     pricing_policy,
     print_queue,
+    recurring_costs,
     print_sends,
     printer_bambu,
     printer_ws,
@@ -463,6 +464,13 @@ app.include_router(
     pricing_policy.router,
     prefix=f"{settings.api_v1_prefix}/settings",
     tags=["pricing-policy"],
+)
+# Recurring business costs (spec 018): their own prefix, outside /settings, so
+# the operator's agent token can reach them (app/auth/api_token_policy.py).
+app.include_router(
+    recurring_costs.router,
+    prefix=f"{settings.api_v1_prefix}/recurring-costs",
+    tags=["recurring-costs"],
 )
 app.include_router(
     tenant_members.router,

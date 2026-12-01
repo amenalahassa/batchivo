@@ -84,6 +84,10 @@ const schema = z.object({
     'Enter how many parts share a plate — at least one, since per-plate work is divided across them',
     { min: 1 },
   ),
+  plates_per_run: optionalWhole(
+    'Enter how many plates one run takes — at least one; plate setup is charged once per plate',
+    { min: 1 },
+  ),
   waste_grams: optionalDecimal('Enter a non-negative weight, or leave it blank'),
   expected_yield: z
     .string()
@@ -99,6 +103,8 @@ const schema = z.object({
   packing_hours_per_item: optionalDecimal('Enter non-negative hours, or leave it blank'),
   /** '' is "no machine planned": the policy's default machine rate applies. */
   planned_printer_id: z.string(),
+  /** The figures sent are estimates, recorded as assumed rather than measured. */
+  are_estimates: z.boolean(),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -133,6 +139,7 @@ export function ModelCostProfileForm({
     defaultValues: {
       print_time_minutes: '',
       prints_per_plate: '',
+      plates_per_run: '',
       waste_grams: '',
       expected_yield: '',
       failure_mode: 'per_part',
@@ -141,6 +148,7 @@ export function ModelCostProfileForm({
       finishing_hours_per_item: '',
       packing_hours_per_item: '',
       planned_printer_id: '',
+      are_estimates: false,
     },
   })
 
@@ -150,6 +158,7 @@ export function ModelCostProfileForm({
         print_time_minutes:
           profile.print_time_minutes === null ? '' : String(profile.print_time_minutes),
         prints_per_plate: String(profile.prints_per_plate),
+        plates_per_run: String(profile.plates_per_run ?? 1),
         waste_grams: profile.waste_grams ?? '',
         expected_yield: profile.expected_yield ?? '',
         failure_mode: profile.failure_mode,
@@ -158,6 +167,7 @@ export function ModelCostProfileForm({
         finishing_hours_per_item: profile.finishing_hours_per_item ?? '',
         packing_hours_per_item: profile.packing_hours_per_item ?? '',
         planned_printer_id: profile.planned_printer_id ?? '',
+        are_estimates: false,
       })
     }
   }, [profile, form])
@@ -185,6 +195,11 @@ export function ModelCostProfileForm({
     if (values.prints_per_plate !== '') {
       changes.prints_per_plate = Number(values.prints_per_plate)
     }
+    // Sent only when changed, so saving another figure does not re-record an
+    // untouched plate count as freshly measured.
+    if (values.plates_per_run !== '' && form.formState.dirtyFields.plates_per_run) {
+      changes.plates_per_run = Number(values.plates_per_run)
+    }
     for (const field of [
       'waste_grams',
       'expected_yield',
@@ -199,6 +214,16 @@ export function ModelCostProfileForm({
     // machine planned" is a choice the operator can make.
     if (form.formState.dirtyFields.planned_printer_id) {
       changes.planned_printer_id = values.planned_printer_id || null
+    }
+
+    // An estimate is never recorded as a measurement (spec 018).
+    if (values.are_estimates) {
+      const figures = Object.keys(changes).filter(
+        (key) => key !== 'failure_mode' && key !== 'planned_printer_id',
+      )
+      if (figures.length > 0) {
+        changes.sources = Object.fromEntries(figures.map((key) => [key, 'assumed' as const]))
+      }
     }
 
     await updateCostProfileAsync(changes)
@@ -301,8 +326,9 @@ export function ModelCostProfileForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Minutes for one whole plate, as the slicer reports it. Without it the machine
-                    and overhead lines cannot be costed at all.
+                    Minutes for one whole plate, as the slicer reports it — or for the whole run,
+                    for an item printed across several plates. Without it the machine and
+                    overhead lines cannot be costed at all.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -463,7 +489,7 @@ export function ModelCostProfileForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    {labelWithOrigin('Plate setup (hours)', 'labor_hours_per_plate')}
+                    {labelWithOrigin('Setup per plate (hours)', 'labor_hours_per_plate')}
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -474,8 +500,34 @@ export function ModelCostProfileForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Work a plate needs once however many parts are on it — slicing, loading,
-                    clearing the bed. Divided across the plate&apos;s output.
+                    Work each plate needs once however many parts are on it — loading, starting,
+                    clearing the bed, swapping filament. Charged once for every plate of a run,
+                    then divided across the plate&apos;s output.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="plates_per_run"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{labelWithOrigin('Plates per run', 'plates_per_run')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      inputMode="numeric"
+                      placeholder="1"
+                      disabled={isReadOnly('plates_per_run')}
+                      data-testid="plates-per-run"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    How many plates one run of this item takes — 28 for an item printed in 28
+                    plates. Setup per plate is charged that many times. Print time and filament
+                    above stay the whole run&apos;s totals and are not multiplied.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -488,7 +540,10 @@ export function ModelCostProfileForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    {labelWithOrigin('Handling per part (hours)', 'labor_hours_per_item')}
+                    {labelWithOrigin(
+                      'Handling and assembly per item (hours)',
+                      'labor_hours_per_item',
+                    )}
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -499,7 +554,9 @@ export function ModelCostProfileForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Work every part needs individually. Never divided across a plate.
+                    Work every finished item needs on its own — taking parts off the plate and
+                    assembling a multi-part item. Never divided across a plate or multiplied by
+                    the plate count.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -512,7 +569,7 @@ export function ModelCostProfileForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    {labelWithOrigin('Finishing per part (hours)', 'finishing_hours_per_item')}
+                    {labelWithOrigin('Finishing per item (hours)', 'finishing_hours_per_item')}
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -523,8 +580,8 @@ export function ModelCostProfileForm({
                     />
                   </FormControl>
                   <FormDescription>
-                    Sanding, supports, painting. Charged at your finishing rate, which can differ
-                    from the handling rate.
+                    Sanding, supports, painting, careful assembly. Charged at your finishing rate,
+                    which can differ from the handling rate.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -537,7 +594,7 @@ export function ModelCostProfileForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    {labelWithOrigin('Packing per part (hours)', 'packing_hours_per_item')}
+                    {labelWithOrigin('Packing per item (hours)', 'packing_hours_per_item')}
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -555,6 +612,33 @@ export function ModelCostProfileForm({
                 </FormItem>
               )}
             />
+
+            {canEdit && (
+              <FormField
+                control={form.control}
+                name="are_estimates"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="flex items-center gap-2">
+                      <FormControl>
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4"
+                          checked={field.value}
+                          onChange={(event) => field.onChange(event.target.checked)}
+                          data-testid="are-estimates"
+                        />
+                      </FormControl>
+                      <FormLabel className="!mt-0">These figures are estimates</FormLabel>
+                    </div>
+                    <FormDescription>
+                      Tick when you have not timed or weighed them yet. They are then recorded as
+                      assumed, not measured, and the cost says how much of it is a guess.
+                    </FormDescription>
+                  </FormItem>
+                )}
+              />
+            )}
 
             {canEdit && (
               <Button type="submit" disabled={isUpdating}>

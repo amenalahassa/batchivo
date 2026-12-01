@@ -49,7 +49,13 @@ if TYPE_CHECKING:
     from app.services.provenance import FieldOrigin
 
 from app.observability.tracing import traced
-from app.schemas.model import CatalogueSource, CostBreakdown, CostLine, ModelCostBreakdown
+from app.schemas.model import (
+    CatalogueSource,
+    CostBreakdown,
+    CostLine,
+    ModelCostBreakdown,
+    RecurringCostSource,
+)
 from app.schemas.product import ProductCostBreakdown
 from app.services.channel_economics import ChannelEconomics, channel_defaults
 from app.services.fee_engine import (
@@ -143,6 +149,7 @@ AT_RISK_KEYS: frozenset[str] = frozenset(
         "waste",
         "machine",
         "overhead",
+        "overhead_subscriptions",
         "labor_handling",
         "labor_finishing",
         "components",
@@ -154,6 +161,7 @@ _LINE_LABELS: dict[str, str] = {
     "waste": "Purge and priming",
     "machine": "Machine occupancy",
     "overhead": "Overhead",
+    "overhead_subscriptions": "Overhead: business subscriptions",
     "labor_handling": "Handling labor",
     "labor_finishing": "Finishing labor",
     "labor_packing": "Packing labor",
@@ -170,6 +178,7 @@ _LINE_ORDER: tuple[str, ...] = (
     "waste",
     "machine",
     "overhead",
+    "overhead_subscriptions",
     "labor_handling",
     "labor_finishing",
     "components",
@@ -251,6 +260,32 @@ def _merged_basis(bases: Sequence[Optional[str]]) -> Optional[str]:
     return "mixed"
 
 
+def _recurring_source(
+    item: Any, rate_per_hour: Decimal, monthly_total: Decimal, hours_per_item: Decimal
+) -> RecurringCostSource:
+    """The breakdown's account of one recurring cost absorbed into overhead.
+
+    ``per_item`` is this cost's share of the subscriptions line: the line is
+    the monthly total spread over capacity, so each cost's share is its part of
+    that total.
+    """
+    share = item.monthly_books / monthly_total if monthly_total > ZERO else ZERO
+    return RecurringCostSource(
+        cost_id=item.cost_id,
+        series_id=item.series_id,
+        name=item.name,
+        amount=item.amount,
+        currency_code=item.currency_code,
+        period=item.period,
+        monthly_books=item.monthly_books.quantize(CENT),
+        fx_rate=item.fx_rate,
+        fx_note=item.fx_note,
+        per_item=(rate_per_hour * hours_per_item * share).quantize(CENT),
+        provenance=item.provenance,
+        effective_from=item.effective_from,
+    )
+
+
 def _catalogue_source(price: Any) -> CatalogueSource:
     """The breakdown's account of one catalogue price it costed filament at."""
     return CatalogueSource(
@@ -285,6 +320,8 @@ class _ItemLines:
     incomplete_reasons: list[str] = field(default_factory=list)
     #: Catalogue prices the filament was costed at, by price id (spec 017).
     catalogue_sources: dict[uuid.UUID, CatalogueSource] = field(default_factory=dict)
+    #: Recurring costs absorbed into the subscriptions overhead line (spec 018).
+    recurring_sources: dict[uuid.UUID, RecurringCostSource] = field(default_factory=dict)
 
     def amount(self, key: str) -> Decimal:
         return sum((line.amount for line in self.lines if line.key == key), ZERO)
@@ -577,12 +614,24 @@ def _average_cost_per_gram(
     return total_cost / total_weight
 
 
+def _plates_per_run(model: Any) -> Decimal:
+    """Plates one run of the item takes; one when unset or nonsensical (spec 018)."""
+    return _positive(_as_decimal(getattr(model, "plates_per_run", None))) or ONE
+
+
 def _labor_hours(model: "Model", prints_per_plate: Decimal) -> dict[str, Decimal]:
     """The four labor components, per sellable item.
 
     Per-plate preparation is divided across the plate's output and per-item
     work is not (FR-013), which is the whole reason the two are separate
     columns.
+
+    A run of the item may take several plates (``plates_per_run``, spec 018):
+    a shoe rack printed as 28 plates is prepared 28 times for every run. The
+    per-plate figure is charged once per plate of the run, and the run's work
+    is divided across what one plate makes -- ``per_plate x plates_per_run /
+    prints_per_plate``. A missing, zero or negative count reads as one plate,
+    which is what every item was costed at before the field existed.
 
     ``labor_hours`` is the deprecated single figure. It is read only when the
     per-item column is absent or zero -- which is true for a record created
@@ -591,6 +640,7 @@ def _labor_hours(model: "Model", prints_per_plate: Decimal) -> dict[str, Decimal
     dropped this fallback goes with it.
     """
     per_plate = _as_decimal(getattr(model, "labor_hours_per_plate", None), ZERO) or ZERO
+    plates = _plates_per_run(model)
     per_item = _as_decimal(getattr(model, "labor_hours_per_item", None), ZERO) or ZERO
     finishing = _as_decimal(getattr(model, "finishing_hours_per_item", None), ZERO) or ZERO
     packing = _as_decimal(getattr(model, "packing_hours_per_item", None), ZERO) or ZERO
@@ -601,7 +651,7 @@ def _labor_hours(model: "Model", prints_per_plate: Decimal) -> dict[str, Decimal
 
     handling = per_item
     if per_plate > ZERO and prints_per_plate > ZERO:
-        handling += per_plate / prints_per_plate
+        handling += per_plate * plates / prints_per_plate
 
     return {"handling": handling, "finishing": finishing, "packing": packing}
 
@@ -865,13 +915,16 @@ def _item_lines(
         component_hours = hours[hours_key]
         if component_hours <= ZERO:
             continue
-        line_at = _weakest(
-            [
-                rate_origin_for(lever),
-                _origin_of(origins, pending, "model", model_id, field_name),
-                plate_origin,
-            ]
-        )
+        line_origins = [
+            rate_origin_for(lever),
+            _origin_of(origins, pending, "model", model_id, field_name),
+            plate_origin,
+        ]
+        if key == "labor_handling" and _plates_per_run(model) > ONE:
+            # A count of plates is an input like any other: the handling line
+            # is no better evidenced than the operator's plate count.
+            line_origins.append(_origin_of(origins, pending, "model", model_id, "plates_per_run"))
+        line_at = _weakest(line_origins)
         result.lines.append(
             _RawLine(
                 key,
@@ -915,13 +968,60 @@ def _item_lines(
     overhead_rate = policy.overhead_rate_per_machine_hour
 
     if policy.overhead_method == "per_machine_hour" and model_pct is None:
-        if overhead_rate is None:
+        recurring_rate = policy.recurring_rate_per_machine_hour
+        if policy.recurring is not None:
+            # A subscription billed in a currency with no rate is missing from
+            # the pool, which is reported rather than costed at parity (FR-019).
+            result.incomplete_reasons.extend(policy.recurring.reasons)
+        if overhead_rate is None and recurring_rate is None:
             result.incomplete_reasons.append(
                 "overhead is set to absorb per machine-hour but the pricing "
                 "policy carries no pool and capacity, so no overhead is charged "
                 "(FR-014, FR-019)"
             )
-        elif result.print_hours_per_item is not None:
+        elif overhead_rate is None:
+            result.incomplete_reasons.append(
+                "overhead is set to absorb per machine-hour but the pricing policy "
+                "declares no monthly pool, so only the recurring costs are charged "
+                "(FR-014, FR-019)"
+            )
+        if (
+            recurring_rate is not None
+            and policy.recurring is not None
+            and result.print_hours_per_item is not None
+        ):
+            # Spec 018: recurring costs join the pool, as their own line so the
+            # operator sees how much of an item's overhead they are.
+            costed = policy.recurring.costed_items
+            recurring_at = _weakest(
+                [
+                    *(
+                        _Origin(source=item.provenance, as_of=item.effective_from)
+                        for item in costed
+                    ),
+                    _policy_origin(policy, "overhead_method", "expected_monthly_machine_hours"),
+                    time_origin,
+                    plate_origin,
+                ]
+            )
+            result.lines.append(
+                _RawLine(
+                    "overhead_subscriptions",
+                    result.print_hours_per_item * recurring_rate,
+                    recurring_at.source,
+                    recurring_at.as_of,
+                    recurring_at.pending,
+                    recurring_at.confidence,
+                )
+            )
+            for item in costed:
+                result.recurring_sources[item.cost_id] = _recurring_source(
+                    item,
+                    recurring_rate,
+                    policy.recurring.monthly_books,
+                    result.print_hours_per_item,
+                )
+        if overhead_rate is not None and result.print_hours_per_item is not None:
             overhead_at = _weakest(
                 [
                     _policy_origin(
@@ -1052,6 +1152,7 @@ def _assemble(
     incomplete_reasons: Sequence[str],
     machine_hours: Optional[Decimal] = None,
     catalogue_sources: Sequence[CatalogueSource] = (),
+    recurring_sources: Sequence[RecurringCostSource] = (),
 ) -> CostBreakdown:
     """Build the served breakdown from raw lines, rounding once.
 
@@ -1085,7 +1186,21 @@ def _assemble(
         assumed_share=assumed.quantize(Decimal("0.0001")),
         incomplete_reasons=list(dict.fromkeys(incomplete_reasons)),
         catalogue_sources=list({source.price_id: source for source in catalogue_sources}.values()),
+        recurring_costs=_merged_recurring(recurring_sources),
     )
+
+
+def _merged_recurring(sources: Sequence[RecurringCostSource]) -> list[RecurringCostSource]:
+    """One entry per recurring cost, its per-unit shares summed across a bundle."""
+    merged: dict[uuid.UUID, RecurringCostSource] = {}
+    for source in sources:
+        found = merged.get(source.cost_id)
+        merged[source.cost_id] = (
+            source
+            if found is None
+            else found.model_copy(update={"per_item": found.per_item + source.per_item})
+        )
+    return list(merged.values())
 
 
 def _policy_from(
@@ -1376,6 +1491,7 @@ class CostingService:
             incomplete_reasons=raw.incomplete_reasons,
             machine_hours=raw.print_hours_per_item,
             catalogue_sources=list(raw.catalogue_sources.values()),
+            recurring_sources=list(raw.recurring_sources.values()),
         )
 
     @staticmethod
@@ -1426,6 +1542,7 @@ class CostingService:
         modes: set[str] = set()
         yields: set[Decimal] = set()
         catalogue_sources: list[CatalogueSource] = []
+        recurring_sources: list[RecurringCostSource] = []
 
         def absorb(breakdown: CostBreakdown, quantity: Decimal) -> None:
             nonlocal inherited_premium, inherited_at_risk, inherited_machine_hours
@@ -1446,6 +1563,10 @@ class CostingService:
                     )
                 )
             catalogue_sources.extend(breakdown.catalogue_sources)
+            recurring_sources.extend(
+                source.model_copy(update={"per_item": source.per_item * quantity})
+                for source in breakdown.recurring_costs
+            )
             inherited_premium += breakdown.failure_premium * quantity
             inherited_at_risk += breakdown.at_risk_subtotal * quantity
             reasons.extend(breakdown.incomplete_reasons)
@@ -1534,6 +1655,7 @@ class CostingService:
             incomplete_reasons=reasons,
             machine_hours=inherited_machine_hours,
             catalogue_sources=catalogue_sources,
+            recurring_sources=recurring_sources,
         )
 
         if inherited_premium <= ZERO:
@@ -1602,7 +1724,7 @@ class CostingService:
             + raw.amount("labor_finishing")
             + raw.amount("labor_packing")
         )
-        overhead_cost = raw.amount("overhead")
+        overhead_cost = raw.amount("overhead") + raw.amount("overhead_subscriptions")
 
         return ModelCostBreakdown(
             material_cost=material_cost.quantize(MILLE),

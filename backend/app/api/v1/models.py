@@ -379,6 +379,7 @@ _COST_PROFILE_FIELDS: tuple[str, ...] = (
     "prints_per_plate",
     "waste_grams",
     "expected_yield",
+    "plates_per_run",
     "labor_hours_per_plate",
     "labor_hours_per_item",
     "finishing_hours_per_item",
@@ -421,6 +422,7 @@ async def _cost_profile_response(
         waste_grams=model.waste_grams,
         expected_yield=model.expected_yield,
         failure_mode=model.failure_mode,
+        plates_per_run=model.plates_per_run,
         labor_hours_per_plate=model.labor_hours_per_plate,
         labor_hours_per_item=model.labor_hours_per_item,
         finishing_hours_per_item=model.finishing_hours_per_item,
@@ -485,7 +487,8 @@ async def update_model_cost_profile(
     """
     model = await _load_model_for_tenant(db, tenant, model_id)
 
-    changes = profile_data.model_dump(exclude_none=True)
+    changes = profile_data.model_dump(exclude_none=True, exclude={"sources"})
+    sources = profile_data.sources or {}
     # The planned machine is the one field that may be cleared: null means
     # "no machine planned", which is a choice, not an omission (FR-011).
     if "planned_printer_id" in profile_data.model_fields_set:
@@ -520,7 +523,8 @@ async def update_model_cost_profile(
                 entity_type="model",
                 entity_id=model.id,
                 field_name=field,
-                source="measured",
+                # An estimate stays an estimate: the operator says which (spec 018).
+                source=sources.get(field, "measured"),
                 as_of=today,
                 measured_by_user_id=user.id,
             )

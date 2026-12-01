@@ -147,35 +147,30 @@ async def channel_currency_as_of(
     return stored or channel_currency(tenant, channel)
 
 
-async def catalogue_to_books(
+async def _cost_to_books(
     db: AsyncSession,
     tenant: "Tenant",
-    price_currency: Optional[str],
+    cost_currency: Optional[str],
     as_of: date,
+    missing_rate: str,
 ) -> CostConversion:
-    """The conversion that brings a store price into the books (spec 017).
+    """A cost input entered in a foreign currency, brought into the books.
 
-    The other direction from a quote: a catalogue price is entered in the
-    store's currency and becomes a cost input in the books currency, at the
-    rate in force on the costing date. No rate is never parity: the line is
-    then reported as incomplete by its caller.
+    The other direction from a quote: the figure is entered in the currency it
+    is billed in and becomes a cost input in the books currency, at the rate in
+    force on the costing date. No rate is never parity: ``missing_rate`` (with
+    ``{source}`` and ``{books}`` placeholders) says why, and the caller reports
+    the figure incomplete.
     """
     books = books_currency(tenant)
-    source = _code(price_currency) or books
+    source = _code(cost_currency) or books
     if source == books:
         return CostConversion(source, books, ONE, as_of, "parity")
 
     resolved = await fx_service.resolve_rate(db, source, books, as_of=as_of)
     if resolved is None:
         return CostConversion(
-            source,
-            books,
-            None,
-            reasons=(
-                f"no exchange rate from {source} to {books} is recorded, so a catalogue "
-                f"price in {source} cannot be costed in the books; enter one by hand under "
-                f"exchange rates",
-            ),
+            source, books, None, reasons=(missing_rate.format(source=source, books=books),)
         )
     reasons: tuple[str, ...] = ()
     if resolved.is_stale:
@@ -184,6 +179,46 @@ async def catalogue_to_books(
             f"{resolved.as_of}: {resolved.reason}",
         )
     return CostConversion(source, books, resolved.rate, resolved.as_of, resolved.source, reasons)
+
+
+async def catalogue_to_books(
+    db: AsyncSession,
+    tenant: "Tenant",
+    price_currency: Optional[str],
+    as_of: date,
+) -> CostConversion:
+    """The conversion that brings a store price into the books (spec 017)."""
+    return await _cost_to_books(
+        db,
+        tenant,
+        price_currency,
+        as_of,
+        "no exchange rate from {source} to {books} is recorded, so a catalogue "
+        "price in {source} cannot be costed in the books; enter one by hand under "
+        "exchange rates",
+    )
+
+
+async def recurring_cost_to_books(
+    db: AsyncSession,
+    tenant: "Tenant",
+    cost_currency: Optional[str],
+    as_of: date,
+) -> CostConversion:
+    """The conversion that brings a recurring business cost into the books (spec 018).
+
+    A subscription is billed in its provider's currency and joins the overhead
+    pool in the books currency.
+    """
+    return await _cost_to_books(
+        db,
+        tenant,
+        cost_currency,
+        as_of,
+        "no exchange rate from {source} to {books} is recorded, so a recurring "
+        "cost billed in {source} cannot join the overhead pool; enter one by hand "
+        "under exchange rates",
+    )
 
 
 def cost_in_sale_currency(item: "OrderItem", amount_in_books: Decimal) -> Optional[Decimal]:
@@ -208,6 +243,7 @@ __all__ = [
     "NoExchangeRate",
     "books_currency",
     "books_to_channel",
+    "recurring_cost_to_books",
     "books_to_sale",
     "catalogue_to_books",
     "cost_in_sale_currency",

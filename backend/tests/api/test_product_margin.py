@@ -516,7 +516,9 @@ class TestTheChannelCurrencyIsItsEconomicsPeriod:
         )
         await db_session.commit()
 
-        response = await client.get(f"/api/v1/products/{test_product.id}/pricing/{channel.id}/history")
+        response = await client.get(
+            f"/api/v1/products/{test_product.id}/pricing/{channel.id}/history"
+        )
         assert response.status_code == 200, response.text
         rows = response.json()
         rows = rows if isinstance(rows, list) else rows.get("items", rows)

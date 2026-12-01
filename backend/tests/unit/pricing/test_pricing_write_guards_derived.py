@@ -44,6 +44,8 @@ PRICING_MODULES: frozenset[str] = frozenset(
         "packaging_catalogue",
         "postage_catalogue",
         "pricing_policy",
+        # Spec 018: recurring business costs join the overhead pool.
+        "recurring_costs",
         "printers",
         "production_runs",
         "products",

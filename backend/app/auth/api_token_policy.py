@@ -43,6 +43,7 @@ _PRODUCTS = "app.api.v1.products"
 _CHANNELS = "app.api.v1.sales_channels"
 _FEES = "app.api.v1.fee_rules"
 _SETTINGS = "app.api.v1.settings"
+_RECURRING = "app.api.v1.recurring_costs"
 
 TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     # Ideas (007)
@@ -184,6 +185,13 @@ TOKEN_ROUTE_SCOPES: dict[tuple[str, str], TokenScope] = {
     ("POST", f"{_FEES}.create_fee_rule"): "write",
     ("GET", f"{_SETTINGS}.get_tenant_settings"): "read",
     ("PUT", f"{_SETTINGS}.update_tenant_settings"): "write",
+    # Recurring business costs absorbed into overhead (018). Writes still
+    # require the token owner's Admin role.
+    ("GET", f"{_RECURRING}.list_recurring_costs"): "read",
+    ("GET", f"{_RECURRING}.get_recurring_cost"): "read",
+    ("POST", f"{_RECURRING}.create_recurring_cost"): "write",
+    ("POST", f"{_RECURRING}.supersede_recurring_cost"): "write",
+    ("POST", f"{_RECURRING}.end_recurring_cost"): "write",
 }
 
 

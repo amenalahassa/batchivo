@@ -42,6 +42,7 @@ const MODEL_ID = 'model-1'
 const PROFILE_FIELDS = [
   'print_time_minutes',
   'prints_per_plate',
+  'plates_per_run',
   'waste_grams',
   'expected_yield',
   'labor_hours_per_plate',
@@ -69,6 +70,7 @@ function configured(overrides: Partial<ModelCostProfile> = {}): ModelCostProfile
     planned_printer_id: null,
     planned_printer_name: null,
     prints_per_plate: 1,
+    plates_per_run: 1,
     waste_grams: '3.00',
     expected_yield: '0.9200',
     failure_mode: 'per_part',
@@ -93,6 +95,7 @@ function unmeasured(): ModelCostProfile {
     planned_printer_id: null,
     planned_printer_name: null,
     prints_per_plate: 1,
+    plates_per_run: 1,
     waste_grams: '0.00',
     expected_yield: '1.0000',
     failure_mode: 'per_part',
@@ -126,8 +129,8 @@ describe('ModelCostProfileForm', () => {
       expect(screen.getByLabelText(/Plate print time/)).toHaveValue('570')
     })
     expect(screen.getByLabelText(/Purge and priming/)).toHaveValue('3.00')
-    expect(screen.getByLabelText(/Plate setup/)).toHaveValue('0.250')
-    expect(screen.getByLabelText(/Packing per part/)).toHaveValue('0.083')
+    expect(screen.getByLabelText(/Setup per plate/)).toHaveValue('0.250')
+    expect(screen.getByLabelText(/Packing per item/)).toHaveValue('0.083')
   })
 
   it('sends only the figures the operator filled in', async () => {
@@ -139,9 +142,9 @@ describe('ModelCostProfileForm', () => {
     renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/Finishing per part/)).toHaveValue('')
+      expect(screen.getByLabelText(/Finishing per item/)).toHaveValue('')
     })
-    await userEvent.type(screen.getByLabelText(/Finishing per part/), '0.100')
+    await userEvent.type(screen.getByLabelText(/Finishing per item/), '0.100')
     await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
 
     await waitFor(() => {
@@ -150,6 +153,85 @@ describe('ModelCostProfileForm', () => {
     const [, changes] = mocked.updateModelCostProfile.mock.calls[0]
     expect(changes.finishing_hours_per_item).toBe('0.100')
     expect(changes).not.toHaveProperty('waste_grams')
+  })
+
+  it('records how many plates a run takes, sent only when changed', async () => {
+    // Spec 018: a 28-plate item is set up 28 times; assembly stays per item.
+    renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Plates per run/)).toHaveValue('1')
+    })
+    expect(screen.getByLabelText(/Handling and assembly per item/)).toBeInTheDocument()
+    expect(screen.getByText(/stay the whole run.s totals/)).toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText(/Plates per run/))
+    await userEvent.type(screen.getByLabelText(/Plates per run/), '28')
+    await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
+
+    await waitFor(() => {
+      expect(mocked.updateModelCostProfile).toHaveBeenCalled()
+    })
+    const [, changes] = mocked.updateModelCostProfile.mock.calls[0]
+    expect(changes.plates_per_run).toBe(28)
+  })
+
+  it('records figures ticked as estimates as assumed', async () => {
+    mocked.getModelCostProfile.mockResolvedValue(configured({ packing_hours_per_item: '' }))
+    renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Packing per item/)).toHaveValue('')
+    })
+    await userEvent.type(screen.getByLabelText(/Packing per item/), '0.5')
+    await userEvent.click(screen.getByTestId('are-estimates'))
+    await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
+
+    await waitFor(() => {
+      expect(mocked.updateModelCostProfile).toHaveBeenCalled()
+    })
+    const [, changes] = mocked.updateModelCostProfile.mock.calls[0]
+    expect(changes.sources?.packing_hours_per_item).toBe('assumed')
+    expect(changes.sources).not.toHaveProperty('failure_mode')
+  })
+
+  it('sends no sources when the figures are measurements', async () => {
+    renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Plates per run/)).toHaveValue('1')
+    })
+    await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
+    await waitFor(() => {
+      expect(mocked.updateModelCostProfile).toHaveBeenCalled()
+    })
+    const [, changes] = mocked.updateModelCostProfile.mock.calls[0]
+    expect(changes).not.toHaveProperty('sources')
+  })
+
+  it('does not resend an untouched plate count', async () => {
+    renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Plates per run/)).toHaveValue('1')
+    })
+    await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
+    await waitFor(() => {
+      expect(mocked.updateModelCostProfile).toHaveBeenCalled()
+    })
+    const [, changes] = mocked.updateModelCostProfile.mock.calls[0]
+    expect(changes).not.toHaveProperty('plates_per_run')
+  })
+
+  it('refuses a plate count below one', async () => {
+    renderForm(<ModelCostProfileForm modelId={MODEL_ID} />)
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Plates per run/)).toHaveValue('1')
+    })
+    await userEvent.clear(screen.getByLabelText(/Plates per run/))
+    await userEvent.type(screen.getByLabelText(/Plates per run/), '0')
+    await userEvent.click(screen.getByRole('button', { name: /Save cost profile/ }))
+
+    expect(await screen.findByText(/at least one; plate setup/)).toBeInTheDocument()
+    expect(mocked.updateModelCostProfile).not.toHaveBeenCalled()
   })
 
   it('shows where each figure came from', async () => {
